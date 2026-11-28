@@ -16,6 +16,7 @@ from muon.llm.batch import (
     BatchSubmitError,
     build_chat_line,
     build_embedding_line,
+    build_response_format,
     submit_batch,
 )
 from tests.unit.llm.fakes import (
@@ -89,6 +90,12 @@ async def test_chat_line_response_format_matches_parse() -> None:
     sent_by_parse = decode_json(requests[0])["response_format"]
     assert json.loads(line.model_dump_json())["body"]["response_format"] == sent_by_parse
     assert sent_by_parse["json_schema"]["strict"] is True
+
+
+def test_chat_line_with_a_model_uses_the_shared_response_format() -> None:
+    line = build_chat_line("diglett", chat_params(), EvolutionDraft)
+
+    assert line.body["response_format"] == build_response_format(EvolutionDraft)
 
 
 def test_chat_line_without_model_carries_params() -> None:
