@@ -16,7 +16,7 @@
 
 <https://muon.dev/ns/pkmn-shapes> a owl:Ontology ;
     dcterms:title   "muon: Pokémon SHACL shapes"@en ;
-    owl:versionInfo "0.3.0" ;
+    owl:versionInfo "0.4.0" ;
     owl:imports     <https://muon.dev/ns/pkmn> ;
     sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://muon.dev/ns/pkmn#"^^xsd:anyURI ] ,
                [ sh:prefix "mo" ; sh:namespace "https://muon.dev/ns/core#"^^xsd:anyURI ] ,
@@ -1185,6 +1185,34 @@ pkmn-shape:V2_FormKind a sh:NodeShape ;
             sh:property [ sh:path pkmn:isBattleOnly ; sh:hasValue true ]
         ]
     ) .
+
+pkmn-shape:V3_EvolutionValues a sh:NodeShape ;
+    sh:name "V3" ;
+    sh:message "evoTrigger, timeOfDay and gender of an evolution come from their vocabularies."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution ;
+    sh:targetClass pkmn:Evolution ;
+    sh:property [
+        sh:path pkmn:evoTrigger ;
+        sh:name "V3" ;
+        sh:message "evoTrigger must be one of level, item, trade, friendship."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "level" "item" "trade" "friendship" )
+    ] ;
+    sh:property [
+        sh:path pkmn:timeOfDay ;
+        sh:name "V3" ;
+        sh:message "timeOfDay must be one of day, night, dusk."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "day" "night" "dusk" )
+    ] ;
+    sh:property [
+        sh:path pkmn:gender ;
+        sh:name "V3" ;
+        sh:message "gender must be one of male, female."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "male" "female" )
+    ] .
 
 # R7. Each formKind fixes the trigger, the causing ability and the REQUIRES roles.
 # The roles arrive on reified edge nodes, so SPARQL constraints check them. E3
