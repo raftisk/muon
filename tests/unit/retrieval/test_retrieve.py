@@ -7,15 +7,14 @@ from pydantic import SecretStr
 
 from muon.agent.routing import AgentRuntime, UniverseScope
 from muon.config import AgentSettings
+from muon.prompts import fill_prompt
 from muon.retrieval.cypher import TOOL_NAME
 from muon.retrieval.evidence import Evidence, EvidenceStatus, NodeKey
 from muon.retrieval.resolved_names import NameCandidate, ResolvedName, render_resolved_names
 from muon.retrieval.retrieve import (
     PROMPT_PATH,
-    PromptError,
     TokenUsage,
     build_question_message,
-    fill_prompt,
     is_done,
     read_step_usage,
     retrieve,
@@ -299,23 +298,6 @@ async def test_a_rejected_call_is_kept_as_evidence(scope: UniverseScope) -> None
     result = await retrieve(scope, QUESTION, runtime, [])
 
     assert result.bundle.items[0].status is EvidenceStatus.REJECTED
-
-
-def test_fill_prompt_replaces_markers_only(tmp_path: Path) -> None:
-    path = tmp_path / "p.md"
-    path.write_text("A {{one}} and {x: $y} and {{two}}", encoding="utf-8")
-
-    assert fill_prompt(path, {"one": "1", "two": "{{one}}"}) == "A 1 and {x: $y} and {{one}}"
-
-
-def test_fill_prompt_rejects_a_missing_and_an_extra_value(tmp_path: Path) -> None:
-    path = tmp_path / "p.md"
-    path.write_text("A {{one}}", encoding="utf-8")
-
-    with pytest.raises(PromptError, match="two"):
-        fill_prompt(path, {"one": "1", "two": "2"})
-    with pytest.raises(PromptError, match="one"):
-        fill_prompt(path, {})
 
 
 def test_retrieve_prompt_fills_with_every_marker() -> None:

@@ -1,4 +1,4 @@
-"""Terminal output of `muon ask` and `muon eval`. The only module that imports Rich.
+"""Terminal output of `muon ask`, `muon eval` and `muon extract`. The only module that imports Rich.
 
 Map: `STDOUT` and `STDERR` are the 2 consoles every command prints through. `StepDisplay`
 and `EvalDisplay` show the steps live on a terminal and implement `StepTracker` of
@@ -8,6 +8,7 @@ renders the answer text of `muon ask`: Markdown on a terminal, raw text otherwis
 """
 
 import time
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from muon.evaluation.run import (
     summarize,
     summarize_sets,
 )
+from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ontology.model import extract_local_name
 from muon.validation.report import SweepReport
 
@@ -235,6 +237,40 @@ class EvalDisplay(LiveDisplay):
     def handle_result(self, record: RunRecord) -> None:
         self.records.append(record)
         self.clear()
+
+
+class ExtractDisplay(LiveDisplay):
+    """The progress of `muon extract` on 1 line: inputs done of total and counts per state."""
+
+    def __init__(self, console: Console) -> None:
+        self.console = console
+        self.total = 0
+        self.states: tuple[str, ...] = ()
+        super().__init__(console)
+
+    def render(self) -> RenderableType:
+        states = self.states
+        counts = ", ".join(f"{state} {count}" for state, count in sorted(Counter(states).items()))
+        return Text(f"{len(states)}/{self.total} inputs  {counts}".rstrip())
+
+    def start(self, total: int) -> None:
+        self.total = total
+        self.states = ()
+
+    def advance(self, key: str, state: ExtractionState) -> None:
+        self.states = (*self.states, state.value)
+
+    def prompt(self, question: str) -> str:
+        """Ask `question` with the live area paused. End of input gives an empty answer."""
+        if self.live is not None:
+            self.live.stop()
+        try:
+            return self.console.input(question)
+        except EOFError:
+            return ""
+        finally:
+            if self.live is not None:
+                self.live.start()
 
 
 def format_validator_report(title: str, report: SweepReport, report_path: Path) -> Table:

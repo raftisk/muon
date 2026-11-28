@@ -12,9 +12,21 @@ from muon.ontology.model import extract_local_name
 UNIVERSE_PREFIX = "pkmn"
 UNIVERSE_NAMESPACE = f"https://muon.dev/ns/{UNIVERSE_PREFIX}#"
 UNIVERSE_TBOX = PROJECT_ROOT / "ontology" / "universes" / f"{UNIVERSE_PREFIX}.ttl"
-UNIVERSE_FREE_PACKAGES = ("agent", "retrieval", "generation", "evaluation", "validation", "api")
-UNIVERSE_FREE_MODULES = ("plugins.py", "ingestion/policy.py", "ingestion/plan.py")
+UNIVERSE_FREE_PACKAGES = (
+    "agent",
+    "retrieval",
+    "generation",
+    "evaluation",
+    "validation",
+    "api",
+    "ingestion/llm_extraction",
+)
+UNIVERSE_FREE_MODULES = ("plugins.py", "prompts.py", "ingestion/policy.py", "ingestion/plan.py")
 SOURCE_PATTERNS = ("*.py", "prompts/*.md")
+SOURCE_FREE_PACKAGES = ("ingestion/llm_extraction",)
+SOURCE_IMPORT_PATTERN = re.compile(
+    r"^\s*(from|import)\s+muon\.(ingestion\.(bulbapedia|pokeapi)|universes)\b"
+)
 READ_ONLY_PACKAGES = ("retrieval", "generation", "evaluation")
 WRITE_METHOD_PATTERN = re.compile(r"\bexecute_write(_batch)?\b")
 
@@ -80,6 +92,19 @@ def test_api_imports_no_rich() -> None:
 
     violations = [
         violation for path in source_paths for violation in find_violations(path, {"rich": pattern})
+    ]
+
+    assert source_paths
+    assert violations == []
+
+
+def test_the_extractor_imports_no_source_or_universe() -> None:
+    source_paths = list_source_paths(SOURCE_FREE_PACKAGES, ("prompts.py",))
+
+    violations = [
+        violation
+        for path in source_paths
+        for violation in find_violations(path, {"a source": SOURCE_IMPORT_PATTERN})
     ]
 
     assert source_paths

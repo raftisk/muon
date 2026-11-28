@@ -1,0 +1,177 @@
+"""The contract of an extraction job: what it reads, what the model fills and what it writes."""
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef, PropertyValue
+from muon.ingestion.policy import WritePolicy
+from muon.ontology.model import OntologyModel
+
+
+class JobError(Exception):
+    """A job declares something its policy or the ontology does not allow."""
+
+
+class JobModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class EdgeSlice(JobModel):
+    """1 edge the model fills. `edge_properties` are the IRIs of the properties it carries."""
+
+    property_iri: str
+    edge_properties: tuple[str, ...] = ()
+    is_list: bool = False
+
+
+class ClassSlice(JobModel):
+    """1 owned class with the datatype properties and edges the model fills on it."""
+
+    class_iri: str
+    datatype_properties: tuple[str, ...] = ()
+    edges: tuple[EdgeSlice, ...] = ()
+
+
+class SliceSpec(JobModel):
+    classes: tuple[ClassSlice, ...]
+
+
+class InputItem(JobModel):
+    """1 unit of work. `fields` are the values of the markers of the job's item template."""
+
+    key: str
+    owner: NodeRef
+    fields: Mapping[str, str]
+
+
+def compute_input_hash(item: InputItem) -> str:
+    """Return the SHA-256 of the item's JSON with sorted keys."""
+    text = json.dumps(item.model_dump(mode="json"), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class ResolvedLink(JobModel):
+    """An edge of a drafted record with its target resolved to a node."""
+
+    property_iri: str
+    target: NodeRef
+    properties: Mapping[str, PropertyValue]
+
+
+class ResolvedRecord(JobModel):
+    """A drafted record with every target resolved, before it has an `id`."""
+
+    class_iri: str
+    properties: Mapping[str, PropertyValue]
+    links: tuple[ResolvedLink, ...]
+    quote: str
+
+
+class MappedRecord(JobModel):
+    node: NodeRecord
+    edges: tuple[EdgeRecord, ...]
+    quote: str
+
+
+class MapNote(JobModel):
+    """Why a drafted record was dropped."""
+
+    class_name: str
+    field: str
+    value: str
+    cause: str
+
+
+class MappedDraft(JobModel):
+    """The records of 1 draft. `stubs` are the nodes their edges end at."""
+
+    records: tuple[MappedRecord, ...] = ()
+    stubs: tuple[NodeRecord, ...] = ()
+    notes: tuple[MapNote, ...] = ()
+
+
+class ReferenceIndex(Protocol):
+    def resolve(self, class_iris: frozenset[str], name: str) -> tuple[NodeRecord, ...]:
+        """Return a name-only stub per node that `name` may refer to.
+
+        A match has a class in `class_iris` or a subclass of one, and has the `id`
+        `build_node_id(name)` or lists `name` among its aliases.
+        """
+        ...
+
+
+class Job(Protocol):
+    """1 extraction task of 1 source.
+
+    `rule_rows` is text for the prompt and `stays_in_text_rows` maps each row id to its
+    text. `instructions_path` is a template without markers, and the markers of
+    `item_template_path` are the keys of `InputItem.fields`.
+    """
+
+    name: str
+    universe: str
+    prompt_version: str
+    slice_spec: SliceSpec
+    policy: WritePolicy
+    instructions_path: Path
+    item_template_path: Path
+    rule_rows: str
+    stays_in_text_rows: Mapping[str, str]
+    expected_output_tokens: int
+    reference_index: ReferenceIndex
+
+    def load_items(self) -> tuple[InputItem, ...]: ...
+
+    def build_id(self, record: ResolvedRecord) -> str:
+        """Return the node `id` of an owned record."""
+        ...
+
+    def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
+        """Return the batch of the item, with the edges, claims and defaults the job owns."""
+        ...
+
+
+@dataclass(frozen=True)
+class JobContext:
+    """What a source needs to build a job."""
+
+    ontology_dir: Path
+    data_dir: Path
+
+
+JobFactory = Callable[[JobContext], Job]
+
+
+def check_job(job: Job, model: OntologyModel) -> None:
+    """Raise `JobError` at the first slice term the policy or the ontology does not allow."""
+    policy = job.policy
+    for class_slice in job.slice_spec.classes:
+        check_term(job, class_slice.class_iri, model.classes, "a declared class")
+        check_term(job, class_slice.class_iri, policy.owned_classes, "an owned class of the policy")
+        for property_iri in class_slice.datatype_properties:
+            check_term(job, property_iri, model.datatype_properties, "a declared datatype property")
+            check_term(
+                job, property_iri, policy.owner_properties, "an owner property of the policy"
+            )
+        for edge in class_slice.edges:
+            check_term(
+                job, edge.property_iri, model.object_properties, "a declared object property"
+            )
+            check_term(
+                job, edge.property_iri, policy.edge_properties, "an edge property of the policy"
+            )
+            for property_iri in edge.edge_properties:
+                check_term(
+                    job, property_iri, model.datatype_properties, "a declared datatype property"
+                )
+
+
+def check_term(job: Job, term_iri: str, allowed: frozenset[str], expected: str) -> None:
+    if term_iri not in allowed:
+        raise JobError(f"Job {job.name!r}: slice term {term_iri} is not {expected}")

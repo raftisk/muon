@@ -8,7 +8,7 @@
 
 <https://muon.dev/ns/pkmn> a owl:Ontology ;
     dcterms:title   "muon: Pokémon extension"@en ;
-    owl:versionInfo "0.9.0" ;
+    owl:versionInfo "0.9.2" ;
     owl:imports     <https://muon.dev/ns/core> ;
     skos:definition    "Pokémon-universe extension of the muon core ontology."@en .
 
@@ -571,14 +571,20 @@ pkmn:FormChange a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "FormChang
     skos:definition "A reified change from a species to one of its form nodes, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and the ability that causes it or the items, moves or species it requires."@en ;
     rdfs:comment "Node key: {from}:{to} for the earliest method of a pair, {from}:{to}:gen{n} for a later one, where n is the generation the method starts in."@en .
 
-pkmn:fromSpecies a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "fromSpecies"@en .
-pkmn:toSpecies   a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "toSpecies"@en .
+pkmn:fromSpecies a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "fromSpecies"@en ; skos:definition "The species an evolution or a form change starts from."@en .
+pkmn:toSpecies   a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "toSpecies"@en ; skos:definition "The species or form an evolution or a form change leads to."@en .
 
 pkmn:requires a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Item pkmn:Move mo:Location pkmn:PokemonSpecies pkmn:Type ) ] ;
     rdfs:label "requires"@en ;
     skos:definition "A required object of an evolution or a form change, or a move or item needed to explore a location fully."@en ;
     rdfs:comment "In Neo4j every REQUIRES edge carries role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove (a move needed to reach part of a location), fieldItem (an item needed to reach part of a location)."@en .
+
+pkmn:role a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "role"@en ;
+    skos:definition "The part the target of a requires edge plays in the requirement."@en ;
+    rdfs:comment "Edge property of pkmn:requires. It has no rdfs:domain because it belongs to the edge and to no class. The shapes (R1) list its values and the target class of each."@en .
 
 pkmn:evolvesTo a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "evolvesTo"@en ;
     skos:definition "Shortcut of the Evolution reification for chain traversal."@en .

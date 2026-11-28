@@ -6,6 +6,7 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from muon.config import (
+    DEFAULT_LLM_CONCURRENCY,
     DEFAULT_MAX_RETRIES,
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_SCHEMA_CACHE_DIR,
@@ -154,6 +155,49 @@ def test_missing_llm_model_names_it(tmp_path: Path) -> None:
 
     with pytest.raises(ValidationError, match="model"):
         LLMSettings(_env_file=path)
+
+
+def test_llm_prices_and_discount_default_to_unset(provider_env_file: Path) -> None:
+    settings = LLMSettings(_env_file=provider_env_file)
+
+    assert settings.input_price is None
+    assert settings.cached_input_price is None
+    assert settings.output_price is None
+    assert settings.batch_discount == 0
+    assert settings.concurrency == DEFAULT_LLM_CONCURRENCY
+
+
+def test_llm_prices_discount_and_concurrency_read_from_env(
+    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MUON_LLM_INPUT_PRICE", "0.4")
+    monkeypatch.setenv("MUON_LLM_BATCH_DISCOUNT", "0.5")
+    monkeypatch.setenv("MUON_LLM_CONCURRENCY", "8")
+
+    settings = LLMSettings(_env_file=provider_env_file)
+
+    assert settings.input_price == 0.4
+    assert settings.batch_discount == 0.5
+    assert settings.concurrency == 8
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("input_price", "-1"),
+        ("cached_input_price", "-1"),
+        ("output_price", "-1"),
+        ("batch_discount", "1.5"),
+        ("concurrency", "0"),
+    ],
+)
+def test_llm_run_settings_reject_values_out_of_bounds(
+    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(f"MUON_LLM_{name.upper()}", value)
+
+    with pytest.raises(ValidationError, match=name):
+        LLMSettings(_env_file=provider_env_file)
 
 
 def test_embedding_dimensions_unset_is_none(provider_env_file: Path) -> None:

@@ -16,6 +16,7 @@ from rdflib.namespace import OWL, RDF, RDFS, XSD
 from rdflib.plugins.parsers.notation3 import BadSyntax
 from rdflib.term import Node
 
+CORE_NAMESPACE = "https://muon.dev/ns/core#"
 CORE_DIR_NAME = "core"
 UNIVERSES_DIR_NAME = "universes"
 TTL_SUFFIX = ".ttl"

@@ -1,0 +1,3 @@
+Species: {{pokemon}}
+
+Note: {{text}}

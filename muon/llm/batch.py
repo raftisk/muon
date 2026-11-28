@@ -15,7 +15,7 @@ upgrade changes either one.
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
-from typing import Any, Final, Literal, overload
+from typing import Any, Final, Literal, cast, overload
 
 import openai
 from openai import AsyncOpenAI, omit
@@ -23,6 +23,7 @@ from openai.lib._parsing._completions import parse_chat_completion, type_to_resp
 from openai.types import Batch, CreateEmbeddingResponse, EmbeddingCreateParams
 from openai.types.chat import ChatCompletion, ParsedChatCompletion
 from openai.types.chat.completion_create_params import CompletionCreateParamsNonStreaming
+from openai.types.shared_params import ResponseFormatJSONSchema
 from pydantic import BaseModel, Field, ValidationError
 
 BatchEndpoint = Literal["/v1/chat/completions", "/v1/embeddings"]
@@ -96,6 +97,11 @@ class BatchOutput(BaseModel):
         )
 
 
+def build_response_format(response_model: type[BaseModel]) -> ResponseFormatJSONSchema:
+    """Return the strict `response_format` that `chat.completions.parse` sends for a model."""
+    return cast(ResponseFormatJSONSchema, type_to_response_format_param(response_model))
+
+
 def build_chat_line(
     custom_id: str,
     params: CompletionCreateParamsNonStreaming,
@@ -108,7 +114,7 @@ def build_chat_line(
     """
     body: dict[str, Any] = dict(params)
     if response_model is not None:
-        body["response_format"] = type_to_response_format_param(response_model)
+        body["response_format"] = build_response_format(response_model)
     return BatchLine(custom_id=custom_id, url=CHAT_ENDPOINT, body=body)
 
 

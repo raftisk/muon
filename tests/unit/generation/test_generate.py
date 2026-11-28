@@ -16,6 +16,7 @@ from muon.generation.generate import (
     stream_answer,
 )
 from muon.llm.client import ModelCallError
+from muon.prompts import fill_prompt
 from muon.retrieval.evidence import (
     Evidence,
     EvidenceBundle,
@@ -25,7 +26,6 @@ from muon.retrieval.evidence import (
     NodeKey,
     SliceNode,
 )
-from muon.retrieval.retrieve import fill_prompt
 from tests.unit.chat_fakes import DEFAULT_USAGE, ScriptedChatModel
 from tests.unit.retrieval.scope import build_toy_scope
 from tests.unit.retrieval.test_cypher import StubReadClient

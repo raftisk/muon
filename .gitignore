@@ -14,4 +14,5 @@ data/schema/
 data/evals/
 data/validation/
 data/plans/
+data/llm/
 /Bulbapedia-*.xml
