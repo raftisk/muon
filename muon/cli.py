@@ -2,6 +2,7 @@
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
 `muon ingest bulbapedia species|move|ability|item|location [--plan]`, `muon apply PLAN_DIR`,
+`muon extract SOURCE JOB [--item ID ...] [--batch] [--yes] [--plan]`,
 `muon schema <prefix> [--refresh] [--json]`,
 `muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher]` and
 `muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR]`."""
@@ -16,6 +17,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -27,11 +29,20 @@ from muon.agent.events import AskResult, collect_answer
 from muon.agent.routing import RoutingError, StepTracker, create_agent_runtime, select_universe
 from muon.api.app import create_app, open_ask_stream
 from muon.api.store import ThreadStore
-from muon.config import AgentSettings, ApiSettings, OntologySettings, Settings, get_settings
+from muon.config import (
+    PROJECT_ROOT,
+    AgentSettings,
+    ApiSettings,
+    LLMSettings,
+    OntologySettings,
+    Settings,
+    get_settings,
+)
 from muon.console import (
     STDERR,
     STDOUT,
     EvalDisplay,
+    ExtractDisplay,
     StepDisplay,
     build_answer_renderable,
     build_eval_summary,
@@ -98,6 +109,7 @@ from muon.ingestion.bulbapedia.items.run import (
 )
 from muon.ingestion.bulbapedia.items.run import ParseRunError as ItemParseRunError
 from muon.ingestion.bulbapedia.items.run import write_outputs as write_item_outputs
+from muon.ingestion.bulbapedia.jobs import JOBS as BULBAPEDIA_JOBS
 from muon.ingestion.bulbapedia.locations.finds import FindTableError
 from muon.ingestion.bulbapedia.locations.ingest import (
     LocationIngestRun,
@@ -160,11 +172,36 @@ from muon.ingestion.bulbapedia.species.run import (
 from muon.ingestion.bulbapedia.species.run import (
     PAGE_TYPE as PARSE_PAGE_TYPE,
 )
+from muon.ingestion.llm_extraction.draft import DraftSchemaError
+from muon.ingestion.llm_extraction.job import JobContext, JobError, JobFactory
+from muon.ingestion.llm_extraction.run import (
+    PreparedJob,
+    RunContext,
+    RunError,
+    plan_job,
+    prepare_job,
+    run_batch,
+    run_direct,
+    select_items,
+)
+from muon.ingestion.llm_extraction.slice import SliceError, load_slice_sources
+from muon.ingestion.llm_extraction.store import (
+    ARTIFACT_ROOT,
+    StoreError,
+    build_report,
+    read_artifacts,
+    read_prices,
+    resolve_job_folder,
+)
+from muon.ingestion.llm_extraction.store import RunReport as ExtractReport
 from muon.ingestion.plan import (
+    PLAN_ROOT,
     ApplyContext,
     ApplyError,
     ApplyReport,
+    PlanContext,
     PlanError,
+    PlanHeader,
     apply_plan,
     read_plan_header,
 )
@@ -176,10 +213,12 @@ from muon.ingestion.pokeapi.snapshot import (
 )
 from muon.ingestion.runner import Runner, RunReport
 from muon.ingestion.seed import ABoxError, read_abox, seed_universe
-from muon.llm.client import ModelCallError
+from muon.llm.batch import LLMBatchError
+from muon.llm.client import ModelCallError, create_client
 from muon.ontology.materializer import LabelMaterializer, build_plugin_materializer
 from muon.ontology.model import OntologyError, extract_local_name, load_ontology_model
 from muon.plugins import UniverseError, UniversePlugin, UniverseRegistry, discover_universes
+from muon.prompts import PromptError
 from muon.retrieval.context import (
     JSON_INDENT as SCHEMA_JSON_INDENT,
 )
@@ -227,11 +266,17 @@ ASK_COMMAND = "ask"
 EVAL_COMMAND = "eval"
 START_COMMAND = "start"
 APPLY_COMMAND = "apply"
+EXTRACT_COMMAND = "extract"
 START_TARGET = "server"
 ASK_TARGET = "question"
 BULBAPEDIA_SOURCE = "bulbapedia"
 POKEAPI_SOURCE = "pokeapi"
 ASK_JSON_INDENT = 2
+CONFIRM_ANSWERS = frozenset({"y", "yes"})
+SUBMIT_QUESTION = "Submit the batch? [y/N] "
+EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
+NO_PRICE_MESSAGE = "no price set"
+NO_JOBS_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
 TABLE_LIST_SEPARATOR = ", "
@@ -291,6 +336,33 @@ ABILITY_PARSE_ERRORS = (
     OntologyError,
     ABoxError,
 )
+
+
+EXTRACT_SOURCES: Mapping[str, Mapping[str, JobFactory]] = {BULBAPEDIA_SOURCE: BULBAPEDIA_JOBS}
+
+EXTRACT_ERRORS = (
+    JobError,
+    SliceError,
+    DraftSchemaError,
+    PromptError,
+    RunError,
+    StoreError,
+    LLMBatchError,
+    PlanError,
+    GraphError,
+    OntologyError,
+    ABoxError,
+    UniverseError,
+)
+
+
+@dataclass(frozen=True)
+class ExtractTarget:
+    """A job ready to run or plan, and the folder of its artifacts."""
+
+    prepared: PreparedJob
+    llm_settings: LLMSettings
+    folder: Path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -399,6 +471,7 @@ def build_parser() -> argparse.ArgumentParser:
         APPLY_COMMAND, help="write the batches of a plan and log every statement"
     )
     apply_parser.add_argument("plan_dir", type=Path, help="folder of the plan, with plan.json")
+    add_extract_parser(commands)
     schema = commands.add_parser(
         SCHEMA_COMMAND, help="print the schema context of a universe, built from the live graph"
     )
@@ -468,10 +541,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    extract = commands.add_parser(
+        EXTRACT_COMMAND, help="run an LLM extraction job and store its answers, or plan them"
+    )
+    extract.add_argument("source", help="source that registers the job")
+    extract.add_argument("job", help="name of the job")
+    extract.add_argument(
+        "--item",
+        action="append",
+        default=[],
+        dest="item_keys",
+        metavar="ID",
+        help="key of 1 input to take; repeat for more (default: every input)",
+    )
+    extract.add_argument(
+        "--batch", action="store_true", dest="is_batch", help="call through the Batch API"
+    )
+    extract.add_argument(
+        "--yes",
+        action="store_true",
+        dest="is_confirmed",
+        help="submit the batch without asking",
+    )
+    extract.add_argument(
+        "--plan",
+        action="store_true",
+        dest="should_plan",
+        help="call no model and plan the stored batches",
+    )
+
+
 def describe_target(arguments: argparse.Namespace) -> str:
     """Name what a command works on: the universe prefix, or the source and page type."""
     if arguments.command == INGEST_COMMAND:
         return f"{arguments.source} {arguments.page_type}"
+    if arguments.command == EXTRACT_COMMAND:
+        return f"{arguments.source} {arguments.job}"
     if arguments.command == ASK_COMMAND:
         return str(arguments.universe or ASK_TARGET)
     if arguments.command == START_COMMAND:
@@ -1539,6 +1645,126 @@ def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
     return EXIT_SUCCESS
 
 
+def ask_confirmation(display: ExtractDisplay, estimate: str) -> bool:
+    answer = display.prompt(f"{estimate}\n{SUBMIT_QUESTION}")
+    return answer.strip().lower() in CONFIRM_ANSWERS
+
+
+async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> ExtractReport:
+    """Call the model for the selected inputs, directly or through 1 batch."""
+    items = select_items(target.prepared, target.folder, arguments.item_keys)
+    async with create_client(target.llm_settings) as client:
+        with ExtractDisplay(STDERR) as display:
+            context = RunContext(
+                client=client,
+                prepared=target.prepared,
+                settings=target.llm_settings,
+                folder=target.folder,
+                progress=display,
+            )
+            if not arguments.is_batch:
+                return await run_direct(context, items)
+            confirm = (
+                (lambda _: True) if arguments.is_confirmed else partial(ask_confirmation, display)
+            )
+            return await run_batch(context, items, confirm)
+
+
+async def run_extract_plan(
+    settings: Settings, target: ExtractTarget, item_keys: Sequence[str]
+) -> tuple[PlanHeader | None, tuple[str, ...]]:
+    """Plan the stored batches with the plugin and Validator of the job's universe."""
+    job = target.prepared.job
+    ontology_dir = settings.ontology.ontology_dir
+    model = load_ontology_model(ontology_dir, job.universe)
+    plugin = load_plugin(settings, job.universe)
+    materializer = build_plugin_materializer(model, plugin.manifest)
+    async with Neo4jGraphClient(settings.neo4j) as client:
+        context = PlanContext(
+            client=client,
+            runner=Runner(client, materializer),
+            validator=build_validator(client, ontology_dir, plugin),
+            materializer=materializer,
+            ontology_dir=ontology_dir,
+            universe=job.universe,
+            run_label=f"{EXTRACT_COMMAND}-{job.name}",
+        )
+        return await plan_job(target.prepared, target.folder, context, item_keys)
+
+
+def format_extract_report(report: ExtractReport) -> list[str]:
+    lines = [f"inputs {state}: {count}" for state, count in report.states.items()]
+    lines.append(f"stale: {report.stale}")
+    lines.extend(
+        f"{name.replace('_', ' ')}: {count}" for name, count in report.tokens.model_dump().items()
+    )
+    cost = NO_PRICE_MESSAGE if report.cost is None else f"{report.cost:.4f}"
+    lines.append(f"cost: {cost}")
+    return lines
+
+
+def format_extract_plan(
+    header: PlanHeader | None, missing: Sequence[str], plan_root: Path
+) -> list[str]:
+    lines = [f"no artifact: {key}" for key in missing]
+    if header is None:
+        return [*lines, "nothing to plan"]
+    lines.append(f"plan folder: {plan_root / header.universe / header.run_id}")
+    lines.extend(f"batches {state.value}: {count}" for state, count in header.counts.items())
+    return lines
+
+
+def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarget:
+    ontology_dir = settings.ontology.ontology_dir
+    job = factory(JobContext(ontology_dir=ontology_dir, data_dir=PROJECT_ROOT / "data"))
+    llm_settings = LLMSettings()
+    return ExtractTarget(
+        prepared=prepare_job(job, load_slice_sources(ontology_dir, job.universe)),
+        llm_settings=llm_settings,
+        folder=resolve_job_folder(ARTIFACT_ROOT, job, llm_settings.model),
+    )
+
+
+def describe_registered_jobs() -> str:
+    names = [f"{source} {name}" for source, jobs in EXTRACT_SOURCES.items() for name in jobs]
+    return ", ".join(sorted(names)) or NO_JOBS_LABEL
+
+
+def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
+    failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
+    factory = EXTRACT_SOURCES.get(arguments.source, {}).get(arguments.job)
+    if factory is None:
+        STDERR.print(
+            f"{failure_prefix} unknown source or job. Registered jobs: {describe_registered_jobs()}"
+        )
+        return EXIT_FAILURE
+    try:
+        target = build_extract_target(settings, factory)
+        if arguments.should_plan:
+            header, missing = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
+            report = build_report(
+                read_artifacts(target.folder),
+                target.prepared.slice_hash,
+                read_prices(target.llm_settings),
+            )
+            extra = format_extract_plan(header, missing, PLAN_ROOT)
+        else:
+            report = asyncio.run(run_extract(target, arguments))
+            extra = []
+    except ValidationError as error:
+        STDERR.print(f"{failure_prefix} invalid settings or job data: {error}")
+        return EXIT_FAILURE
+    except EXTRACT_ERRORS as error:
+        STDERR.print(f"{failure_prefix} {error}")
+        return EXIT_FAILURE
+    lines = [
+        f"{EXTRACT_COMMAND} {describe_target(arguments)}: done",
+        *format_extract_report(report),
+    ]
+    STDOUT.print("\n".join([*lines, f"artifact folder: {target.folder}", *extra]))
+    return EXIT_SUCCESS
+
+
 async def run_eval_session(context: AgentContext, request: EvalRequest) -> EvalRun:
     async with Neo4jGraphClient(context.settings.neo4j) as client:
         runtime = create_agent_runtime(client, context.agent_settings)
@@ -1629,6 +1855,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command in `argv` and return the process exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if (
+        arguments.command == EXTRACT_COMMAND
+        and arguments.should_plan
+        and (arguments.is_batch or arguments.is_confirmed)
+    ):
+        parser.error(EXTRACT_PLAN_CONFLICT_MESSAGE)
     if arguments.command == FETCH_COMMAND and arguments.source == POKEAPI_SOURCE:
         if arguments.page_type is not None or arguments.titles or arguments.export_paths:
             parser.error(POKEAPI_OPTIONS_MESSAGE)
@@ -1688,4 +1920,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return execute_start(settings, arguments)
     if arguments.command == APPLY_COMMAND:
         return execute_apply(settings, arguments)
+    if arguments.command == EXTRACT_COMMAND:
+        return execute_extract(settings, arguments)
     return execute_seed(settings, arguments.prefix)

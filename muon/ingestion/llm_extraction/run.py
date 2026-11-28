@@ -269,6 +269,9 @@ async def run_direct(
 ) -> RunReport:
     """Call the model once per input, at most `concurrency` at a time."""
     items = await collect_pending(context, items, poll_interval)
+    for item in items:
+        # A template error raises here, outside the task group that would wrap it.
+        build_messages(context.prepared.job, context.prepared.slice_text, item)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
