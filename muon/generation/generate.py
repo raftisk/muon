@@ -24,8 +24,9 @@ from muon.generation.contract import CitedAnswer, CitedHandles
 from muon.generation.handles import HandleTable, build_handle_table, render_bundle_with_handles
 from muon.generation.markers import MarkerRewriter
 from muon.llm.client import ModelCallError
+from muon.prompts import fill_prompt
 from muon.retrieval.evidence import EvidenceBundle, EvidenceStatus
-from muon.retrieval.retrieve import StepStats, fill_prompt, read_step_usage
+from muon.retrieval.retrieve import StepStats, read_step_usage
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "generate.md"
 GENERATE_STEP = "generate"

@@ -5,12 +5,11 @@ names and the question, binds `run_cypher` to a fresh
 `EvidenceLog`, runs the loop under `StopWhenDoneMiddleware` and 2 `ToolCallLimitMiddleware`
 instances (all tools, and `run_cypher` alone) and reads the bundle from the log. The middleware
 ends the loop before the model turn that could change nothing. The final message of the loop
-is not used. `fill_prompt` is shared with the generate step.
+is not used.
 """
 
-import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,21 +25,17 @@ from pydantic import BaseModel, ConfigDict
 from muon.agent.routing import AgentRuntime, UniverseScope
 from muon.config import AgentStep
 from muon.llm.client import ModelCallError
+from muon.prompts import fill_prompt
 from muon.retrieval.cypher import TOOL_NAME, EvidenceLog, build_run_cypher_tool
 from muon.retrieval.evidence import Evidence, EvidenceBundle, EvidenceStatus
 from muon.retrieval.resolved_names import ResolvedName, render_resolved_names
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "retrieve.md"
-MARKER_PATTERN = re.compile(r"\{\{(\w+)\}\}")
 RETRIEVE_STEP = "retrieve"
 QUESTION_PREFIX = "Question: "
 BLOCK_SEPARATOR = "\n\n"
 RECURSION_MARGIN = 5
 SUCCESS_STATUS = "success"
-
-
-class PromptError(Exception):
-    """A prompt file whose markers and values do not match."""
 
 
 class StepStats(BaseModel):
@@ -76,24 +71,6 @@ class RetrieveResult:
     tool_calls: int
     cypher_calls: int
     stats: StepStats
-
-
-def fill_prompt(path: Path, values: Mapping[str, str]) -> str:
-    """Replace each `{{marker}}` of the file with its value.
-
-    Only markers are replaced, so the braces and `$` of Cypher examples stay as written.
-    Raises `PromptError` when a marker has no value or a value has no marker.
-    """
-    text = path.read_text(encoding="utf-8")
-    markers = set(MARKER_PATTERN.findall(text))
-    missing = sorted(markers - values.keys())
-    unused = sorted(values.keys() - markers)
-    if missing or unused:
-        raise PromptError(
-            f"Prompt {path.name}: markers without a value {missing}, "
-            f"values without a marker {unused}"
-        )
-    return MARKER_PATTERN.sub(lambda match: values[match.group(1)], text)
 
 
 def read_step_usage(messages: Sequence[object]) -> TokenUsage:

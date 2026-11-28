@@ -25,10 +25,11 @@ from muon.config import AgentStep
 from muon.graph import GraphClient, GraphNode, GraphQueryError
 from muon.graph.indexes import ALIASES_FIELD, NAME_FIELD, NAME_INDEX
 from muon.llm.client import ModelCallError
+from muon.prompts import fill_prompt
 from muon.retrieval.cypher import ID_PROPERTY
 from muon.retrieval.evidence import NodeKey
 from muon.retrieval.resolved_names import NameCandidate, ResolvedName
-from muon.retrieval.retrieve import StepStats, fill_prompt, read_step_usage
+from muon.retrieval.retrieve import StepStats, read_step_usage
 from muon.retrieval.schema import find_leaf_label
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "resolve.md"
