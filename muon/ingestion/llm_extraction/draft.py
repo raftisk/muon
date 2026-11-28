@@ -32,6 +32,8 @@ QUOTE_FIELD = "quote"
 PROPOSALS_FIELD = "proposals"
 STAYS_IN_TEXT_FIELD = "stays_in_text"
 TARGET_FIELD = "target"
+NAME_FIELD = "name"
+ABOX_ID_FIELD = "abox_id"
 CLOSED = ConfigDict(extra="forbid")
 DEFINITIONS_KEY = "$defs"
 REFERENCE_KEY = "$ref"
@@ -125,7 +127,7 @@ def build_target_type(prefix: str, edge: EdgeTerm) -> Any:
         case TargetKind.NAME:
             return NameTarget
         case TargetKind.MIXED:
-            fields: FieldDefinitions = {"abox_id": (Literal[edge.abox_ids], Field())}
+            fields: FieldDefinitions = {ABOX_ID_FIELD: (Literal[edge.abox_ids], Field())}
             return build_closed_model(f"{prefix}Target", fields) | NameTarget
 
 
