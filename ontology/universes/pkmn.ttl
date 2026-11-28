@@ -8,7 +8,7 @@
 
 <https://muon.dev/ns/pkmn> a owl:Ontology ;
     dcterms:title   "muon: Pokémon extension"@en ;
-    owl:versionInfo "0.9.1" ;
+    owl:versionInfo "0.9.2" ;
     owl:imports     <https://muon.dev/ns/core> ;
     skos:definition    "Pokémon-universe extension of the muon core ontology."@en .
 
@@ -579,6 +579,12 @@ pkmn:requires a owl:ObjectProperty ;
     rdfs:label "requires"@en ;
     skos:definition "A required object of an evolution or a form change, or a move or item needed to explore a location fully."@en ;
     rdfs:comment "In Neo4j every REQUIRES edge carries role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove (a move needed to reach part of a location), fieldItem (an item needed to reach part of a location)."@en .
+
+pkmn:role a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "role"@en ;
+    skos:definition "The part the target of a requires edge plays in the requirement."@en ;
+    rdfs:comment "Edge property of pkmn:requires. It has no rdfs:domain because it belongs to the edge and to no class. The shapes (R1) list its values and the target class of each."@en .
 
 pkmn:evolvesTo a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "evolvesTo"@en ;
     skos:definition "Shortcut of the Evolution reification for chain traversal."@en .

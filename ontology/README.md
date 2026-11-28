@@ -5,7 +5,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.9.1. Imports the core. 39 classes, 52 object properties, 69 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.9.2. Imports the core. 39 classes, 52 object properties, 70 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 250 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.3.0. Imports the pkmn T-Box. 39 rules, listed in [Shapes](#shapes) |
 
@@ -266,7 +266,7 @@ The Neo4j graph follows the ttl through these rules.
 - Exception: `pkmn:primaryType` and `pkmn:secondaryType` both become `HAS_TYPE`, with the edge property `slot` 1 or 2. A move has 1 `HAS_TYPE` and no `slot`.
 - Shortcuts. `EVOLVES_TO`, `CAN_LEARN` and `FOUND_IN` are derived from reified nodes and exist next to them.
 - `mo:adjacentTo` is written `ADJACENT_TO`. It is not symmetric: each location writes its own edges, and the edge carries `direction`, the direction in which the target lies (north, south, east or west).
-- Edge properties exist in Neo4j only: `isHidden` on `HAS_ABILITY`, `amount` on `YIELDS_EV`, `potency` on `HAS_FLAVOR`, `direction` on `ADJACENT_TO` and `role` on `REQUIRES` (use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith).
+- Edge properties are Neo4j relationship properties: `isHidden` on `HAS_ABILITY`, `amount` on `YIELDS_EV`, `potency` on `HAS_FLAVOR`, `direction` on `ADJACENT_TO` and `role` on `REQUIRES` (use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith). Of these, `role` is declared in the T-Box as `pkmn:role`, with no domain.
 - Individuals from `individuals/` become nodes with their class labels, the universe label and `name`.
 - Node key. `id` is the lowercase hyphenated English name (`shadow-ball`, `diglett-alola`), unique per label, and unique per class family for a key class. Apostrophes are dropped, not hyphenated (`Farfetch'd` gives `farfetchd`). `name` is not a key, since names repeat across labels ("Psychic" is a Type and a Move).
 - Key classes. `key_classes` in `universe.toml` lists the class local names that key a family (`Item` and `Location` for pkmn). The Runner, the seed lookup and the Validator find a node by `id` on the label of its nearest key class, so an owner finds a stub that a page wrote with a sibling class (`HeldItem` becomes `Berry`). The schema applier ensures the `id` constraint on each class label and on each key label (`id_unique_Item`). A key class must not have a key class ancestor.
