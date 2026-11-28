@@ -114,8 +114,11 @@ class RunReport(StoreModel):
 
 
 class PendingBatch(StoreModel):
+    """A submitted batch: its id, and the inputs and slice hash its lines were built from."""
+
     batch_id: str
-    item_keys: tuple[str, ...]
+    slice_hash: str
+    inputs: tuple[InputItem, ...]
 
 
 def resolve_job_folder(root: Path, job: Job, model: str) -> Path:

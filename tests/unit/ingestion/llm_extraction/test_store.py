@@ -158,7 +158,7 @@ def test_prices_need_all_3_values() -> None:
 
 
 def test_a_pending_batch_round_trips(tmp_path: Path) -> None:
-    pending = PendingBatch(batch_id="batch-1", item_keys=(ITEM_KEY,))
+    pending = PendingBatch(batch_id="batch-1", slice_hash="slice-1", inputs=FeebasJob().items)
     assert read_pending(tmp_path) is None
 
     write_pending(tmp_path, pending)
