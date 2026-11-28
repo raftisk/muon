@@ -5,7 +5,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.9.0. Imports the core. 39 classes, 52 object properties, 69 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.9.1. Imports the core. 39 classes, 52 object properties, 69 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 250 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.3.0. Imports the pkmn T-Box. 39 rules, listed in [Shapes](#shapes) |
 
