@@ -7,9 +7,8 @@ run goes on; an override that matches nothing and an unknown `--title` stop the 
 anything is written. Output files are byte-identical across runs: sets are sorted, JSON
 keys are sorted and the report holds no time.
 
-A page gives 4 batches, even when the evolution, chunk or encounter batch has no owner
-record: its anchors and claims still delete what the page gave before. The species batch
-and the evolution batch come first and are independent of the chunk batch, which needs the
+A page gives 4 batches, even when the evolution, chunk or encounter batch is empty. The species
+batch and the evolution batch come first and are independent of the chunk batch, which needs the
 species index of the whole run to resolve the species a chunk mentions.
 
 The encounters of a page are read against the location pins and become its encounter

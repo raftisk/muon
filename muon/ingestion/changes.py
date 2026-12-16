@@ -135,7 +135,7 @@ class ChangeSet(StateModel):
 
 
 @dataclass(frozen=True)
-class Claim:
+class Clash:
     """1 property value that the run and another producer give."""
 
     element: str
@@ -145,28 +145,28 @@ class Claim:
     others: frozenset[str]
 
 
-def resolve_claim(claim: Claim, scope: RunScope) -> Difference:
+def resolve_clash(clash: Clash, scope: RunScope) -> Difference:
     """Say which of 2 differing values stays. Raises `ConflictError` for 2 of a kind."""
-    other_sources = sorted(other for other in claim.others if not is_extraction(other))
+    other_sources = sorted(other for other in clash.others if not is_extraction(other))
     if is_extraction(scope.producer) and other_sources:
         return Difference(
-            element=claim.element,
-            name=claim.name,
-            kept=claim.stored,
+            element=clash.element,
+            name=clash.name,
+            kept=clash.stored,
             kept_producer=other_sources[0],
-            dropped=claim.wanted,
+            dropped=clash.wanted,
             dropped_producer=scope.producer,
         )
     if not is_extraction(scope.producer) and not other_sources:
         return Difference(
-            element=claim.element,
-            name=claim.name,
-            kept=claim.wanted,
+            element=clash.element,
+            name=clash.name,
+            kept=clash.wanted,
             kept_producer=scope.producer,
-            dropped=claim.stored,
-            dropped_producer=min(claim.others),
+            dropped=clash.stored,
+            dropped_producer=min(clash.others),
         )
-    raise ConflictError(claim.element, claim.name, claim.stored, claim.wanted)
+    raise ConflictError(clash.element, clash.name, clash.stored, clash.wanted)
 
 
 def read_field_holders(state: NodeState) -> dict[str, set[str]]:
@@ -219,8 +219,8 @@ class NodeMerger:
         others = frozenset(self.holders.get(name, set()) - {producer})
         stored = self.current.properties.get(name)
         if others and not is_same_value(stored, value):
-            claim = Claim(self.element, name, stored, value, others)
-            difference = resolve_claim(claim, self.scope)
+            clash = Clash(self.element, name, stored, value, others)
+            difference = resolve_clash(clash, self.scope)
             self.differences.append(difference)
             if difference.kept_producer != producer:
                 self.holders[name].discard(producer)
@@ -286,7 +286,7 @@ def decide_edge(
     for name, value in sorted(desired.properties.items()):
         stored = current.properties.get(name)
         if others and name in current.properties and not is_same_value(stored, value):
-            difference = resolve_claim(Claim(element, name, stored, value, others), scope)
+            difference = resolve_clash(Clash(element, name, stored, value, others), scope)
             differences.append(difference)
             if difference.kept_producer != scope.producer:
                 continue

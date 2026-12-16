@@ -18,7 +18,7 @@ class Violation(BaseModel):
     """One rule a batch breaks.
 
     `rule_id` is one of the `RULE_*` constants or the `sh:name` of a shape. `node` is
-    `None` for a claim or a scope class, which no single node owns. `property_name` is a
+    `None` for a scope class, which no single node owns. `property_name` is a
     property local name and `value` the offending value as a string, when there is one.
     """
 

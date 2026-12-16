@@ -1,11 +1,10 @@
 from collections.abc import Mapping
 from dataclasses import replace
-from itertools import chain
 from pathlib import Path
 
 import pytest
 
-from muon.ingestion.batch import ClaimDirection, GraphBatch, NodeRecord
+from muon.ingestion.batch import GraphBatch
 from muon.ingestion.bulbapedia import batching
 from muon.ingestion.bulbapedia.batching import (
     GENERATION,
@@ -18,12 +17,7 @@ from muon.ingestion.bulbapedia.batching import (
     AboxIndex,
     AboxMissError,
     BatchBuildError,
-    ClaimRule,
-    Parts,
-    assemble_batch,
     build_abox_index,
-    build_claims,
-    build_owner_claims,
     resolve_abox,
     to_roman,
 )
@@ -31,12 +25,7 @@ from muon.ingestion.bulbapedia.pages import build_permalink
 from muon.ingestion.bulbapedia.species import batches
 from muon.ingestion.bulbapedia.species.batches import (
     CAN_LEARN,
-    CHUNK_ANCHOR_CLAIMS,
-    CHUNK_OWNER_CLAIMS,
-    CHUNK_SCOPE,
     EVOLUTION,
-    EVOLUTION_ANCHOR_CLAIMS,
-    EVOLUTION_OWNER_CLAIMS,
     EVOLUTION_SCOPE,
     FORM_CHANGE,
     HAS_FORM,
@@ -45,7 +34,6 @@ from muon.ingestion.bulbapedia.species.batches import (
     LEARNSET_ENTRY,
     POKEMON_SPECIES,
     REQUIRES,
-    SPECIES_OWNER_CLAIMS,
     SPECIES_SCOPE,
     SpeciesIndex,
     build_change_id,
@@ -72,25 +60,8 @@ from muon.ingestion.bulbapedia.species.extract import (
     SpeciesPageExtract,
     SpeciesRef,
 )
-from muon.ingestion.runner import (
-    MERGE_EDGES_UPSERT,
-    MERGE_NODES_UPSERT,
-    MERGE_STUBS,
-    PRUNE_CLAIMED_IN,
-    PRUNE_CLAIMED_OUT,
-    WriteMode,
-    build_statements,
-)
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
-from tests.unit.ingestion.bulbapedia.species.claim_summary import (
-    CHANGE_CLAIM_PATTERNS,
-    ENTRY_CLAIM_PATTERNS,
-    EVOLUTION_ANCHOR_PATTERNS,
-    SPECIES_CLAIM_PATTERNS,
-    claims_by_anchor,
-)
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
 STATS = BaseStats(hp=10, attack=55, defense=25, sp_attack=35, sp_defense=45, speed=95)
@@ -583,22 +554,6 @@ def test_the_species_batch_is_the_same_on_every_build(abox: AboxIndex) -> None:
     assert first == second
 
 
-def test_the_species_batch_compiles_into_upsert_statements(
-    abox: AboxIndex, model: OntologyModel
-) -> None:
-    batch = build_species_batch(build_diglett_extract(), abox, {})
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert [s.query for s in statements] == [
-        PRUNE_CLAIMED_OUT,
-        PRUNE_CLAIMED_IN,
-        MERGE_NODES_UPSERT,
-        MERGE_STUBS,
-        MERGE_EDGES_UPSERT,
-    ]
-
-
 def test_species_index_and_reference_resolution(abox: AboxIndex) -> None:
     wormadam = build_facts("wormadam", "Wormadam")
     sandy = build_facts("wormadam-sandy", "Wormadam (Sandy Cloak)", form_index=2, is_default=False)
@@ -640,7 +595,6 @@ def test_evolution_batch_owns_the_evolutions_of_the_page(abox: AboxIndex) -> Non
     assert owner.properties == {PKMN + "evoTrigger": "level", PKMN + "minLevel": 26}
     assert {(n.class_iri, n.id, n.name) for n in build.batch.stub_nodes} == {
         (POKEMON_SPECIES, "diglett", "Diglett"),
-        (POKEMON_SPECIES, "diglett-alola", "Alolan Diglett"),
         (POKEMON_SPECIES, "dugtrio", "Dugtrio"),
         (GENERATION, "generation-i", "Generation I"),
     }
@@ -654,29 +608,10 @@ def test_evolution_batch_owns_the_evolutions_of_the_page(abox: AboxIndex) -> Non
     }
 
 
-def test_evolution_batch_compiles(abox: AboxIndex, model: OntologyModel) -> None:
-    build = build_evolution_batch(build_diglett_extract(), abox, build_index(abox), {})
-
-    statements = build_statements(build.batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert [s.query for s in statements] == [
-        PRUNE_CLAIMED_OUT,
-        PRUNE_CLAIMED_IN,
-        MERGE_NODES_UPSERT,
-        MERGE_STUBS,
-        MERGE_EDGES_UPSERT,
-    ]
-
-
-def assert_batch_of_anchors_only(batch: GraphBatch, species_ids: set[str]) -> None:
-    """The batch of a page with no evolution: the page species as stubs, their claims, no owner."""
+def assert_empty_batch(batch: GraphBatch) -> None:
+    """The batch of a page with no evolution."""
     assert batch.scope == EVOLUTION_SCOPE
-    assert not batch.owner_nodes
-    assert {(n.class_iri, n.id) for n in batch.stub_nodes} == {
-        (POKEMON_SPECIES, species_id) for species_id in species_ids
-    }
-    assert batch.edges == ()
-    assert claims_by_anchor(batch) == dict.fromkeys(species_ids, EVOLUTION_ANCHOR_PATTERNS)
+    assert (batch.nodes, batch.edges) == ((), ())
 
 
 def test_evolutions_of_other_pages_are_cross_checks_and_skipped(abox: AboxIndex) -> None:
@@ -687,7 +622,7 @@ def test_evolutions_of_other_pages_are_cross_checks_and_skipped(abox: AboxIndex)
     build = build_evolution_batch(extract, abox, build_index(abox), {})
 
     assert (build.notes, build.total) == ((), 0)
-    assert_batch_of_anchors_only(build.batch, {"dugtrio"})
+    assert_empty_batch(build.batch)
 
 
 def test_an_unknown_target_drops_the_evolution_and_creates_no_stub(abox: AboxIndex) -> None:
@@ -696,7 +631,7 @@ def test_an_unknown_target_drops_the_evolution_and_creates_no_stub(abox: AboxInd
 
     build = build_evolution_batch(extract, abox, build_index(abox), {})
 
-    assert_batch_of_anchors_only(build.batch, {"diglett"})
+    assert_empty_batch(build.batch)
     assert [n.kind for n in build.notes] == [NoteKind.DROPPED_VALUE]
     assert "Missingno" in build.notes[0].detail
 
@@ -801,7 +736,7 @@ def test_an_unknown_required_species_drops_the_evolution(abox: AboxIndex) -> Non
 
     build = build_evolution_batch(extract, abox, build_index(abox), {})
 
-    assert_batch_of_anchors_only(build.batch, {"diglett"})
+    assert_empty_batch(build.batch)
     assert [n.kind for n in build.notes] == [NoteKind.DROPPED_VALUE]
 
 
@@ -813,109 +748,6 @@ def test_a_requirement_type_the_abox_lacks_fails_the_page(abox: AboxIndex) -> No
 
     with pytest.raises(BatchBuildError, match="Cosmic"):
         build_evolution_batch(extract, abox, build_index(abox), {})
-
-
-def test_the_species_batch_claims_9_patterns_at_each_species_and_1_at_each_entry(
-    abox: AboxIndex,
-) -> None:
-    batch = build_species_batch(build_diglett_extract(), abox, {})
-    entry_ids = {n.id for n in batch.owner_nodes if n.class_iri == LEARNSET_ENTRY}
-
-    claims = claims_by_anchor(batch)
-
-    assert len(entry_ids) == 4
-    assert set(claims) == {"diglett", "diglett-alola", *entry_ids}
-    assert claims["diglett"] == claims["diglett-alola"] == SPECIES_CLAIM_PATTERNS
-    assert all(claims[entry_id] == ENTRY_CLAIM_PATTERNS for entry_id in entry_ids)
-    assert len(batch.claims) == 2 * len(SPECIES_CLAIM_PATTERNS) + len(entry_ids)
-
-
-def test_the_species_batch_claims_3_patterns_at_each_form_change(abox: AboxIndex) -> None:
-    batch = build_species_batch(build_mega_extract(), abox, {})
-
-    claims = claims_by_anchor(batch)
-
-    assert claims["charizard:charizard-mega-x"] == CHANGE_CLAIM_PATTERNS
-    assert claims["charizard"] == claims["charizard-mega-x"] == SPECIES_CLAIM_PATTERNS
-
-
-def test_a_species_with_no_learnset_still_claims_its_patterns(abox: AboxIndex) -> None:
-    extract = build_extract("Dugtrio (Pokémon)", (build_facts("dugtrio", "Dugtrio"),))
-
-    batch = build_species_batch(extract, abox, {})
-
-    assert claims_by_anchor(batch) == {"dugtrio": SPECIES_CLAIM_PATTERNS}
-
-
-def test_the_evolution_batch_claims_every_species_of_the_page_and_every_evolution(
-    abox: AboxIndex,
-) -> None:
-    build = build_evolution_batch(build_diglett_extract(), abox, build_index(abox), {})
-
-    assert claims_by_anchor(build.batch) == {
-        "diglett": EVOLUTION_ANCHOR_PATTERNS,
-        "diglett-alola": EVOLUTION_ANCHOR_PATTERNS,
-        "diglett:dugtrio": CHANGE_CLAIM_PATTERNS,
-    }
-
-
-def test_the_batch_claims_are_sorted_and_repeat_on_every_build(abox: AboxIndex) -> None:
-    first = build_species_batch(build_diglett_extract(), abox, {})
-    second = build_species_batch(build_diglett_extract(), abox, {})
-
-    keys = [claim.sort_key for claim in first.claims]
-    assert keys == sorted(keys)
-    assert len(set(keys)) == len(keys)
-    assert first.claims == second.claims
-
-
-def test_every_claim_rule_names_declared_iris(model: OntologyModel) -> None:
-    owner_tables = (SPECIES_OWNER_CLAIMS, EVOLUTION_OWNER_CLAIMS, CHUNK_OWNER_CLAIMS)
-    rules = [
-        *chain.from_iterable(chain.from_iterable(table.values() for table in owner_tables)),
-        *EVOLUTION_ANCHOR_CLAIMS,
-        *CHUNK_ANCHOR_CLAIMS,
-    ]
-
-    assert len(rules) == 9 + 1 + 3 + 3 + 2 + 2 + 1
-    for rule in rules:
-        assert rule.property_iri in model.object_properties, rule
-        assert rule.other_class_iri is None or rule.other_class_iri in model.classes, rule
-    for table in owner_tables:
-        assert set(table) <= model.classes
-
-
-def test_a_rule_that_owns_its_other_end_names_a_class_of_its_pass_scope() -> None:
-    passes = (
-        (SPECIES_SCOPE, [r for rules in SPECIES_OWNER_CLAIMS.values() for r in rules]),
-        (EVOLUTION_SCOPE, list(EVOLUTION_ANCHOR_CLAIMS)),
-        (CHUNK_SCOPE, list(CHUNK_ANCHOR_CLAIMS)),
-    )
-
-    for scope, rules in passes:
-        owning = [rule for rule in rules if rule.owns_other_end]
-        assert owning
-        assert all(rule.other_class_iri in scope for rule in owning)
-
-
-def test_build_owner_claims_skips_classes_without_rules() -> None:
-    move = NodeRecord(class_iri=MOVE, id="earthquake", name="Earthquake")
-    entry = NodeRecord(class_iri=LEARNSET_ENTRY, id="e", name="E")
-
-    claims = build_owner_claims([move, entry], SPECIES_OWNER_CLAIMS)
-
-    assert [claim.anchor.id for claim in claims] == ["e"]
-
-
-def test_assemble_batch_keeps_a_repeated_claim_once_and_sorts_claims() -> None:
-    first = NodeRecord(class_iri=POKEMON_SPECIES, id="a", name="A")
-    second = NodeRecord(class_iri=POKEMON_SPECIES, id="b", name="B")
-    rules = [ClaimRule(HAS_FORM, ClaimDirection.OUT, POKEMON_SPECIES, True)]
-    claims = build_claims([second.node_ref, first.node_ref, second.node_ref], rules)
-
-    batch = assemble_batch(SPECIES_SCOPE, Parts(nodes=(second, first)), claims)
-
-    assert [claim.anchor.id for claim in batch.claims] == ["a", "b"]
 
 
 def build_stone_extract(

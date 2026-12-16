@@ -2,12 +2,12 @@
 
 A `GraphBatch` states what it owns. A `WritePolicy` states what its producer may own, so
 a producer bug that widens a batch fails before anything reads the graph. The rule ids are
-P1 to P6, 1 function each.
+P1 to P5, 1 function each.
 """
 
 from pydantic import BaseModel, ConfigDict, field_serializer
 
-from muon.ingestion.batch import ClaimDirection, EdgeClaim, GraphBatch, NodeRecord
+from muon.ingestion.batch import GraphBatch, NodeRecord
 from muon.ontology.model import extract_local_name
 from muon.validation.report import Violation
 
@@ -16,26 +16,6 @@ RULE_POLICY_STUBS = "P2"
 RULE_POLICY_PROPERTY = "P3"
 RULE_POLICY_REQUIRED = "P4"
 RULE_POLICY_EDGE = "P5"
-RULE_POLICY_CLAIM = "P6"
-
-
-class ClaimRule(BaseModel):
-    """1 claim shape a job may make. A claim matches when all 4 fields are equal."""
-
-    model_config = ConfigDict(frozen=True)
-
-    property_iri: str
-    direction: ClaimDirection
-    other_class_iri: str | None
-    owns_other_end: bool
-
-    def matches(self, claim: EdgeClaim) -> bool:
-        return (
-            claim.property_iri == self.property_iri
-            and claim.direction == self.direction
-            and claim.other_class_iri == self.other_class_iri
-            and claim.owns_other_end == self.owns_other_end
-        )
 
 
 class WritePolicy(BaseModel):
@@ -53,7 +33,6 @@ class WritePolicy(BaseModel):
     owner_properties: frozenset[str]
     required_owner_properties: frozenset[str]
     edge_properties: frozenset[str]
-    claim_rules: tuple[ClaimRule, ...]
 
     @field_serializer(
         "owned_classes", "owner_properties", "required_owner_properties", "edge_properties"
@@ -71,7 +50,6 @@ def check_policy(batch: GraphBatch, policy: WritePolicy) -> tuple[Violation, ...
         *check_owner_properties(batch, policy),
         *check_required_properties(batch, policy),
         *check_edge_properties(batch, policy),
-        *check_claims(batch, policy),
     )
 
 
@@ -141,27 +119,6 @@ def check_edge_properties(batch: GraphBatch, policy: WritePolicy) -> tuple[Viola
         )
         for edge in batch.edges
         if edge.property_iri not in policy.edge_properties
-    )
-
-
-def check_claims(batch: GraphBatch, policy: WritePolicy) -> tuple[Violation, ...]:
-    return tuple(
-        build_claim_violation(claim, policy)
-        for claim in batch.claims
-        if not any(rule.matches(claim) for rule in policy.claim_rules)
-    )
-
-
-def build_claim_violation(claim: EdgeClaim, policy: WritePolicy) -> Violation:
-    name = extract_local_name(claim.property_iri)
-    other = extract_local_name(claim.other_class_iri) if claim.other_class_iri else "any class"
-    return Violation(
-        rule_id=RULE_POLICY_CLAIM,
-        node=claim.anchor,
-        property_name=name,
-        message=f"Job {policy.job!r} has no claim rule for {name} at {claim.anchor.id!r} "
-        f"(direction {claim.direction.value}, other class {other}, "
-        f"owns_other_end {claim.owns_other_end})",
     )
 
 

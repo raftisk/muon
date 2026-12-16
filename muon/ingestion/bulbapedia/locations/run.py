@@ -470,13 +470,13 @@ def list_pokeapi_unmatched(
 
 
 class IdOverlapError(Exception):
-    """A Location family id equals a species id: the id prefixes of the encounter claims would
-    overlap. The message names both."""
+    """A Location family id equals a species id: the Encounter ids of the 2 page types would share
+    a prefix. The message names both."""
 
     def __init__(self, location_id: str, location_title: str, species_title: str) -> None:
         super().__init__(
             f"Location {location_title!r} and species {species_title!r} share the id "
-            f"{location_id!r}; encounter claims filter on id prefixes"
+            f"{location_id!r}; encounter ids start with them"
         )
 
 

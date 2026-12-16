@@ -20,10 +20,6 @@ from muon.ingestion.bulbapedia.chunking import ChunkAspect, ChunkFact
 from muon.ingestion.bulbapedia.moves.batches import MoveChunkInputs, build_move_chunk_batch
 from muon.ingestion.bulbapedia.moves.page import MovePageExtract, parse_move_page
 from muon.ingestion.bulbapedia.pages import Page
-from muon.ingestion.runner import MERGE_NODES_UPSERT, WriteMode, build_statements
-from muon.ontology.materializer import LabelMaterializer
-from muon.ontology.model import load_ontology_model
-from tests.unit.ingestion.bulbapedia.moves.conftest import ONTOLOGY_DIR
 
 pytestmark = pytest.mark.pages
 
@@ -264,15 +260,3 @@ def test_aqua_jet_keeps_its_legends_z_a_prose(read_page_chunks: PageChunkReader)
     assert "Effect > Generation IX > Pokémon Legends: Z-A" in {
         chunk.section_path for chunk in list_chunks(extract, ChunkAspect.EFFECT)
     }
-
-
-@pytest.mark.parametrize("name", GOLDEN_MOVES)
-def test_every_golden_chunk_batch_compiles_into_upsert_statements(
-    read_page_chunks: PageChunkReader, name: str
-) -> None:
-    _, batch = read_page_chunks(name)
-    materializer = LabelMaterializer(load_ontology_model(ONTOLOGY_DIR, "pkmn"))
-
-    statements = build_statements(batch, WriteMode.UPSERT, materializer)
-
-    assert MERGE_NODES_UPSERT in {statement.query for statement in statements}

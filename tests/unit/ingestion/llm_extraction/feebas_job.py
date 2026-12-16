@@ -95,7 +95,6 @@ class FeebasJob:
         edge_properties=frozenset(
             {FROM_SPECIES, TO_SPECIES, REQUIRES, INTRODUCED_IN, LAST_VALID_IN}
         ),
-        claim_rules=(),
     )
     instructions_path = PROMPTS_DIR / "instructions.md"
     item_template_path = PROMPTS_DIR / "item.md"

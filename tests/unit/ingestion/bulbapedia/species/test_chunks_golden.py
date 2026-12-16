@@ -36,9 +36,7 @@ from muon.ingestion.bulbapedia.species.extract import (
     SpeciesPageExtract,
 )
 from muon.ingestion.bulbapedia.species.page import parse_species_page
-from muon.ingestion.runner import WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
 
 pytestmark = pytest.mark.pages
@@ -396,12 +394,3 @@ def test_every_chunk_meets_the_text_chunk_shapes_by_construction(
         else:
             assert chunk.properties[SOURCE] == "bulbapedia"
             assert not works
-
-
-@pytest.mark.parametrize("title", CHUNK_TITLES)
-def test_every_chunk_batch_compiles_to_upsert_statements(
-    chunk_batches: dict[str, GraphBatch], model: OntologyModel, title: str
-) -> None:
-    statements = build_statements(chunk_batches[title], WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert statements

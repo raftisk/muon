@@ -1,14 +1,12 @@
 """1 ability page extract to its pass 1 and pass 2 batches.
 
 Pass 1 owns the Ability (scope {`Ability`}). The Generation it was introduced in is an
-A-Box stub, resolved by label so a missing name fails the page. The batch claims
-`introducedIn` out of the Ability. No claim covers `hasAbility`: the species pages own it,
-so an ability upsert never removes it.
+A-Box stub, resolved by label so a missing name fails the page. The species pages give
+`hasAbility`.
 
 Pass 2 owns the TextChunks of the page (scope {`TextChunk`}). Every chunk `describes` the
 Ability, a flavor chunk links `fromWork` to its VersionGroups, and a mention links in
-through `mentionedIn`. The Ability stub anchors the `describes` claim, so a page with no
-chunk left still removes the chunks it had.
+through `mentionedIn`.
 
 This module knows the pkmn universe, as every ingestion module of a source does.
 """
@@ -32,34 +30,26 @@ from muon.ingestion.bulbapedia.batching import (
     ABILITY,
     ALIASES,
     DESCRIBES,
-    FROM_WORK,
     GENERATION,
-    IN,
     INTRODUCED_IN,
-    MENTIONED_IN,
-    OUT,
     PKMN,
     SOURCE_URL,
     TEXT_CHUNK,
     VERSION_GROUP,
     AboxIndex,
     BatchBuildError,
-    ClaimRule,
     MentionContext,
     Parts,
     SpeciesResolver,
     assemble_batch,
     build_chunk_record,
-    build_claims,
     build_edge,
     build_mention_parts,
-    build_owner_claims,
     build_stub,
     build_work_parts,
     describe_unresolved,
     drop_none,
     join_parts,
-    list_owner_records,
     number_chunks,
     require_abox,
 )
@@ -70,18 +60,8 @@ EFFECT_TEXT = PKMN + "effectText"
 SUP_CODE_FIELD = "sup code"
 
 ABILITY_SCOPE = frozenset({ABILITY})
-ABILITY_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    ABILITY: (ClaimRule(INTRODUCED_IN, OUT, GENERATION, owns_other_end=False),),
-}
 
 ABILITY_CHUNK_SCOPE = frozenset({TEXT_CHUNK})
-ABILITY_CHUNK_ANCHOR_CLAIMS = (ClaimRule(DESCRIBES, IN, TEXT_CHUNK, owns_other_end=True),)
-ABILITY_CHUNK_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    TEXT_CHUNK: (
-        ClaimRule(FROM_WORK, OUT, VERSION_GROUP, owns_other_end=False),
-        ClaimRule(MENTIONED_IN, IN, None, owns_other_end=False),
-    ),
-}
 
 
 class SupCodeError(Exception):
@@ -136,8 +116,7 @@ def build_ability_batch(
     parts = Parts(
         nodes=(ability, generation), edges=(build_edge(INTRODUCED_IN, ability, generation),)
     )
-    owners = list_owner_records(parts, ABILITY_SCOPE)
-    return assemble_batch(ABILITY_SCOPE, parts, build_owner_claims(owners, ABILITY_OWNER_CLAIMS))
+    return assemble_batch(ABILITY_SCOPE, parts)
 
 
 def build_ability_chunk_batch(
@@ -151,11 +130,11 @@ def build_ability_chunk_batch(
     """
     ability = build_stub(ABILITY, extract.name)
     mentions = MentionContext(inputs.abox, inputs.resolve_species)
-    parts: list[Parts] = [Parts(nodes=(ability,))]
+    parts: list[Parts] = []
     notes: list[AbilityNote] = []
     for fact, label in number_chunks(extract.title, extract.chunks):
         chunk = build_chunk_record(fact, label, ability, inputs.source_url)
-        parts.append(Parts((chunk,), (build_edge(DESCRIBES, chunk, ability),)))
+        parts.append(Parts((chunk, ability), (build_edge(DESCRIBES, chunk, ability),)))
         if fact.aspect is ChunkAspect.FLAVOR:
             work_parts, missing = build_work_parts(fact, chunk, inputs.abox, VERSION_GROUP)
             if missing:
@@ -174,15 +153,7 @@ def build_ability_chunk_batch(
             for mention in unresolved
         )
     joined = join_parts(parts)
-    claims = (
-        *build_claims([ability.node_ref], ABILITY_CHUNK_ANCHOR_CLAIMS),
-        *build_owner_claims(
-            list_owner_records(joined, ABILITY_CHUNK_SCOPE), ABILITY_CHUNK_OWNER_CLAIMS
-        ),
-    )
-    return AbilityChunkBuild(
-        batch=assemble_batch(ABILITY_CHUNK_SCOPE, joined, claims), notes=tuple(notes)
-    )
+    return AbilityChunkBuild(batch=assemble_batch(ABILITY_CHUNK_SCOPE, joined), notes=tuple(notes))
 
 
 def check_sup_codes(seed: GraphBatch) -> None:

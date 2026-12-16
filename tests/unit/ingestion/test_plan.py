@@ -45,7 +45,6 @@ EMPTY_POLICY = WritePolicy(
     owner_properties=frozenset(),
     required_owner_properties=frozenset(),
     edge_properties=frozenset(),
-    claim_rules=(),
 )
 
 

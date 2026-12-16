@@ -36,15 +36,8 @@ from muon.ingestion.bulbapedia.species.extract import (
     NoteKind,
     SpeciesPageExtract,
 )
-from muon.ingestion.runner import WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
-from tests.unit.ingestion.bulbapedia.species.claim_summary import (
-    CHUNK_ANCHOR_PATTERNS,
-    CHUNK_CLAIM_PATTERNS,
-    claims_by_anchor,
-)
 from tests.unit.ingestion.bulbapedia.species.test_batches import build_facts
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
@@ -366,31 +359,25 @@ def test_a_pokedex_chunk_with_no_known_version_is_dropped_with_a_note(inputs: Ch
     assert note.detail == "Pokémon Mansion is no A-Box Version; row dropped"
 
 
-def assert_batch_of_anchors_only(batch: GraphBatch) -> None:
-    """The batch of a page with no chunk: the page species as stubs, their claims, no owner."""
+def assert_empty_batch(batch: GraphBatch) -> None:
+    """The batch of a page with no chunk."""
     assert batch.scope == CHUNK_SCOPE
-    assert not batch.owner_nodes
-    assert {node.id for node in batch.stub_nodes} == {"diglett", "diglett-alola"}
-    assert batch.edges == ()
-    assert claims_by_anchor(batch) == {
-        "diglett": CHUNK_ANCHOR_PATTERNS,
-        "diglett-alola": CHUNK_ANCHOR_PATTERNS,
-    }
+    assert (batch.nodes, batch.edges) == ((), ())
 
 
-def test_a_page_without_a_chunk_gets_a_batch_of_anchors_and_claims(inputs: ChunkInputs) -> None:
+def test_a_page_without_a_chunk_gets_an_empty_batch(inputs: ChunkInputs) -> None:
     build = build_chunk_build(inputs)
 
-    assert_batch_of_anchors_only(build.batch)
+    assert_empty_batch(build.batch)
     assert build.notes == ()
 
 
-def test_a_page_whose_chunks_are_all_dropped_gets_a_batch_of_anchors_and_claims(
+def test_a_page_whose_chunks_are_all_dropped_gets_an_empty_batch(
     inputs: ChunkInputs,
 ) -> None:
     build = build_chunk_build(inputs, pokedex_fact(("Pokémon Mansion",)))
 
-    assert_batch_of_anchors_only(build.batch)
+    assert_empty_batch(build.batch)
     assert len(build.notes) == 1
 
 
@@ -429,39 +416,9 @@ def test_sorting_is_by_class_and_id_for_nodes_and_by_property_for_edges(
     assert properties == sorted(properties)
 
 
-def test_a_chunk_batch_compiles_to_upsert_statements(
-    model: OntologyModel, inputs: ChunkInputs
-) -> None:
-    fact = build_fact(
-        "Compiles.",
-        mentions=(
-            MentionRef(template="p", target="Onix"),
-            MentionRef(template="type", target="Steel"),
-        ),
-    )
-    batch = build_batch(inputs, fact, pokedex_fact(("Gold", "Sun")))
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert statements
-
-
 def test_chunk_properties_are_the_core_text_properties_only(inputs: ChunkInputs) -> None:
     batch = build_batch(inputs, build_fact(), pokedex_fact(("Gold",)))
 
     keys = {key for node in batch.owner_nodes for key in node.properties}
 
     assert keys == {TEXT, ASPECT, SECTION, SOURCE_URL, SOURCE}
-
-
-def test_a_chunk_batch_claims_describes_at_every_form_and_two_patterns_at_each_chunk(
-    inputs: ChunkInputs,
-) -> None:
-    batch = build_batch(inputs, build_fact("One."), pokedex_fact(("Gold",)))
-
-    chunk_ids = {node.id for node in batch.owner_nodes}
-    assert len(chunk_ids) == 2
-    claims = claims_by_anchor(batch)
-    assert set(claims) == {"diglett", "diglett-alola", *chunk_ids}
-    assert claims["diglett"] == claims["diglett-alola"] == CHUNK_ANCHOR_PATTERNS
-    assert all(claims[chunk_id] == CHUNK_CLAIM_PATTERNS for chunk_id in chunk_ids)

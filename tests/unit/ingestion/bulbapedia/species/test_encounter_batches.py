@@ -1,6 +1,5 @@
 import pytest
 
-from muon.ingestion.batch import NodeRef
 from muon.ingestion.bulbapedia.batching import (
     FOUND_IN,
     LOCATION,
@@ -13,9 +12,7 @@ from muon.ingestion.bulbapedia.species.batches import (
     ENCOUNTER,
     ENCOUNTER_KIND,
     ENCOUNTER_SCOPE,
-    HAS_ENCOUNTER,
     METHOD,
-    POKEMON_SPECIES,
     VERSION,
     Coverage,
     build_encounter_batch,
@@ -126,30 +123,12 @@ def test_found_in_once_per_species_and_location(
     assert sum(node.class_iri == ENCOUNTER for node in batch.nodes) == 4
 
 
-def test_claims_sit_at_every_form_anchor(extract: SpeciesPageExtract, abox: AboxIndex) -> None:
-    batch = build_encounter_batch(extract, [fact()], abox)
-
-    claims = {
-        (c.anchor.id, c.property_iri, c.other_class_iri, c.owns_other_end) for c in batch.claims
-    }
-    assert claims == {
-        (species_id, rule, other, owns)
-        for species_id in ("alpha", ALOLA_ID)
-        for rule, other, owns in ((HAS_ENCOUNTER, ENCOUNTER, True), (FOUND_IN, LOCATION, False))
-    }
-
-
-def test_page_with_no_fact_gives_anchors_and_claims_only(
+def test_page_with_no_fact_gives_an_empty_batch(
     extract: SpeciesPageExtract, abox: AboxIndex
 ) -> None:
     batch = build_encounter_batch(extract, [], abox)
 
-    assert {node.node_ref for node in batch.nodes} == {
-        NodeRef(class_iri=POKEMON_SPECIES, id="alpha"),
-        NodeRef(class_iri=POKEMON_SPECIES, id=ALOLA_ID),
-    }
-    assert batch.edges == ()
-    assert len(batch.claims) == 4
+    assert (batch.nodes, batch.edges) == ((), ())
 
 
 def test_version_stub_carries_the_abox_id(extract: SpeciesPageExtract, abox: AboxIndex) -> None:
@@ -190,18 +169,12 @@ def test_a_covered_fact_gives_its_location_and_found_in_only(
     assert sum(e.property_iri == FOUND_IN for e in batch.edges) == 1
 
 
-def test_a_covered_fact_with_no_other_fact_leaves_the_claim_to_prune_the_old_encounter(
+def test_a_covered_fact_with_no_other_fact_gives_no_encounter(
     extract: SpeciesPageExtract, abox: AboxIndex
 ) -> None:
     batch = build_encounter_batch(extract, [fact()], abox, COVERED)
 
     assert [n for n in batch.nodes if n.class_iri == ENCOUNTER] == []
-    claim = next(c for c in batch.claims if c.property_iri == HAS_ENCOUNTER)
-    assert (claim.anchor.id, claim.owns_other_end, claim.other_end_id_prefix) == (
-        "alpha",
-        True,
-        "alpha:",
-    )
 
 
 def test_no_coverage_keeps_every_fact(extract: SpeciesPageExtract, abox: AboxIndex) -> None:
@@ -209,18 +182,6 @@ def test_no_coverage_keeps_every_fact(extract: SpeciesPageExtract, abox: AboxInd
     without = build_encounter_batch(extract, [fact()], abox)
 
     assert with_none == without
-
-
-def test_the_has_encounter_claim_of_every_anchor_carries_its_id_prefix(
-    extract: SpeciesPageExtract, abox: AboxIndex
-) -> None:
-    batch = build_encounter_batch(extract, [], abox)
-
-    prefixes = {
-        c.anchor.id: c.other_end_id_prefix for c in batch.claims if c.property_iri == HAS_ENCOUNTER
-    }
-    assert prefixes == {"alpha": "alpha:", ALOLA_ID: f"{ALOLA_ID}:"}
-    assert all(c.other_end_id_prefix is None for c in batch.claims if c.property_iri == FOUND_IN)
 
 
 def test_a_fact_of_a_kind_the_location_page_did_not_read_stays_coarse(

@@ -8,11 +8,13 @@ import pytest
 
 from muon.graph import Neo4jGraphClient
 from muon.ingestion.batch import GraphBatch, NodeRecord
-from muon.ingestion.runner import Runner, WriteMode
+from muon.ingestion.runner import Runner
+from muon.ingestion.state import Unit
 from muon.ontology.materializer import LabelMaterializer
 from muon.validation.references import find_unresolved_stubs
 from muon.validation.report import RULE_REFERENCE
 from tests.fixtures.toy_ontology import TOY_UNIVERSE
+from tests.fixtures.write_page import write_page
 
 pytestmark = pytest.mark.integration
 
@@ -42,7 +44,7 @@ async def test_strict_stub_fails_on_an_empty_universe_and_passes_once_written(
     before = await find_unresolved_stubs(graph_client, materializer, strict_batch)
     owner = NodeRecord(class_iri=TOY_WIDGET, id=STUB_ID, name="Gamma")
     owner_batch = build_batch(frozenset({TOY_WIDGET}), owner, can_create_stubs=True)
-    await toy_runner.write(owner_batch, WriteMode.UPSERT)
+    await write_page(toy_runner, Unit("bulbapedia-move", "1"), owner_batch)
     after = await find_unresolved_stubs(graph_client, materializer, strict_batch)
 
     assert [(violation.rule_id, violation.value) for violation in before] == [

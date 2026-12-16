@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from muon.ingestion.batch import ClaimDirection, GraphBatch, NodeRecord
+from muon.ingestion.batch import GraphBatch, NodeRecord
 from muon.ingestion.bulbapedia.batching import (
     DESCRIBES,
     FROM_WORK,
@@ -28,9 +28,7 @@ from muon.ingestion.bulbapedia.moves.batches import (
 )
 from muon.ingestion.bulbapedia.moves.page import MoveNoteKind
 from muon.ingestion.bulbapedia.species.batches import POKEMON_SPECIES
-from muon.ingestion.runner import MERGE_NODES_UPSERT, MERGE_STUBS, WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
 from tests.unit.ingestion.bulbapedia.moves.test_batches import build_extract
 
@@ -145,16 +143,6 @@ def test_mentions_resolve_skip_the_subject_and_note_the_misses(abox: AboxIndex) 
     ]
 
 
-def test_a_page_with_no_chunk_keeps_its_anchor_and_claim(abox: AboxIndex) -> None:
-    batch = build_chunks(abox).batch
-
-    assert batch.owner_nodes == ()
-    assert [node.id for node in batch.stub_nodes] == ["testmove"]
-    assert [(c.anchor.id, c.property_iri, c.direction) for c in batch.claims] == [
-        ("testmove", DESCRIBES, ClaimDirection.IN)
-    ]
-
-
 def test_game_codes_match_the_a_box(seed: GraphBatch) -> None:
     check_game_codes(seed)
 
@@ -164,13 +152,3 @@ def test_a_wrong_game_code_label_fails(monkeypatch: pytest.MonkeyPatch, seed: Gr
 
     with pytest.raises(GameCodeError, match="ZA names 'Legends Z-A'"):
         check_game_codes(seed)
-
-
-def test_the_chunk_batch_compiles_into_upsert_statements(
-    abox: AboxIndex, model: OntologyModel
-) -> None:
-    batch = build_chunks(abox, build_fact(ChunkAspect.FLAVOR, FLAVOR_TEXT)).batch
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert {MERGE_NODES_UPSERT, MERGE_STUBS} <= {s.query for s in statements}

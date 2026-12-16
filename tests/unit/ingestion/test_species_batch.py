@@ -8,15 +8,7 @@ from pathlib import Path
 import pytest
 
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef, PropertyValue
-from muon.ingestion.runner import (
-    MERGE_EDGES_UPSERT,
-    MERGE_NODES_UPSERT,
-    MERGE_STUBS,
-    WriteMode,
-    build_statements,
-)
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
 
 REAL_ONTOLOGY_DIR = Path(__file__).resolve().parents[3] / "ontology"
@@ -147,24 +139,3 @@ def test_diglett_abox_stubs_match_seed_keys(pkmn_model: OntologyModel) -> None:
 
     assert len(abox_stubs) == ABOX_STUB_COUNT
     assert abox_stubs <= seed_keys
-
-
-def test_diglett_batch_compiles(pkmn_model: OntologyModel) -> None:
-    statements = build_statements(
-        build_diglett_batch(), WriteMode.UPSERT, LabelMaterializer(pkmn_model)
-    )
-    properties_by_edge = {
-        (row["type"], row["start_id"], row["end_id"]): row["properties"]
-        for row in statements[-1].parameters["edges"]
-    }
-
-    assert [statement.query for statement in statements] == [
-        MERGE_NODES_UPSERT,
-        MERGE_STUBS,
-        MERGE_EDGES_UPSERT,
-    ]
-    assert properties_by_edge[("HAS_TYPE", "diglett-alola", "ground")] == {"slot": 1}
-    assert properties_by_edge[("HAS_TYPE", "diglett-alola", "steel")] == {"slot": 2}
-    assert properties_by_edge[("HAS_ABILITY", "diglett", "sand-force")] == {"isHidden": True}
-    assert properties_by_edge[("HAS_FORM", "diglett", "diglett-alola")] == {"region": "Alola"}
-    assert properties_by_edge[("YIELDS_EV", "diglett", "speed")] == {"amount": 1}

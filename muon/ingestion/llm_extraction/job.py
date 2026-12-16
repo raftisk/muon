@@ -133,7 +133,7 @@ class Job(Protocol):
         ...
 
     def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
-        """Return the batch of the item, with the edges, claims and defaults the job owns."""
+        """Return the batch of the item, with the edges and defaults the job owns."""
         ...
 
 
