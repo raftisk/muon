@@ -32,9 +32,13 @@ from pydantic import BaseModel, ConfigDict
 from muon.graph import GraphClient, Statement, WriteSummary
 from muon.ingestion.batch import ClaimDirection, GraphBatch, NodeRecord, NodeRef
 from muon.ingestion.schema import ensure_id_constraints, ensure_name_index
+from muon.ingestion.state import (
+    ID_PROPERTY,
+    build_node_properties,
+    build_stored_properties,
+)
 from muon.ontology.materializer import NAME_PROPERTY, LabelMaterializer
 
-ID_PROPERTY = "id"
 STUB_KEYS = (ID_PROPERTY, NAME_PROPERTY)
 PURGE_BATCH_SIZE = 10_000
 
@@ -547,15 +551,6 @@ def build_node_rows(
     ]
 
 
-def build_node_properties(node: NodeRecord, materializer: LabelMaterializer) -> dict[str, Any]:
-    """Return the full property map of a node: `id`, `name` and its datatype properties."""
-    properties: dict[str, Any] = {ID_PROPERTY: node.id, NAME_PROPERTY: node.name}
-    for property_iri, value in node.properties.items():
-        property_name = materializer.map_property_name(property_iri)
-        properties[property_name] = list(value) if isinstance(value, tuple) else value
-    return properties
-
-
 def build_edge_rows(batch: GraphBatch, materializer: LabelMaterializer) -> list[dict[str, Any]]:
     return [
         {
@@ -564,10 +559,7 @@ def build_edge_rows(batch: GraphBatch, materializer: LabelMaterializer) -> list[
             "start_id": edge.start.id,
             "end_label": materializer.map_key_label(edge.end.class_iri),
             "end_id": edge.end.id,
-            "properties": {
-                name: list(value) if isinstance(value, tuple) else value
-                for name, value in edge.properties.items()
-            },
+            "properties": build_stored_properties(edge.properties),
         }
         for edge in batch.edges
     ]
