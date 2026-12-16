@@ -112,6 +112,10 @@ def build_batch(inputs: ChunkInputs, *chunks: ChunkFact) -> GraphBatch:
     return batch
 
 
+def biology_id(subject_id: str, text: str) -> str:
+    return f"bulbapedia:pokemonspecies:{subject_id}:biology:{hash_chunk_text(text)}"
+
+
 def node_of(batch: GraphBatch, node_id: str) -> NodeRecord:
     return next(node for node in batch.nodes if node.id == node_id)
 
@@ -130,10 +134,11 @@ def edge_of(batch: GraphBatch, property_iri: str) -> EdgeRecord:
 def test_a_chunk_has_the_core_properties_a_name_and_a_checked_id(inputs: ChunkInputs) -> None:
     batch = build_batch(inputs, build_fact("Diglett digs."))
 
-    chunk = node_of(batch, "bulbapedia:pokemonspecies:diglett:biology:1")
+    digest = hash_chunk_text("Diglett digs.")
+    chunk = node_of(batch, f"bulbapedia:pokemonspecies:diglett:biology:{digest}")
     assert NODE_ID_PATTERN.match(chunk.id)
     assert chunk.class_iri == TEXT_CHUNK
-    assert chunk.name == "Diglett biology 1"
+    assert chunk.name == f"Diglett biology {digest}"
     assert chunk.properties == {
         TEXT: "Diglett digs.",
         ASPECT: "biology",
@@ -152,7 +157,7 @@ def test_the_batch_has_the_chunk_scope_and_the_universe(inputs: ChunkInputs) -> 
     assert {node.class_iri for node in batch.stub_nodes} == {POKEMON_SPECIES}
 
 
-def test_ordinals_count_per_subject_and_aspect_in_page_order(inputs: ChunkInputs) -> None:
+def test_chunk_ids_hold_the_subject_the_aspect_and_the_text_hash(inputs: ChunkInputs) -> None:
     batch = build_batch(
         inputs,
         build_fact("one.", section_path="Biology"),
@@ -162,13 +167,16 @@ def test_ordinals_count_per_subject_and_aspect_in_page_order(inputs: ChunkInputs
     )
 
     ids = [node.id for node in batch.owner_nodes]
-    assert ids == [
-        "bulbapedia:pokemonspecies:diglett-alola:biology:1",
-        "bulbapedia:pokemonspecies:diglett:biology:1",
-        "bulbapedia:pokemonspecies:diglett:biology:2",
-        "bulbapedia:pokemonspecies:diglett:trivia:1",
-    ]
-    assert node_of(batch, ids[0]).name == "Alolan Diglett biology 1"
+    alola_id = biology_id("diglett-alola", "alola.")
+    assert ids == sorted(
+        [
+            alola_id,
+            biology_id("diglett", "one."),
+            biology_id("diglett", "two."),
+            f"bulbapedia:pokemonspecies:diglett:trivia:{hash_chunk_text('trivia.')}",
+        ]
+    )
+    assert node_of(batch, alola_id).name == f"Alolan Diglett biology {hash_chunk_text('alola.')}"
 
 
 def test_a_pokedex_chunk_has_a_hash_id_no_source_and_version_edges(inputs: ChunkInputs) -> None:
@@ -201,8 +209,8 @@ def test_every_chunk_has_one_describes_edge_to_its_subject(inputs: ChunkInputs) 
     batch = build_batch(inputs, build_fact("a."), build_fact("b.", subject_id="diglett-alola"))
 
     assert edges_of(batch, DESCRIBES) == [
-        ("bulbapedia:pokemonspecies:diglett-alola:biology:1", "diglett-alola"),
-        ("bulbapedia:pokemonspecies:diglett:biology:1", "diglett"),
+        (biology_id("diglett-alola", "b."), "diglett-alola"),
+        (biology_id("diglett", "a."), "diglett"),
     ]
     assert node_of(batch, "diglett-alola").name == "Alolan Diglett"
 
@@ -221,7 +229,7 @@ def test_mentions_become_edges_from_the_entities_to_the_chunk(inputs: ChunkInput
 
     batch = build_batch(inputs, fact)
 
-    chunk_id = "bulbapedia:pokemonspecies:diglett:biology:1"
+    chunk_id = biology_id("diglett", "Mentions.")
     assert edges_of(batch, MENTIONED_IN) == [
         ("tangling-hair", chunk_id),
         ("telekinesis", chunk_id),
@@ -353,9 +361,7 @@ def test_an_unknown_version_gets_no_edge_and_a_note(inputs: ChunkInputs) -> None
 def test_a_pokedex_chunk_with_no_known_version_is_dropped_with_a_note(inputs: ChunkInputs) -> None:
     build = build_chunk_build(inputs, pokedex_fact(("Pokémon Mansion",)), build_fact("Kept."))
 
-    assert [node.id for node in build.batch.owner_nodes] == [
-        "bulbapedia:pokemonspecies:diglett:biology:1"
-    ]
+    assert [node.id for node in build.batch.owner_nodes] == [biology_id("diglett", "Kept.")]
     (note,) = build.notes
     assert note.detail == "Pokémon Mansion is no A-Box Version; row dropped"
 

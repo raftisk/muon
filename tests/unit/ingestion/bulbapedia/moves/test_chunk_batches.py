@@ -90,18 +90,19 @@ def test_chunk_ids_properties_and_describes(abox: AboxIndex) -> None:
         build_fact(ChunkAspect.TRIVIA, "A fact."),
     )
     digest = hash_chunk_text(FLAVOR_TEXT)
+    effect_id = f"bulbapedia:move:testmove:effect:{hash_chunk_text('Deals damage.')}"
     chunks = {node.id: node for node in build.batch.owner_nodes}
 
     assert build.batch.scope == MOVE_CHUNK_SCOPE == {TEXT_CHUNK}
     assert list(chunks) == sorted(
         [
-            "bulbapedia:move:testmove:effect:1",
+            effect_id,
             f"bulbapedia:move:testmove:flavor:{digest}",
-            "bulbapedia:move:testmove:trivia:1",
+            f"bulbapedia:move:testmove:trivia:{hash_chunk_text('A fact.')}",
         ]
     )
     assert SOURCE not in chunks[f"bulbapedia:move:testmove:flavor:{digest}"].properties
-    assert chunks["bulbapedia:move:testmove:effect:1"].properties[SOURCE] == "bulbapedia"
+    assert chunks[effect_id].properties[SOURCE] == "bulbapedia"
     assert {end for _, end in list_edges(build.batch, DESCRIBES)} == {"testmove"}
     assert len(list_edges(build.batch, DESCRIBES)) == 3
 

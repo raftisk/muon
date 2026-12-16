@@ -337,9 +337,9 @@ def test_a_page_with_chunk_sections_gets_chunks_and_one_without_gets_anchors_and
 
     alpha = next(o for o in run.outputs if o.page.title == ALPHA)
     beta = next(o for o in run.outputs if o.page.title == BETA)
-    assert [n.id for n in alpha.chunk_batch.owner_nodes] == [
-        "bulbapedia:pokemonspecies:alpha:trivia:1"
-    ]
+    (chunk,) = alpha.chunk_batch.owner_nodes
+    digest = batching.hash_chunk_text(str(chunk.properties[batching.TEXT]))
+    assert chunk.id == f"bulbapedia:pokemonspecies:alpha:trivia:{digest}"
     assert "beta" in {n.id for n in alpha.chunk_batch.stub_nodes}
     assert not beta.chunk_batch.owner_nodes
     assert [n.id for n in beta.chunk_batch.stub_nodes] == ["beta"]

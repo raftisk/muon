@@ -19,6 +19,7 @@ from muon.ingestion.bulbapedia.batching import (
     AboxIndex,
     BatchBuildError,
     build_abox_index,
+    hash_chunk_text,
 )
 from muon.ingestion.bulbapedia.chunking import ChunkAspect, ChunkFact, MentionRef
 from muon.ingestion.bulbapedia.locations.areas import AreaRef
@@ -343,10 +344,10 @@ def test_chunks_describe_the_location_of_the_page(inputs: LocationBuildInputs) -
     batch = build_location_chunk_batch(build_extract(), reading, inputs)
 
     assert batch.scope == LOCATION_CHUNK_SCOPE
-    assert [n.id for n in batch.owner_nodes] == [
-        "bulbapedia:settlement:sootopolis-city:geography:1",
-        "bulbapedia:settlement:sootopolis-city:geography:2",
-    ]
+    assert [n.id for n in batch.owner_nodes] == sorted(
+        f"bulbapedia:settlement:sootopolis-city:geography:{hash_chunk_text(text)}"
+        for text in ("A city.", "A crater.")
+    )
     assert {(e.end.class_iri, e.end.id) for e in batch.edges if e.property_iri == DESCRIBES} == {
         (SETTLEMENT, "sootopolis-city")
     }
@@ -373,7 +374,9 @@ def test_a_chunk_of_a_region_page_describes_the_region(inputs: LocationBuildInpu
 
     batch = build_location_chunk_batch(extract, build_reading(build_geography("A region.")), inputs)
 
-    assert [n.id for n in batch.owner_nodes] == ["bulbapedia:region:kanto:geography:1"]
+    assert [n.id for n in batch.owner_nodes] == [
+        f"bulbapedia:region:kanto:geography:{hash_chunk_text('A region.')}"
+    ]
     assert [(n.class_iri, n.id) for n in batch.stub_nodes] == [(REGION, "kanto")]
 
 

@@ -80,7 +80,7 @@ def test_species_machine_stub_and_move_owner_ids_agree() -> None:
     assert build_machine_stub("TM149").id == build_machine_id("TM", "149", "scarlet-violet")
 
 
-def test_number_chunks_counts_effect_chunks_and_hashes_flavor_texts() -> None:
+def test_number_chunks_labels_every_aspect_with_the_hash_of_the_text() -> None:
     facts = [
         build_fact(ChunkAspect.EFFECT, "First."),
         build_fact(ChunkAspect.FLAVOR, "Hurls a blob."),
@@ -89,7 +89,26 @@ def test_number_chunks_counts_effect_chunks_and_hashes_flavor_texts() -> None:
 
     labels = [label for _, label in number_chunks("Shadow Ball (move)", facts)]
 
-    assert labels == ["1", hash_chunk_text("Hurls a blob."), "2"]
+    assert labels == [hash_chunk_text(text) for text in ("First.", "Hurls a blob.", "Second.")]
+
+
+def test_number_chunks_keeps_the_ids_when_a_paragraph_is_inserted_before() -> None:
+    before = [build_fact(ChunkAspect.EFFECT, "First."), build_fact(ChunkAspect.EFFECT, "Second.")]
+    after = [build_fact(ChunkAspect.EFFECT, "New."), *before]
+
+    old_labels = [label for _, label in number_chunks("Shadow Ball (move)", before)]
+    new_labels = [label for _, label in number_chunks("Shadow Ball (move)", after)]
+
+    assert new_labels[1:] == old_labels
+
+
+def test_number_chunks_gives_a_repeated_text_1_pair_with_the_first_fact() -> None:
+    first = build_fact(ChunkAspect.EFFECT, "Same.", MentionRef(template="p", target="Muk"))
+    second = build_fact(ChunkAspect.EFFECT, "Same.")
+
+    numbered = number_chunks("Shadow Ball (move)", [first, second])
+
+    assert numbered == ((first, hash_chunk_text("Same.")),)
 
 
 def test_number_chunks_fails_when_2_flavor_texts_share_a_hash(
@@ -114,12 +133,13 @@ def test_build_chunk_record_gives_a_flavor_chunk_a_hash_id_and_no_source() -> No
     assert SOURCE not in chunk.properties
 
 
-def test_build_chunk_record_gives_an_effect_chunk_an_ordinal_id_and_a_source() -> None:
-    chunk = build_chunk_record(
-        build_fact(ChunkAspect.EFFECT, "Deals damage."), "1", SHADOW_BALL, "url"
-    )
+def test_build_chunk_record_gives_an_effect_chunk_a_hash_id_and_a_source() -> None:
+    fact = build_fact(ChunkAspect.EFFECT, "Deals damage.")
+    digest = hash_chunk_text(fact.text)
 
-    assert chunk.id == "bulbapedia:move:shadow-ball:effect:1"
+    chunk = build_chunk_record(fact, digest, SHADOW_BALL, "url")
+
+    assert chunk.id == f"bulbapedia:move:shadow-ball:effect:{digest}"
     assert chunk.properties[SOURCE] == "bulbapedia"
 
 

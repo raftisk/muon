@@ -13,7 +13,6 @@ This module knows the pkmn universe, as every ingestion module of a source does.
 """
 
 import hashlib
-from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -353,26 +352,18 @@ def hash_chunk_text(text: str) -> str:
 
 
 def number_chunks(page_title: str, facts: Sequence[ChunkFact]) -> tuple[tuple[ChunkFact, str], ...]:
-    """Pair each fact with the last segment of its id.
+    """Pair each fact with the last segment of its id, the hash of its text.
 
-    The segment counts per (subject, aspect) from 1 in page order, and for an aspect in
-    `WORK_ASPECTS` it is the hash of the text. Raises `ChunkBuildError` when 2 texts of 1
-    subject and aspect share a hash.
+    A text repeated for 1 (subject, aspect) gives 1 pair, with the first fact. Raises
+    `ChunkBuildError` when 2 texts of 1 subject and aspect share a hash.
     """
-    counts: Counter[tuple[str, ChunkAspect]] = Counter()
-    texts_by_hash: dict[tuple[str, ChunkAspect, str], str] = {}
-    numbered: list[tuple[ChunkFact, str]] = []
+    facts_by_id: dict[tuple[str, ChunkAspect, str], ChunkFact] = {}
     for fact in facts:
-        if fact.aspect in WORK_ASPECTS:
-            digest = hash_chunk_text(fact.text)
-            earlier = texts_by_hash.setdefault((fact.subject_id, fact.aspect, digest), fact.text)
-            if earlier != fact.text:
-                raise ChunkBuildError(page_title, digest, earlier, fact.text)
-            numbered.append((fact, digest))
-            continue
-        counts[(fact.subject_id, fact.aspect)] += 1
-        numbered.append((fact, str(counts[(fact.subject_id, fact.aspect)])))
-    return tuple(numbered)
+        digest = hash_chunk_text(fact.text)
+        first = facts_by_id.setdefault((fact.subject_id, fact.aspect, digest), fact)
+        if first.text != fact.text:
+            raise ChunkBuildError(page_title, digest, first.text, fact.text)
+    return tuple((fact, digest) for (_, _, digest), fact in facts_by_id.items())
 
 
 def build_chunk_record(

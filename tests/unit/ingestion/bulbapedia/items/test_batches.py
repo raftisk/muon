@@ -202,7 +202,9 @@ def test_unknown_flavor_fails_the_page(abox: AboxIndex) -> None:
 def test_chunk_batch_has_an_item_stub_and_a_describes_claim(abox: AboxIndex) -> None:
     batch = build_chunks(abox, build_fact(ChunkAspect.EFFECT, "Restores HP."))
 
-    chunk = get_node(batch, TEXT_CHUNK, "bulbapedia:item:oran-berry:effect:1")
+    chunk = get_node(
+        batch, TEXT_CHUNK, f"bulbapedia:item:oran-berry:effect:{hash_chunk_text('Restores HP.')}"
+    )
     assert batch.scope == ITEM_CHUNK_SCOPE
     assert chunk.properties[SOURCE] == "bulbapedia"
     assert get_node(batch, ITEM, "oran-berry").name == "Oran Berry"
@@ -241,7 +243,7 @@ def test_a_resolved_mention_links_in(abox: AboxIndex) -> None:
     batch = build_chunks(abox, fact)
 
     assert [(e.start.id, e.end.id) for e in batch.edges if e.property_iri == MENTIONED_IN] == [
-        ("tackle", "bulbapedia:item:oran-berry:effect:1")
+        ("tackle", f"bulbapedia:item:oran-berry:effect:{hash_chunk_text(fact.text)}")
     ]
 
 

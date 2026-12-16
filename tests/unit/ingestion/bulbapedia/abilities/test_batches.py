@@ -129,7 +129,7 @@ def test_chunk_ids_follow_the_ability_and_link_to_their_works(abox: AboxIndex) -
 
     assert build.batch.scope == ABILITY_CHUNK_SCOPE
     assert sorted(chunks) == [
-        "bulbapedia:ability:test-guard:effect:1",
+        f"bulbapedia:ability:test-guard:effect:{hash_chunk_text('It guards.')}",
         f"bulbapedia:ability:test-guard:flavor:{digest}",
     ]
     assert SOURCE not in chunks[f"bulbapedia:ability:test-guard:flavor:{digest}"].properties

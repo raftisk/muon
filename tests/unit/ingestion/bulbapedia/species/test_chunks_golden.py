@@ -18,6 +18,7 @@ from muon.ingestion.bulbapedia.batching import (
     TEXT_CHUNK,
     AboxIndex,
     build_abox_index,
+    hash_chunk_text,
 )
 from muon.ingestion.bulbapedia.chunking import ChunkAspect, ChunkFact, MentionRef
 from muon.ingestion.bulbapedia.pages import Page
@@ -53,7 +54,6 @@ INDEX_EXTRA_TITLES = tuple(
     f"{name} (Pokémon)" for name in ("Dugtrio", "Onix", "Klefki", "Meltan", "Wiglett")
 )
 DIGLETT = "Diglett (Pokémon)"
-DIGLETT_BIOLOGY_1 = "bulbapedia:pokemonspecies:diglett:biology:1"
 ASPECT_VALUES = {"biology", "origin", "trivia", "pokedex"}
 POKEDEX = "Game data > Pokédex entries"
 SKIN_ENTRY = (
@@ -301,14 +301,18 @@ def chunk_id_with(batch: GraphBatch, text: str) -> str:
     return found
 
 
-def test_the_diglett_chunk_batch_has_the_universe_the_scope_and_numbered_ids(
+def test_the_diglett_chunk_batch_has_the_universe_the_scope_and_hashed_ids(
     chunk_batches: dict[str, GraphBatch],
 ) -> None:
     batch = chunk_batches[DIGLETT]
 
     assert (batch.universe, batch.scope) == ("pkmn", {TEXT_CHUNK})
     biology = [n.id for n in batch.owner_nodes if n.properties[ASPECT] == "biology"]
-    assert biology[:3] == [f"bulbapedia:pokemonspecies:diglett:biology:{n}" for n in (1, 2, 3)]
+    assert sorted(biology) == sorted(
+        f"bulbapedia:pokemonspecies:diglett:biology:{hash_chunk_text(str(n.properties[TEXT]))}"
+        for n in batch.owner_nodes
+        if n.properties[ASPECT] == "biology"
+    )
     assert {
         n.properties[SOURCE] for n in batch.owner_nodes if n.properties[ASPECT] != "pokedex"
     } == {"bulbapedia"}
@@ -324,7 +328,7 @@ def test_diglett_mentions_become_edges_from_the_named_entities(
     klefki = chunk_id_with(batch, "Meltan")
     dugtrio = chunk_id_with(batch, "Diglett and its evolution are the only Pokémon")
 
-    assert onix == DIGLETT_BIOLOGY_1.replace("biology:1", "biology:2")
+    assert onix.startswith("bulbapedia:pokemonspecies:diglett:biology:")
     assert ("onix", onix) in edges
     assert ("tangling-hair", tangling) in edges
     assert {("klefki", klefki), ("meltan", klefki), ("steel", klefki)} <= edges
