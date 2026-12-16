@@ -5,11 +5,12 @@ from muon.ingestion.bulbapedia.chunking import (
     MIN_PARAGRAPH_LENGTH,
     ChunkAspect,
     MentionRef,
+    normalize_chunk_text,
 )
 from muon.ingestion.bulbapedia.species.chunks import (
     match_marker,
     merge_dex_rows,
-    pick_biology_subject,
+    pick_marked_subject,
     read_aspect,
     read_chunks,
     read_dex_rows,
@@ -69,8 +70,12 @@ MINIOR = (
         (("Biology",), ChunkAspect.BIOLOGY),
         (("Biology", "Forms"), ChunkAspect.BIOLOGY),
         (("Biology", "Forms", "Heat Rotom"), ChunkAspect.BIOLOGY),
-        (("Biology", "Evolution"), None),
-        (("Biology", "Evolution", "Galarian Corsola"), None),
+        (("Biology", "Evolution"), ChunkAspect.EVOLUTION),
+        (("Biology", "Evolution", "Galarian Corsola"), ChunkAspect.EVOLUTION),
+        (("Game data", "Evolution data"), ChunkAspect.EVOLUTION),
+        (("Game data", "Evolution data", "Alolan Meowth"), ChunkAspect.EVOLUTION),
+        (("Game data", "Form data"), ChunkAspect.FORM),
+        (("Game data", "Form data", "Heat Rotom"), ChunkAspect.FORM),
         (("Trivia",), ChunkAspect.TRIVIA),
         (("Trivia", "Design quirks"), ChunkAspect.TRIVIA),
         (("Trivia", "Origin"), ChunkAspect.ORIGIN),
@@ -91,7 +96,7 @@ def test_read_aspect(path: tuple[str, ...], aspect: ChunkAspect | None) -> None:
 
 
 def test_read_aspect_compares_titles_case_insensitively() -> None:
-    assert read_aspect(("BIOLOGY", "evolution")) is None
+    assert read_aspect(("BIOLOGY", "evolution")) is ChunkAspect.EVOLUTION
     assert read_aspect(("trivia", "ORIGIN")) is ChunkAspect.ORIGIN
     assert read_aspect(("Game Data", "POKÉDEX ENTRIES")) is ChunkAspect.POKEDEX
 
@@ -141,31 +146,52 @@ def test_match_marker_gives_nothing_for_2_equal_names() -> None:
     assert match_marker("Same", forms) is None
 
 
-def test_pick_biology_subject_describes_the_base_form_without_markers() -> None:
-    assert pick_biology_subject(("Biology",), ROTOM) == ("rotom", None)
-    assert pick_biology_subject(("Biology", "Forms"), ROTOM) == ("rotom", None)
+def test_pick_marked_subject_describes_the_base_form_without_markers() -> None:
+    assert pick_marked_subject(("Biology",), ROTOM, 1) == ("rotom", None)
+    assert pick_marked_subject(("Biology", "Forms"), ROTOM, 1) == ("rotom", None)
 
 
-def test_pick_biology_subject_uses_the_title_below_forms() -> None:
-    subject, note = pick_biology_subject(("Biology", "Forms", "Heat Rotom"), ROTOM)
+def test_pick_marked_subject_uses_the_title_below_forms() -> None:
+    subject, note = pick_marked_subject(("Biology", "Forms", "Heat Rotom"), ROTOM, 1)
 
     assert (subject, note) == ("rotom-heat", None)
 
 
-def test_pick_biology_subject_tries_the_deepest_title_first() -> None:
+def test_pick_marked_subject_tries_the_deepest_title_first() -> None:
     path = ("Biology", "Forms", "Wash Rotom", "Heat Rotom")
 
-    assert pick_biology_subject(path, ROTOM)[0] == "rotom-heat"
+    assert pick_marked_subject(path, ROTOM, 1)[0] == "rotom-heat"
 
 
-def test_pick_biology_subject_falls_back_to_a_shallower_title() -> None:
+def test_pick_marked_subject_falls_back_to_a_shallower_title() -> None:
     path = ("Biology", "Wash Rotom", "Appearance")
 
-    assert pick_biology_subject(path, ROTOM) == ("rotom-wash", None)
+    assert pick_marked_subject(path, ROTOM, 1) == ("rotom-wash", None)
 
 
-def test_pick_biology_subject_notes_a_label_that_matches_no_form() -> None:
-    subject, note = pick_biology_subject(("Biology", "Forms", "Gigantamax"), DIGLETT)
+@pytest.mark.parametrize(
+    "root",
+    [
+        ("Biology",),
+        ("Biology", "Evolution"),
+        ("Game data", "Evolution data"),
+        ("Game data", "Form data"),
+    ],
+)
+def test_pick_marked_subject_reads_the_form_under_every_root(root: tuple[str, ...]) -> None:
+    path = (*root, "Alolan Diglett")
+
+    assert pick_marked_subject(path, DIGLETT, len(root)) == ("diglett-alola", None)
+
+
+def test_normalize_chunk_text_drops_runs_of_3_or_more_arrows() -> None:
+    assert normalize_chunk_text("Eevee ← ↑ → Vaporeon") == "Eevee Vaporeon"
+    assert normalize_chunk_text("→→→Jolteon") == "Jolteon"
+    assert normalize_chunk_text("Pichu → Pikachu → Raichu") == "Pichu → Pikachu → Raichu"
+
+
+def test_pick_marked_subject_notes_a_label_that_matches_no_form() -> None:
+    subject, note = pick_marked_subject(("Biology", "Forms", "Gigantamax"), DIGLETT, 1)
 
     assert subject == "diglett"
     assert note is not None
@@ -174,8 +200,8 @@ def test_pick_biology_subject_notes_a_label_that_matches_no_form() -> None:
     assert note.detail == "Gigantamax matches no form node"
 
 
-def test_pick_biology_subject_notes_a_label_that_matches_2_forms() -> None:
-    subject, note = pick_biology_subject(("Biology", "Forms", "Core"), MINIOR)
+def test_pick_marked_subject_notes_a_label_that_matches_2_forms() -> None:
+    subject, note = pick_marked_subject(("Biology", "Forms", "Core"), MINIOR, 1)
 
     assert subject == "minior"
     assert note is not None
@@ -199,7 +225,7 @@ Diglett has a regional form: Alolan Diglett.
 ====Gigantamax====
 {LONG} gigantamax text.
 ===Evolution===
-{LONG} evolution text is out.
+{LONG} evolution text is in.
 ==Trivia==
 * trivia one {{{{m|Dig}}}}
 ** trivia one sub
@@ -229,6 +255,7 @@ def test_read_chunks_gives_one_chunk_per_block_with_aspect_section_and_subject()
         ("diglett", "biology", "Biology > Forms"),
         ("diglett-alola", "biology", "Biology > Forms > Alolan Form"),
         ("diglett", "biology", "Biology > Forms > Gigantamax"),
+        ("diglett", "evolution", "Biology > Evolution"),
         ("diglett", "trivia", "Trivia"),
         ("diglett", "trivia", "Trivia"),
         ("diglett", "origin", "Trivia > Origin"),
@@ -263,13 +290,12 @@ def test_read_chunks_notes_unmatched_form_labels_and_counts_dropped_templates() 
     assert dropped == {"roundy": 1}
 
 
-def test_read_chunks_skips_the_lead_stats_evolution_and_merchandise() -> None:
+def test_read_chunks_skips_the_lead_stats_and_merchandise() -> None:
     reading = read_chunks(split_sections(PAGE), DIGLETT)
     joined = " ".join(chunk.text for chunk in reading.chunks)
 
     assert "lead text" not in joined
     assert "stats text" not in joined
-    assert "evolution text" not in joined
     assert "merchandise" not in joined
 
 

@@ -54,7 +54,7 @@ INDEX_EXTRA_TITLES = tuple(
     f"{name} (Pokémon)" for name in ("Dugtrio", "Onix", "Klefki", "Meltan", "Wiglett")
 )
 DIGLETT = "Diglett (Pokémon)"
-ASPECT_VALUES = {"biology", "origin", "trivia", "pokedex"}
+ASPECT_VALUES = {"biology", "origin", "trivia", "pokedex", "evolution", "form"}
 POKEDEX = "Game data > Pokédex entries"
 SKIN_ENTRY = (
     "Its skin is very thin. If it is exposed to light, its blood heats up, causing it to grow weak."

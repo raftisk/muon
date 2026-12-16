@@ -362,7 +362,9 @@ def test_the_report_counts_chunks_per_class_aspect_and_dropped_template(tmp_path
     assert [(t.name, t.count) for t in report.dropped_templates] == [
         ("zeta", 3),
         ("bulbanews", 2),
+        ("evobox-2", 2),
         ("roundy", 2),
+        ("evobox/setup", 1),
     ]
 
 
@@ -370,7 +372,9 @@ def test_dropped_templates_are_sorted_by_count_then_name(tmp_path: Path) -> None
     run = run_parse(chunk_wikitexts(tmp_path, alpha=TRIVIA))
 
     assert [(t.name, t.count) for t in run.report.dropped_templates] == [
+        ("evobox-2", 2),
         ("bulbanews", 1),
+        ("evobox/setup", 1),
         ("roundy", 1),
     ]
 
@@ -405,7 +409,12 @@ def test_the_chunk_batch_is_written_and_a_second_run_is_identical(tmp_path: Path
     data = json.loads((first / PAGE_OUTPUT_DIR / "101.json").read_text(encoding="utf-8"))
     assert data["chunk_batch"]["scope"] == ["https://muon.dev/ns/core#TextChunk"]
     assert data["extract"]["chunks"]
-    assert data["extract"]["dropped_templates"] == {"bulbanews": 1, "roundy": 1}
+    assert data["extract"]["dropped_templates"] == {
+        "bulbanews": 1,
+        "evobox-2": 1,
+        "evobox/setup": 1,
+        "roundy": 1,
+    }
     beta = json.loads((first / PAGE_OUTPUT_DIR / "102.json").read_text())
     assert [node["id"] for node in beta["chunk_batch"]["nodes"]] == ["beta"]
     assert len(beta["chunk_batch"]["claims"]) == len(CHUNK_ANCHOR_PATTERNS)

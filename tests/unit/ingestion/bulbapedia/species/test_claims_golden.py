@@ -74,7 +74,7 @@ TITLES = tuple(
 )
 LEVEL_ENTRY = "diglett:earthquake:level:40:scarlet-violet"
 MACHINE_ENTRY = "diglett:earthquake:machine:scarlet-violet"
-DIGLETT_CHUNK_COUNT = 48
+DIGLETT_CHUNK_COUNT = 49
 NEW_POKEDEX_TEXT = "A text that no earlier Pokédex entry has."
 Row = dict[str, Any]
 
