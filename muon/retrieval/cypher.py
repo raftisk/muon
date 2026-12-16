@@ -15,6 +15,7 @@ from langchain_core.tools import BaseTool, tool
 
 from muon.agent.routing import UniverseScope
 from muon.graph import (
+    BOOKKEEPING_PREFIX,
     GraphClient,
     GraphNode,
     GraphPath,
@@ -265,11 +266,16 @@ class SliceBuilder:
             type=relationship.type,
             start=start,
             end=end,
-            properties={
-                name: self.convert_value(value) for name, value in relationship.properties.items()
-            },
+            properties=self.convert_map(relationship.properties),
         )
         return RelationshipCell(type=relationship.type, start=start, end=end)
+
+    def convert_map(self, values: Mapping[str, Any]) -> dict[str, Cell]:
+        return {
+            str(name): self.convert_value(value)
+            for name, value in values.items()
+            if not str(name).startswith(BOOKKEEPING_PREFIX)
+        }
 
     def convert_value(self, value: Any) -> Cell:
         if isinstance(value, GraphNode):
@@ -286,7 +292,7 @@ class SliceBuilder:
         if isinstance(value, list):
             return [self.convert_value(item) for item in value]
         if isinstance(value, dict):
-            return {str(name): self.convert_value(item) for name, item in value.items()}
+            return self.convert_map(value)
         if value is None or isinstance(value, bool | int | float | str):
             return value
         return str(value)

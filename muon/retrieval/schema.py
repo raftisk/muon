@@ -18,12 +18,12 @@ from typing import Any, LiteralString
 
 from pydantic import BaseModel, ConfigDict
 
-from muon.graph import GraphClient
+from muon.graph import BOOKKEEPING_PREFIX, GraphClient
 from muon.ontology.materializer import LabelMaterializer
 
 # Change this whenever the models below or the introspection rules change, or caches
 # written by the old code are served as current.
-SCHEMA_FORMAT_VERSION = 1
+SCHEMA_FORMAT_VERSION = 2
 MAX_ENUM_VALUES = 30
 KEY_PROPERTIES = ("id", "name")
 STRING_TYPE = "STRING"
@@ -282,6 +282,10 @@ async def read_leaf_groups(reader: GraphReader) -> dict[str, LeafGroup]:
     return {leaf: LeafGroup(counts[leaf], frozenset(label_sets[leaf])) for leaf in counts}
 
 
+def is_fact_property(record: Mapping[str, Any]) -> bool:
+    return not record["name"].startswith(BOOKKEEPING_PREFIX)
+
+
 def build_property_row(record: Mapping[str, Any], owner: frozenset[str]) -> PropertyRow:
     return PropertyRow(
         owner=owner,
@@ -296,7 +300,7 @@ async def read_node_property_shapes(
 ) -> dict[str, tuple[PropertyShape, ...]]:
     records = await reader.client.execute_read(READ_NODE_PROPERTIES, {"universe": reader.universe})
     rows_by_leaf: dict[str, list[PropertyRow]] = {leaf: [] for leaf in groups}
-    for record in records:
+    for record in filter(is_fact_property, records):
         leaf = find_leaf_label(record["owner"], reader.ancestor_labels, reader.universe)
         if leaf in rows_by_leaf:
             rows_by_leaf[leaf].append(build_property_row(record, frozenset(record["owner"])))
@@ -333,7 +337,7 @@ async def read_relationship_property_shapes(
 ) -> dict[str, tuple[PropertyShape, ...]]:
     records = await reader.client.execute_read(READ_RELATIONSHIP_PROPERTIES)
     rows_by_type: dict[str, list[PropertyRow]] = {type_: [] for type_ in types}
-    for record in records:
+    for record in filter(is_fact_property, records):
         type_ = strip_relationship_type(record["owner"])
         if type_ in rows_by_type:
             rows_by_type[type_].append(build_property_row(record, frozenset({type_})))

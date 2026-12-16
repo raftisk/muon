@@ -313,3 +313,17 @@ async def test_no_artifact_table_leaves_every_slice_node_without_properties(
 
     assert evidence.graph_slice.nodes
     assert all(node.properties == {} for node in evidence.graph_slice.nodes)
+
+
+async def test_ownership_marks_never_reach_a_result(scope: UniverseScope) -> None:
+    marks = {"_owners": ["seed/abox"], "_fields": ["seed|hex"]}
+    node = GraphNode("1", widget("1", "w1").labels, {"id": "w1", **marks})
+    edge = GraphRelationship("r1", "HAS_COLOR", "1", "1", {"strength": "high", **marks})
+    row = {"n": node, "r": edge, "m": {"id": "w1", **marks}}
+
+    _, evidence = await call_tool(scope, StubReadClient([row]), EvidenceLog())
+
+    assert evidence.status is EvidenceStatus.OK
+    assert "_owners" not in evidence.model_dump_json()
+    assert "_fields" not in evidence.model_dump_json()
+    assert evidence.graph_slice.relationships[0].properties == {"strength": "high"}

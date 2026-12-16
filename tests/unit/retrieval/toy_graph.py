@@ -52,10 +52,13 @@ def build_toy_answers() -> dict[str, Answer]:
         build_property_row(COLOR_SET, "id", STRING_ROW, True),
         build_property_row(COLOR_SET, "hue", STRING_ROW, True),
         build_property_row(COLOR_SET, "tags", "LIST<STRING NOT NULL> NOT NULL", True),
+        build_property_row(COLOR_SET, "_owners", "LIST<STRING NOT NULL> NOT NULL", True),
+        build_property_row(COLOR_SET, "_fields", "LIST<STRING NOT NULL> NOT NULL", True),
     ]
     relationship_properties = [
         build_property_row(":`PAIRS_WITH`", "strength", STRING_ROW, False),
         build_property_row(":`OTHER_UNIVERSE_TYPE`", "ignored", STRING_ROW, False),
+        build_property_row(":`HAS_COLOR`", "_owners", "LIST<STRING NOT NULL> NOT NULL", True),
     ]
     return {
         COUNT_LABEL_SETS: answer(

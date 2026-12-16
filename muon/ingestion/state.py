@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Self
 
 from pydantic import BaseModel, ConfigDict
 
+from muon.graph import BOOKKEEPING_PREFIX
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef, PropertyValue
 from muon.ontology.materializer import NAME_PROPERTY, LabelMaterializer
 
@@ -23,8 +24,8 @@ if TYPE_CHECKING:
     from muon.ingestion.policy import WritePolicy
 
 ID_PROPERTY = "id"
-OWNERS_PROPERTY = "_owners"
-FIELDS_PROPERTY = "_fields"
+OWNERS_PROPERTY = f"{BOOKKEEPING_PREFIX}owners"
+FIELDS_PROPERTY = f"{BOOKKEEPING_PREFIX}fields"
 EXTRACTION_PREFIX = "extract-"
 UNIT_SEPARATOR = "/"
 FIELD_SEPARATOR = "|"

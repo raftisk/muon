@@ -4,11 +4,15 @@ Every test writes `muontoy` nodes only, and the shared `toy_runner` fixture purg
 universe afterwards.
 """
 
+from pathlib import Path
+
 import pytest
 
+from muon.graph import Neo4jGraphClient
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord
 from muon.ingestion.changes import ChangeSet, RunScope, compute_changes
 from muon.ingestion.runner import Runner
+from muon.ingestion.seed import seed_universe
 from muon.ingestion.state import (
     Contribution,
     NodeKey,
@@ -114,3 +118,22 @@ async def test_removing_a_page_leaves_the_universe_as_it_was(toy_runner: Runner)
 
     census = await toy_runner.count_universe()
     assert (census.labels, census.relationship_types) == ({}, {})
+
+
+async def test_a_seed_keeps_what_another_producer_set_on_an_abox_node(
+    toy_runner: Runner, graph_client: Neo4jGraphClient, tmp_path: Path
+) -> None:
+    await seed_universe(graph_client, tmp_path, TOY_UNIVERSE, ())
+    await graph_client.execute_write(
+        "MATCH (n:$($universe):ToyColor) SET n.note = 'kept', n._fields = n._fields + 'other|note'",
+        {"universe": TOY_UNIVERSE},
+    )
+
+    report = await seed_universe(graph_client, tmp_path, TOY_UNIVERSE, ())
+
+    records = await graph_client.execute_read(
+        "MATCH (n:$($universe):ToyColor) RETURN n.note AS note", {"universe": TOY_UNIVERSE}
+    )
+    assert records
+    assert {record["note"] for record in records} == {"kept"}
+    assert (report.properties_set, report.nodes_created, report.nodes_deleted) == (0, 0, 0)
