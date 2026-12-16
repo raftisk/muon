@@ -76,14 +76,17 @@ class LabelMaterializer:
         )
         return self.map_class_label(nearest)
 
-    def find_key_label(self, labels: Collection[str]) -> str:
-        """Return the key label of a node that carries `labels`: that of its most specific
-        class. Raises `OntologyError` when no label names a class."""
+    def find_class_iri(self, labels: Collection[str]) -> str:
+        """Return the most specific class that `labels` name, for a node that exists.
+        Raises `OntologyError` when no label names a class."""
         classes = [iri for iri in self.model.classes if extract_local_name(iri) in labels]
         if not classes:
             raise OntologyError(f"No class of {self.model.universe} among {sorted(labels)}")
-        deepest = max(classes, key=lambda iri: (len(self.model.ancestors[iri]), iri))
-        return self.map_key_label(deepest)
+        return max(classes, key=lambda iri: (len(self.model.ancestors[iri]), iri))
+
+    def find_key_label(self, labels: Collection[str]) -> str:
+        """Return the key label of a node that carries `labels`."""
+        return self.map_key_label(self.find_class_iri(labels))
 
     def map_class_labels(self, class_iri: str) -> tuple[str, ...]:
         """Return the class label first, its ancestor labels sorted, the universe label last."""

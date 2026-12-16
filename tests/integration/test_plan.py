@@ -1,53 +1,48 @@
-"""Planning against the live Neo4j in `.env`.
+"""Plan and apply against the live Neo4j in `.env`.
 
 Every test writes `muontoy` nodes only, and the shared `toy_runner` fixture purges that
 universe afterwards. The Validator is a fake that accepts every batch.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, LiteralString
 
 import pytest
 
-from muon.graph import GraphClient, GraphQueryError, Neo4jGraphClient, Statement, WriteSummary
-from muon.ingestion.batch import ClaimDirection, GraphBatch, NodeRecord
+from muon.graph import GraphQueryError, Neo4jGraphClient, WriteSummary
+from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord
+from muon.ingestion.bulbapedia.ingest import PageRun, resolve_run_scope
+from muon.ingestion.bulbapedia.pages import PagePin
+from muon.ingestion.bulbapedia.runs import PageResult, PageStatus
+from muon.ingestion.changes import RunScope
 from muon.ingestion.plan import (
     ApplyContext,
-    ItemState,
+    ApplyError,
     PlanContext,
+    PlanHeader,
     apply_plan,
-    check_deletes,
-    open_plan,
-    plan_batches,
-    read_applied_numbers,
-    read_plan,
+    build_plan_dir,
+    plan_run,
 )
-from muon.ingestion.runner import Runner, WriteMode
+from muon.ingestion.runner import Runner
+from muon.ingestion.state import Contribution, Unit
 from muon.validation import ValidationReport
 from tests.fixtures.toy_ontology import TOY_UNIVERSE
-from tests.integration.test_runner_claims import (
-    ALPHA,
-    BLUE,
-    FIRST_WIDGET,
-    RED,
-    TOY_COLOR,
-    TOY_GADGET,
-    TOY_HAS_COLOR,
-    TOY_PAIRS_WITH,
-    TOY_WIDGET,
-    build_batch,
-    build_claim,
-    build_edge,
-    read_edges,
-    read_node_ids,
-)
 
 pytestmark = pytest.mark.integration
 
-SCOPE = frozenset({TOY_GADGET, TOY_WIDGET})
-CLAIMS = (build_claim(ALPHA, TOY_HAS_COLOR, ClaimDirection.OUT, TOY_COLOR),)
-SERIAL = "https://muon.dev/ns/muontoy#serial"
+TOY = "https://muon.dev/ns/muontoy#"
+TOY_GADGET = TOY + "ToyGadget"
+TOY_WIDGET = TOY + "ToyWidget"
+TOY_COLOR = TOY + "ToyColor"
+HAS_COLOR = TOY + "hasColor"
+PRODUCER = "bulbapedia-move"
+
+RED = NodeRecord(class_iri=TOY_COLOR, id="red", name="Red")
+
+READ_NODE_IDS: LiteralString = "MATCH (n:$($universe)) RETURN n.id AS id"
 
 
 class AcceptingValidator:
@@ -55,33 +50,28 @@ class AcceptingValidator:
         return ValidationReport()
 
 
-def build_widget_batch(number: int) -> GraphBatch:
-    widget = NodeRecord(class_iri=TOY_WIDGET, id=f"w{number}", name=f"W{number}")
-    return build_batch(frozenset({TOY_WIDGET}), (widget,))
-
-
-def build_gadget(serial: int) -> NodeRecord:
-    return NodeRecord(class_iri=TOY_GADGET, id="alpha", name="Alpha", properties={SERIAL: serial})
-
-
-def build_first_batch() -> GraphBatch:
-    gadget = build_gadget(1)
-    edges = (build_edge(TOY_HAS_COLOR, gadget, RED),)
-    return build_batch(SCOPE, (gadget, RED), edges, CLAIMS)
-
-
-def build_edited_batch() -> GraphBatch:
-    """Alpha gets a new serial, swaps red for blue and pairs with a new widget."""
-    gadget = build_gadget(2)
-    edges = (
-        build_edge(TOY_HAS_COLOR, gadget, BLUE),
-        build_edge(TOY_PAIRS_WITH, gadget, FIRST_WIDGET),
+def build_page(page: int, *widget_ids: str) -> Contribution:
+    """A page that owns 1 widget per id and links each to `RED`."""
+    widgets = tuple(
+        NodeRecord(class_iri=TOY_WIDGET, id=widget_id, name=widget_id) for widget_id in widget_ids
     )
-    return build_batch(SCOPE, (gadget, BLUE, FIRST_WIDGET), edges, CLAIMS)
+    owners = GraphBatch(
+        universe=TOY_UNIVERSE, scope=frozenset({TOY_WIDGET}), nodes=widgets, edges=()
+    )
+    links = GraphBatch(
+        universe=TOY_UNIVERSE,
+        scope=frozenset(),
+        nodes=(*widgets, RED),
+        edges=tuple(
+            EdgeRecord(property_iri=HAS_COLOR, start=widget.node_ref, end=RED.node_ref)
+            for widget in widgets
+        ),
+    )
+    return Contribution(Unit(PRODUCER, str(page)), (owners, links))
 
 
 @pytest.fixture
-def plan_context(toy_runner: Runner, graph_client: Neo4jGraphClient, tmp_path: Path):
+def context(toy_runner: Runner, graph_client: Neo4jGraphClient, tmp_path: Path) -> PlanContext:
     shapes_dir = tmp_path / "shapes"
     shapes_dir.mkdir()
     (shapes_dir / f"{TOY_UNIVERSE}.shacl.ttl").write_text("", encoding="utf-8")
@@ -97,63 +87,60 @@ def plan_context(toy_runner: Runner, graph_client: Neo4jGraphClient, tmp_path: P
     )
 
 
-async def test_plan_lists_changes_deletes_and_statements_without_a_write(
-    toy_runner: Runner, plan_context: PlanContext
-) -> None:
-    await toy_runner.write(build_first_batch(), WriteMode.UPSERT)
-    census_before = await toy_runner.count_universe()
-
-    item = await open_plan(plan_context).plan_item("toy", build_edited_batch(), None)
-
-    assert item.state is ItemState.PLANNED
-    assert item.diff is not None and item.preview is not None
-    [change] = item.diff.nodes_changed
-    assert [(c.name, c.before, c.after) for c in change.property_changes] == [("serial", 1, 2)]
-    assert [ref.id for ref in item.diff.nodes_added] == ["w1"]
-    assert [ref.id for ref in item.diff.stubs_created] == ["blue"]
-    assert sorted((edge.type, edge.end_id) for edge in item.diff.edges_added) == [
-        ("HAS_COLOR", "blue"),
-        ("PAIRS_WITH", "w1"),
-    ]
-    assert [(edge.type, edge.end_id) for edge in item.preview.edges] == [("HAS_COLOR", "red")]
-    assert item.preview.nodes == ()
-    assert item.statements
-    assert await toy_runner.count_universe() == census_before
+async def plan(
+    context: PlanContext,
+    run_label: str,
+    *pages: Contribution,
+    scope: RunScope | None = None,
+) -> PlanHeader:
+    scope = scope or RunScope(PRODUCER, frozenset(page.unit.page for page in pages))
+    return await plan_run(replace(context, run_label=run_label), pages, scope)
 
 
-async def test_plan_of_a_written_batch_is_no_change(
-    toy_runner: Runner, plan_context: PlanContext
-) -> None:
-    await toy_runner.write(build_first_batch(), WriteMode.UPSERT)
-
-    item = await open_plan(plan_context).plan_item("toy", build_first_batch(), None)
-
-    assert item.state is ItemState.NO_CHANGE
-
-
-async def test_claim_that_reaches_a_node_outside_the_scope_is_rejected(
-    toy_runner: Runner,
-) -> None:
-    await toy_runner.write(build_first_batch(), WriteMode.UPSERT)
-    census_before = await toy_runner.count_universe()
-    gadget = build_gadget(1)
-    # `GraphBatch` refuses to own an end outside the scope, so the batch skips validation. A
-    # plan item would validate it again, so the test runs the preview and the guard itself.
-    batch = GraphBatch.model_construct(
-        universe=TOY_UNIVERSE,
-        scope=SCOPE,
-        nodes=(gadget,),
-        edges=(),
-        claims=(build_claim(gadget, TOY_HAS_COLOR, ClaimDirection.OUT, TOY_COLOR, True),),
-        can_create_stubs=False,
+def build_apply_context(
+    context: PlanContext, header: PlanHeader, runner: Runner | None = None
+) -> ApplyContext:
+    return ApplyContext(
+        runner=runner or context.runner,
+        materializer=context.materializer,
+        ontology_dir=context.ontology_dir,
+        plan_dir=build_plan_dir(context.root, header),
     )
 
-    preview = await toy_runner.preview_deletes(batch)
-    violations = check_deletes(preview, batch, toy_runner.materializer)
 
-    assert [(violation.rule_id, violation.value) for violation in violations] == [("D1", "red")]
-    assert [node.id for node in preview.nodes] == ["red"]
+async def apply(context: PlanContext, header: PlanHeader) -> None:
+    await apply_plan(build_apply_context(context, header))
+
+
+async def read_node_ids(client: Neo4jGraphClient) -> set[str]:
+    records = await client.execute_read(READ_NODE_IDS, {"universe": TOY_UNIVERSE})
+    return {record["id"] for record in records}
+
+
+async def test_1_plan_and_1_apply_leave_an_empty_second_plan(
+    toy_runner: Runner, context: PlanContext
+) -> None:
+    census_before = await toy_runner.count_universe()
+
+    header = await plan(context, "first", build_page(1, "w1"))
     assert await toy_runner.count_universe() == census_before
+    await apply(context, header)
+    second = await plan(context, "second", build_page(1, "w1"))
+
+    assert header.totals.nodes["ToyWidget"].added == 1
+    assert (second.totals.nodes, second.totals.relationships) == ({}, {})
+
+
+async def test_a_plan_made_before_another_write_is_refused(
+    graph_client: Neo4jGraphClient, context: PlanContext
+) -> None:
+    stale = await plan(context, "stale", build_page(1, "w1"))
+    await apply(context, await plan(context, "other", build_page(1, "w2")))
+
+    with pytest.raises(ApplyError, match="the graph changed"):
+        await apply(context, stale)
+
+    assert await read_node_ids(graph_client) == {"w2", "red"}
 
 
 class FailingClient:
@@ -164,65 +151,65 @@ class FailingClient:
         self.failing_write = failing_write
         self.writes = 0
 
-    async def execute_write_batch(self, statements: Sequence[Statement]) -> list[WriteSummary]:
-        self.writes += 1
-        if self.writes == self.failing_write:
-            raise GraphQueryError("the write failed")
-        return await self.client.execute_write_batch(statements)
+    async def execute_read(
+        self,
+        query: LiteralString,
+        parameters: Mapping[str, Any] | None = None,
+        max_records: int | None = None,
+    ) -> list[dict[str, Any]]:
+        return await self.client.execute_read(query, parameters, max_records)
+
+    async def execute_write(
+        self, query: LiteralString, parameters: Mapping[str, Any] | None = None
+    ) -> WriteSummary:
+        if "UNWIND" in query:
+            self.writes += 1
+            if self.writes == self.failing_write:
+                raise GraphQueryError("the write failed")
+        return await self.client.execute_write(query, parameters)
 
 
-def build_apply_context(
-    context: PlanContext, plan_dir: Path, client: GraphClient | None = None
-) -> ApplyContext:
-    return ApplyContext(
-        client=client or context.client,
-        runner=context.runner,
-        validator=context.validator,
-        materializer=context.materializer,
-        plan_dir=plan_dir,
-    )
-
-
-async def plan_to_folder(context: PlanContext, run_label: str, *batches: GraphBatch) -> Path:
-    labelled = replace(context, run_label=run_label)
-    header = await plan_batches(labelled, [("toy", batch, None) for batch in batches])
-    return labelled.root / TOY_UNIVERSE / header.run_id
-
-
-async def test_apply_writes_the_plan_and_a_new_plan_is_all_no_change(
-    toy_runner: Runner, graph_client: Neo4jGraphClient, plan_context: PlanContext
+async def test_a_half_written_apply_is_finished_by_a_new_plan(
+    graph_client: Neo4jGraphClient, context: PlanContext
 ) -> None:
-    await toy_runner.write(build_first_batch(), WriteMode.UPSERT)
-    plan_dir = await plan_to_folder(plan_context, "first", build_edited_batch())
-
-    report = await apply_plan(build_apply_context(plan_context, plan_dir))
-    second_dir = await plan_to_folder(plan_context, "second", build_edited_batch())
-
-    assert report.batches_written == 1
-    assert report.counters.relationships_deleted == 1
-    assert await read_edges(graph_client) == {
-        ("alpha", "HAS_COLOR", "blue"),
-        ("alpha", "PAIRS_WITH", "w1"),
-    }
-    _, [item] = read_plan(second_dir)
-    assert item.state is ItemState.NO_CHANGE
-
-
-async def test_stopped_apply_resumes_at_the_failed_batch(
-    graph_client: Neo4jGraphClient, plan_context: PlanContext
-) -> None:
-    batches = [build_widget_batch(number) for number in (1, 2, 3)]
-    plan_dir = await plan_to_folder(plan_context, "widgets", *batches)
-    failing = FailingClient(graph_client, failing_write=2)
+    header = await plan(context, "first", build_page(1, "w1"))
+    # The 1st change statement creates the nodes and the 2nd the relationships.
+    failing = Runner(FailingClient(graph_client, failing_write=2), context.materializer)
 
     with pytest.raises(GraphQueryError):
-        await apply_plan(build_apply_context(plan_context, plan_dir, failing))
-    logged_after_stop = read_applied_numbers(plan_dir)
-    report = await apply_plan(build_apply_context(plan_context, plan_dir))
-    again = await apply_plan(build_apply_context(plan_context, plan_dir))
+        await apply_plan(build_apply_context(context, header, failing))
+    with pytest.raises(ApplyError):
+        await apply(context, header)
+    await apply(context, await plan(context, "again", build_page(1, "w1")))
+    last = await plan(context, "last", build_page(1, "w1"))
 
-    assert logged_after_stop == {1}
-    assert (report.batches_written, report.batches_already_applied) == (2, 1)
-    assert (again.batches_written, again.batches_already_applied) == (0, 3)
-    assert again.counters.nodes_created == 0
-    assert await read_node_ids(graph_client) == {"w1", "w2", "w3"}
+    assert (last.totals.nodes, last.totals.relationships) == ({}, {})
+
+
+def build_page_run(*results: tuple[int, PageStatus]) -> PageRun:
+    pages = tuple(
+        PageResult(title=str(page), page_id=page, revision_id=1, status=status, reason=None)
+        for page, status in results
+    )
+    return PageRun("move", pages, ())
+
+
+async def test_a_title_run_leaves_other_pages_and_a_failed_page_keeps_its_data(
+    graph_client: Neo4jGraphClient, context: PlanContext
+) -> None:
+    pages = (build_page(1, "w1"), build_page(2, "w2"), build_page(3, "w3"))
+    await apply(context, await plan(context, "first", *pages))
+
+    titled = resolve_run_scope(build_page_run((1, PageStatus.PARSED)), (), ("1",), frozenset())
+    await apply(context, await plan(context, "titled", build_page(1, "w1b"), scope=titled))
+    assert await read_node_ids(graph_client) == {"w1b", "w2", "w3", "red"}
+
+    pins = tuple(PagePin(title=str(n), page_id=n, revision_id=1, sha1="0" * 40) for n in (1, 2))
+    full_run = build_page_run((1, PageStatus.PARSED), (2, PageStatus.FAILED))
+    full = resolve_run_scope(full_run, pins, (), await context.runner.list_units(PRODUCER))
+    header = await plan(context, "full", build_page(1, "w1b"), scope=full)
+    await apply(context, header)
+
+    # Page 3 is no longer pinned, so its data goes.
+    assert header.totals.nodes["ToyWidget"].removed == 1
+    assert await read_node_ids(graph_client) == {"w1b", "w2", "red"}

@@ -8,7 +8,7 @@ from pydantic import SecretStr
 from muon import cli
 from muon.config import Neo4jSettings, Settings
 from muon.ingestion.llm_extraction.run import PreparedJob
-from muon.ingestion.plan import DiffTotals, ItemState, PlanContext, PlanHeader
+from muon.ingestion.plan import PlanContext, PlanHeader, PlanTotals
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, JOB_NAME, FeebasJob
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
@@ -128,8 +128,14 @@ def test_plan_hands_the_job_to_the_planner_with_no_call(
             run_label=context.run_label,
             tbox_hash="t",
             shapes_hash="s",
-            counts={ItemState.PLANNED: 1},
-            totals=DiffTotals(),
+            producer=f"extract-{JOB_NAME}",
+            replaced=(ITEM_KEY,),
+            units=1,
+            totals=PlanTotals(),
+            losses={},
+            rejected=(),
+            differences=0,
+            changes_hash="c",
         )
         return header, ("gone",)
 
