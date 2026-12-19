@@ -9,15 +9,20 @@ from muon.console import (
     FAILED_MARK,
     SPINNER_NAME,
     EvalDisplay,
+    StageDisplay,
     StepDisplay,
     StepLine,
     build_answer_renderable,
     build_eval_summary,
     build_results_table,
+    estimate_remaining,
+    format_duration,
+    render_stages,
     render_steps,
 )
 from muon.evaluation.questions import EvalQuestion, SelectedQuestion
 from muon.evaluation.run import GOLD_STEP, EvalRun, RunRecord
+from muon.ingestion.plan import PlanProgress
 from tests.unit.evaluation.fakes import build_run_meta, build_run_record
 
 WIDTH = 100
@@ -242,3 +247,70 @@ def test_an_answer_off_a_terminal_is_the_raw_markdown() -> None:
     text = render_to_text(build_answer_renderable(ANSWER_MARKDOWN, False))
 
     assert text.strip() == ANSWER_MARKDOWN
+
+
+def test_estimate_remaining_is_none_before_the_first_item() -> None:
+    assert estimate_remaining(5.0, 0, 8) is None
+
+
+def test_estimate_remaining_scales_the_average() -> None:
+    assert estimate_remaining(10.0, 4, 8) == 10.0
+
+
+def test_format_duration_switches_to_minutes_at_60_seconds() -> None:
+    assert format_duration(42.0) == "42.0 s"
+    assert format_duration(264.0) == "4 min 24 s"
+
+
+def test_a_new_stage_closes_the_one_before() -> None:
+    display = StageDisplay(build_console())
+
+    display.handle_progress(PlanProgress("parsing", 0, None))
+    display.handle_progress(PlanProgress("validating", 0, 5))
+
+    first, second = display.snapshot()
+    assert first.finished_at is not None
+    assert second.finished_at is None
+
+
+def test_the_same_stage_updates_its_count() -> None:
+    display = StageDisplay(build_console())
+
+    display.handle_progress(PlanProgress("validating", 0, 5))
+    display.handle_progress(PlanProgress("validating", 3, 5))
+
+    (line,) = display.snapshot()
+    assert (line.done, line.total) == (3, 5)
+
+
+def test_a_failed_finish_marks_the_open_stage() -> None:
+    display = StageDisplay(build_console())
+    display.handle_progress(PlanProgress("validating", 1, 5))
+
+    display.finish(has_failed=True)
+
+    text = render_to_text(render_stages(display.snapshot(), display.spinner, now=0.0))
+    assert str(FAILED_MARK) in text
+
+
+def test_stage_display_prints_1_line_per_stage_off_a_terminal() -> None:
+    console = build_console()
+
+    with StageDisplay(console) as display:
+        display.handle_progress(PlanProgress("parsing", 0, None))
+        display.handle_progress(PlanProgress("validating", 5, 5))
+
+    assert isinstance(console.file, io.StringIO)
+    lines = console.file.getvalue().splitlines()
+    assert len(lines) == 2
+    assert lines[0].startswith("parsing: in ")
+    assert lines[1].startswith("validating: 5/5 in ")
+
+
+def test_render_stages_shows_count_and_eta_for_a_counted_stage() -> None:
+    lines = [StepLine("validating", 0.0, None, False, done=4, total=8)]
+
+    text = render_to_text(render_stages(lines, Spinner(SPINNER_NAME), now=10.0))
+
+    assert "4/8" in text
+    assert "eta 10.0 s" in text

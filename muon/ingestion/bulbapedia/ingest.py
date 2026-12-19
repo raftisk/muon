@@ -19,6 +19,7 @@ from muon.ingestion.bulbapedia.runs import PageResult, PageStatus
 from muon.ingestion.changes import RunScope
 from muon.ingestion.plan import (
     PLAN_ROOT,
+    PREPARE_STAGE,
     PlanContext,
     PlanHeader,
     PlanProgress,
@@ -116,6 +117,7 @@ async def plan_pages(client: GraphClient, run: PageRun, request: IngestRequest) 
     Raises `MissingSeedError` when the A-Box is not in the graph. A `GraphError` is not
     caught.
     """
+    request.on_progress(PlanProgress(PREPARE_STAGE, 0, None))
     ontology_dir = request.ontology_dir
     model = load_ontology_model(ontology_dir, UNIVERSE)
     plugin = discover_universes(request.universes_dir, ontology_dir).get(UNIVERSE)

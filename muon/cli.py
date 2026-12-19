@@ -44,6 +44,7 @@ from muon.console import (
     STDOUT,
     EvalDisplay,
     ExtractDisplay,
+    StageDisplay,
     StepDisplay,
     build_answer_renderable,
     build_eval_summary,
@@ -242,6 +243,7 @@ VALIDATE_COMMAND = "validate"
 FETCH_COMMAND = "fetch"
 PARSE_COMMAND = "parse"
 INGEST_COMMAND = "ingest"
+PARSE_STAGE = "parsing"
 SCHEMA_COMMAND = "schema"
 ASK_COMMAND = "ask"
 EVAL_COMMAND = "eval"
@@ -1041,14 +1043,6 @@ def execute_location_parse(titles: tuple[str, ...]) -> int:
     return EXIT_FAILURE if run.report.pages_failed else EXIT_SUCCESS
 
 
-def format_progress(progress: PlanProgress) -> str:
-    return f"checked: {progress.done}/{progress.total} pages"
-
-
-def print_progress(progress: PlanProgress) -> None:
-    print(format_progress(progress), flush=True)
-
-
 @dataclass(frozen=True)
 class IngestPipeline:
     """How 1 page type is parsed and planned. `plan` takes the run `run_parse` returns."""
@@ -1100,14 +1094,18 @@ def read_pins(page_type: str) -> tuple[PagePin, ...]:
 
 
 async def run_ingest(
-    settings: Settings, page_type: str, run: Any, titles: tuple[str, ...]
+    settings: Settings,
+    page_type: str,
+    run: Any,
+    titles: tuple[str, ...],
+    on_progress: Callable[[PlanProgress], None],
 ) -> PlanHeader:
     request = IngestRequest(
         ontology_dir=settings.ontology.ontology_dir,
         universes_dir=settings.universes.universes_dir,
         titles=titles,
         pins=read_pins(page_type),
-        on_progress=print_progress,
+        on_progress=on_progress,
     )
     async with Neo4jGraphClient(settings.neo4j) as client:
         return await build_ingest_pipeline(page_type).plan(client, run, request)
@@ -1164,17 +1162,25 @@ def execute_ingest(settings: Settings, page_type: str, titles: tuple[str, ...]) 
     """Parse the pages of `page_type` and write their plan. Nothing is written to the graph."""
     failure_prefix = build_failure_prefix(INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {page_type}")
     pipeline = build_ingest_pipeline(page_type)
-    started = time.monotonic()
-    try:
-        run = pipeline.run_parse(titles)
-    except pipeline.parse_errors as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        header = asyncio.run(run_ingest(settings, page_type, run, titles))
-    except INGEST_RUN_ERRORS as error:
+    error: Exception | None = None
+    with StageDisplay(STDERR) as display:
+        display.handle_progress(PlanProgress(PARSE_STAGE, 0, None))
+        started = time.monotonic()
+        try:
+            run = pipeline.run_parse(titles)
+        except pipeline.parse_errors as parse_error:
+            display.finish(has_failed=True)
+            error = parse_error
+        else:
+            parse_seconds = time.monotonic() - started
+            try:
+                header = asyncio.run(
+                    run_ingest(settings, page_type, run, titles, display.handle_progress)
+                )
+            except INGEST_RUN_ERRORS as run_error:
+                display.finish(has_failed=True)
+                error = run_error
+    if error is not None:
         print(f"{failure_prefix} {error}", file=sys.stderr)
         return EXIT_FAILURE
 

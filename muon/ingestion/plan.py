@@ -141,8 +141,11 @@ class BatchValidator(Protocol):
 
 @dataclass(frozen=True)
 class PlanProgress:
+    """One step of a stage. `total` is `None` for a stage that counts nothing."""
+
+    stage: str
     done: int
-    total: int
+    total: int | None
 
 
 @dataclass(frozen=True)
@@ -170,7 +173,10 @@ class ApplyContext:
     plan_dir: Path
 
 
-PROGRESS_EVERY = 100
+PREPARE_STAGE = "preparing"
+VALIDATE_STAGE = "validating"
+READ_STAGE = "reading graph"
+WRITE_PLAN_STAGE = "writing plan"
 
 
 def build_plan_dir(root: Path, header: PlanHeader) -> Path:
@@ -219,14 +225,15 @@ async def check_contributions(
     """Split the contributions into those that pass and the rejections."""
     accepted: list[Contribution] = []
     rejected: list[Rejection] = []
+    total = len(contributions)
+    context.on_progress(PlanProgress(VALIDATE_STAGE, 0, total))
     for position, contribution in enumerate(contributions, start=1):
         violations = await check_contribution(context, contribution)
         if violations:
             rejected.append(Rejection(page=contribution.unit.page, violations=violations))
         else:
             accepted.append(contribution)
-        if position % PROGRESS_EVERY == 0 or position == len(contributions):
-            context.on_progress(PlanProgress(position, len(contributions)))
+        context.on_progress(PlanProgress(VALIDATE_STAGE, position, total))
     return accepted, tuple(rejected)
 
 
@@ -247,6 +254,7 @@ async def plan_run(
     accepted, rejected = await check_contributions(context, contributions)
     kept_pages = scope.replaced - {rejection.page for rejection in rejected}
     scope = RunScope(scope.producer, kept_pages)
+    context.on_progress(PlanProgress(READ_STAGE, 0, None))
     changes = await read_changes(context.runner, accepted, scope)
 
     run_id = f"{datetime.now(UTC).strftime(RUN_ID_TIME_FORMAT)}-{context.run_label}"
@@ -266,7 +274,7 @@ async def plan_run(
         differences=len(changes.differences),
         changes_hash=hash_changes(changes),
     )
-    write_plan(build_plan_dir(context.root, header), header, accepted, changes)
+    write_plan(build_plan_dir(context.root, header), header, accepted, changes, context.on_progress)
     return header
 
 
@@ -275,12 +283,15 @@ def write_plan(
     header: PlanHeader,
     contributions: Sequence[Contribution],
     changes: ChangeSet,
+    on_progress: Callable[[PlanProgress], None],
 ) -> None:
     try:
         plan_dir.mkdir(parents=True)
     except FileExistsError as error:
         raise PlanError(f"Cannot open a plan: {plan_dir} exists") from error
     (plan_dir / CONTRIBUTIONS_DIR_NAME).mkdir()
+    total = len(contributions)
+    on_progress(PlanProgress(WRITE_PLAN_STAGE, 0, total))
     for number, contribution in enumerate(contributions, start=1):
         stored = StoredContribution(
             producer=contribution.unit.producer,
@@ -290,6 +301,7 @@ def write_plan(
         )
         path = build_contribution_path(plan_dir, number)
         write_text_atomically(path, dump_json(stored.model_dump(mode="json")))
+        on_progress(PlanProgress(WRITE_PLAN_STAGE, number, total))
     lines = "".join(f"{line}\n" for line in list_change_lines(changes))
     write_text_atomically(plan_dir / CHANGES_FILE_NAME, lines)
     write_text_atomically(plan_dir / PLAN_FILE_NAME, dump_json(header.model_dump(mode="json")))

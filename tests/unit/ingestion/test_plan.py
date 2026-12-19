@@ -1,6 +1,7 @@
 """Planning and applying against a fake graph client: the plan files and the gates."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,11 +11,15 @@ from muon.ingestion.changes import RunScope
 from muon.ingestion.plan import (
     CHANGES_FILE_NAME,
     PLAN_FILE_NAME,
+    READ_STAGE,
+    VALIDATE_STAGE,
+    WRITE_PLAN_STAGE,
     ApplyContext,
     ApplyError,
     PlanContext,
     PlanError,
     PlanHeader,
+    PlanProgress,
     apply_plan,
     build_plan_dir,
     plan_run,
@@ -154,6 +159,19 @@ async def test_a_rejected_page_is_left_out_of_the_run(
     assert header.replaced == ("1",)
     assert header.units == 1
     assert [rejection.page for rejection in header.rejected] == ["2"]
+
+
+async def test_a_plan_reports_its_stages_in_order(context: PlanContext) -> None:
+    events: list[PlanProgress] = []
+    recording = replace(context, on_progress=events.append)
+
+    await plan(recording, build_contribution("1", "alpha"), build_contribution("2", "beta"))
+
+    stages = list(dict.fromkeys(event.stage for event in events))
+    assert stages == [VALIDATE_STAGE, READ_STAGE, WRITE_PLAN_STAGE]
+    for stage in (VALIDATE_STAGE, WRITE_PLAN_STAGE):
+        last = [event for event in events if event.stage == stage][-1]
+        assert last.done == last.total == 2
 
 
 async def test_apply_writes_the_changes_of_an_unchanged_graph(context: PlanContext) -> None:
