@@ -588,7 +588,9 @@ async def run_seed(settings: Settings, prefix: str) -> RunReport:
         )
 
 
-async def run_apply(settings: Settings, plan_dir: Path) -> ApplyReport:
+async def run_apply(
+    settings: Settings, plan_dir: Path, on_progress: Callable[[PlanProgress], None]
+) -> ApplyReport:
     """Apply a plan with the plugin of the universe its `plan.json` names."""
     universe = read_plan_header(plan_dir).universe
     ontology_dir = settings.ontology.ontology_dir
@@ -601,6 +603,7 @@ async def run_apply(settings: Settings, plan_dir: Path) -> ApplyReport:
             materializer=materializer,
             ontology_dir=ontology_dir,
             plan_dir=plan_dir,
+            on_progress=on_progress,
         )
         return await apply_plan(context)
 
@@ -618,9 +621,21 @@ def format_apply_report(plan_dir: Path, report: ApplyReport) -> str:
 
 def execute_apply(settings: Settings, arguments: argparse.Namespace) -> int:
     plan_dir: Path = arguments.plan_dir
-    try:
-        report = asyncio.run(run_apply(settings, plan_dir))
-    except (PlanError, ApplyError, GraphError, OntologyError, ABoxError, UniverseError) as error:
+    error: Exception | None = None
+    with StageDisplay(STDERR) as display:
+        try:
+            report = asyncio.run(run_apply(settings, plan_dir, display.handle_progress))
+        except (
+            PlanError,
+            ApplyError,
+            GraphError,
+            OntologyError,
+            ABoxError,
+            UniverseError,
+        ) as caught:
+            display.finish(has_failed=True)
+            error = caught
+    if error is not None:
         print(f"{build_failure_prefix(APPLY_COMMAND, str(plan_dir))} {error}", file=sys.stderr)
         return EXIT_FAILURE
 

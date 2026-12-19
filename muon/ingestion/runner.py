@@ -12,7 +12,7 @@ relationships created before anything is deleted, so a stopped write is finished
 computing the changes again.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, fields
 from typing import Any, LiteralString
 
@@ -297,16 +297,24 @@ class Runner:
         ]
         return frozenset(Unit.parse(record["mark"]).page for record in records)
 
-    async def write_changes(self, changes: ChangeSet) -> RunReport:
+    async def write_changes(
+        self, changes: ChangeSet, on_chunk: Callable[[int, int], None] = lambda done, total: None
+    ) -> RunReport:
         """Write `changes`, in transactions of at most `WRITE_CHUNK_SIZE` changes.
 
-        The caller ensures the constraints of the classes first.
+        `on_chunk(done, total)` is called after each transaction. The caller ensures the
+        constraints of the classes first.
         """
+        statements = [
+            (query, chunk)
+            for query, rows in build_change_statements(changes, self.materializer.universe_label)
+            for chunk in split_chunks(rows, WRITE_CHUNK_SIZE)
+        ]
         summaries: list[WriteSummary] = []
-        for query, rows in build_change_statements(changes, self.materializer.universe_label):
-            for chunk in split_chunks(rows, WRITE_CHUNK_SIZE):
-                parameters = {"universe": self.materializer.universe_label, "rows": chunk}
-                summaries.append(await self.client.execute_write(query, parameters))
+        for query, chunk in statements:
+            parameters = {"universe": self.materializer.universe_label, "rows": chunk}
+            summaries.append(await self.client.execute_write(query, parameters))
+            on_chunk(len(summaries), len(statements))
         return summarize_run(summaries, constraints_ensured=0)
 
     async def ensure_constraints(self, class_iris: Iterable[str]) -> int:

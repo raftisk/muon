@@ -9,11 +9,14 @@ import pytest
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord
 from muon.ingestion.changes import RunScope
 from muon.ingestion.plan import (
+    CENSUS_STAGE,
     CHANGES_FILE_NAME,
+    LOAD_STAGE,
     PLAN_FILE_NAME,
     READ_STAGE,
     VALIDATE_STAGE,
     WRITE_PLAN_STAGE,
+    WRITE_STAGE,
     ApplyContext,
     ApplyError,
     PlanContext,
@@ -186,6 +189,21 @@ async def test_apply_writes_the_changes_of_an_unchanged_graph(context: PlanConte
     ]
 
 
+async def test_apply_reports_its_stages_in_order(context: PlanContext) -> None:
+    header = await plan(context, build_contribution("1", "alpha"))
+    events: list[PlanProgress] = []
+    apply_context = replace(
+        build_apply_context(context, header, RecordingGraphClient()), on_progress=events.append
+    )
+
+    await apply_plan(apply_context)
+
+    stages = list(dict.fromkeys(event.stage for event in events))
+    assert stages == [LOAD_STAGE, READ_STAGE, WRITE_STAGE, CENSUS_STAGE]
+    writes = [event for event in events if event.stage == WRITE_STAGE]
+    assert writes[-1].done == writes[-1].total
+
+
 async def test_apply_refuses_a_plan_that_the_graph_no_longer_gives(
     context: PlanContext,
 ) -> None:
@@ -195,11 +213,14 @@ async def test_apply_refuses_a_plan_that_the_graph_no_longer_gives(
         "properties": {"id": "red", "name": "Red", "_owners": [f"{PRODUCER}/1"]},
     }
     client = RecordingGraphClient(read_records=[[stored]])
+    events: list[PlanProgress] = []
+    apply_context = replace(build_apply_context(context, header, client), on_progress=events.append)
 
     with pytest.raises(ApplyError, match="the graph changed"):
-        await apply_plan(build_apply_context(context, header, client))
+        await apply_plan(apply_context)
 
     assert client.calls == []
+    assert {event.stage for event in events} == {LOAD_STAGE, READ_STAGE}
 
 
 async def test_apply_refuses_a_plan_made_with_other_shapes(context: PlanContext) -> None:

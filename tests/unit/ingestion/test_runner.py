@@ -6,11 +6,14 @@ import pytest
 from muon.graph import WriteSummary
 from muon.ingestion import runner
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord
+from muon.ingestion.changes import ChangeSet, NodeCreate
 from muon.ingestion.runner import (
     PURGE_BATCH_SIZE,
+    WRITE_CHUNK_SIZE,
     Runner,
 )
 from muon.ingestion.seed import read_abox
+from muon.ingestion.state import NodeKey, NodeState
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
@@ -172,3 +175,27 @@ def test_a_batch_of_another_universe_raises(materializer: LabelMaterializer) -> 
 
     with pytest.raises(ValueError, match="does not match"):
         Runner(RecordingGraphClient(), materializer).check_universe(other)
+
+
+async def test_write_changes_reports_every_transaction(materializer: LabelMaterializer) -> None:
+    count = WRITE_CHUNK_SIZE + 1
+    changes = ChangeSet(
+        node_creates=tuple(
+            NodeCreate(
+                key=NodeKey("ToyGadget", f"gadget-{number}"),
+                state=NodeState(labels=("ToyGadget",), properties={}),
+            )
+            for number in range(count)
+        )
+    )
+    reported: list[tuple[int, int]] = []
+    plain_client = RecordingGraphClient()
+    recording_client = RecordingGraphClient()
+
+    await Runner(plain_client, materializer).write_changes(changes)
+    await Runner(recording_client, materializer).write_changes(
+        changes, lambda done, total: reported.append((done, total))
+    )
+
+    assert reported == [(1, 2), (2, 2)]
+    assert recording_client.writes == plain_client.writes

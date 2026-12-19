@@ -171,12 +171,16 @@ class ApplyContext:
     materializer: LabelMaterializer
     ontology_dir: Path
     plan_dir: Path
+    on_progress: Callable[[PlanProgress], None] = lambda progress: None
 
 
 PREPARE_STAGE = "preparing"
 VALIDATE_STAGE = "validating"
 READ_STAGE = "reading graph"
 WRITE_PLAN_STAGE = "writing plan"
+LOAD_STAGE = "reading plan"
+WRITE_STAGE = "writing graph"
+CENSUS_STAGE = "counting"
 
 
 def build_plan_dir(root: Path, header: PlanHeader) -> Path:
@@ -435,16 +439,23 @@ async def apply_plan(context: ApplyContext) -> ApplyReport:
     hashes = hash_ontology(context.ontology_dir, header.universe)
     if hashes != (header.tbox_hash, header.shapes_hash):
         raise ApplyError("the T-Box or the shapes changed since the plan")
-    contributions = [
-        read_contribution(context.plan_dir, number) for number in range(1, header.units + 1)
-    ]
+    contributions = []
+    context.on_progress(PlanProgress(LOAD_STAGE, 0, header.units))
+    for number in range(1, header.units + 1):
+        contributions.append(read_contribution(context.plan_dir, number))
+        context.on_progress(PlanProgress(LOAD_STAGE, number, header.units))
+    context.on_progress(PlanProgress(READ_STAGE, 0, None))
     changes = await read_changes(context.runner, contributions, header.scope)
     if hash_changes(changes) != header.changes_hash:
         raise ApplyError("the graph changed, so the run would now make other changes")
+    context.on_progress(PlanProgress(WRITE_STAGE, 0, None))
     if not changes.is_empty:
         batches = (batch for item in contributions for batch in item.batches)
         await context.runner.ensure_constraints(list_batch_classes(batches))
-    report = await context.runner.write_changes(changes)
+    report = await context.runner.write_changes(
+        changes, lambda done, total: context.on_progress(PlanProgress(WRITE_STAGE, done, total))
+    )
+    context.on_progress(PlanProgress(CENSUS_STAGE, 0, None))
     census = await context.runner.count_universe()
     return ApplyReport(
         totals=header.totals,

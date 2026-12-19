@@ -74,6 +74,7 @@ from muon.ingestion.plan import (
     LossCounts,
     PlanError,
     PlanHeader,
+    PlanProgress,
     PlanTotals,
     Rejection,
 )
@@ -1632,7 +1633,9 @@ def test_apply_prints_the_report(
         census={"nodes": {"Move": 3}, "relationships": {}},
     )
 
-    async def run(settings: Settings, plan_dir: Path) -> ApplyReport:
+    async def run(
+        settings: Settings, plan_dir: Path, on_progress: Callable[[PlanProgress], None]
+    ) -> ApplyReport:
         return report
 
     monkeypatch.setattr(cli, "run_apply", run)
