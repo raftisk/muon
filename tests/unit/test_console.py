@@ -15,6 +15,8 @@ from muon.console import (
     build_answer_renderable,
     build_eval_summary,
     build_results_table,
+    build_summary_detail_tables,
+    build_summary_table,
     estimate_remaining,
     format_duration,
     render_stages,
@@ -22,7 +24,9 @@ from muon.console import (
 )
 from muon.evaluation.questions import EvalQuestion, SelectedQuestion
 from muon.evaluation.run import GOLD_STEP, EvalRun, RunRecord
+from muon.graph_summary import GraphSummary, UniverseSummary
 from muon.ingestion.plan import PlanProgress
+from muon.ingestion.runner import UniverseCensus
 from tests.unit.evaluation.fakes import build_run_meta, build_run_record
 
 WIDTH = 100
@@ -314,3 +318,29 @@ def test_render_stages_shows_count_and_eta_for_a_counted_stage() -> None:
 
     assert "4/8" in text
     assert "eta 10.0 s" in text
+
+
+def build_summary() -> GraphSummary:
+    first = UniverseSummary("aaa", 5, UniverseCensus({"Alpha": 5}, {"LINKS": 2}))
+    second = UniverseSummary("bbb", 1200, UniverseCensus({"Alpha": 1, "Beta": 9}, {"LINKS": 40}))
+    return GraphSummary((first, second), node_count=1210, relationship_count=50)
+
+
+def test_summary_table_has_one_number_per_cell_and_the_totals() -> None:
+    text = render_to_text(build_summary_table(build_summary()))
+
+    assert "1,200" in text
+    assert "total" in text
+    assert "graph (all)" in text
+    assert "1,205" in text
+    assert "1,210" in text
+
+
+def test_summary_detail_tables_give_each_universe_a_column() -> None:
+    labels, types = build_summary_detail_tables(build_summary())
+
+    label_text = render_to_text(labels)
+    assert "aaa" in label_text
+    assert "bbb" in label_text
+    assert "Beta" in label_text
+    assert "LINKS" in render_to_text(types)

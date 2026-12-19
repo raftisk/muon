@@ -199,3 +199,12 @@ async def test_write_changes_reports_every_transaction(materializer: LabelMateri
 
     assert reported == [(1, 2), (2, 2)]
     assert recording_client.writes == plain_client.writes
+
+
+async def test_count_universe_nodes_counts_a_node_once(materializer: LabelMaterializer) -> None:
+    client = RecordingGraphClient(read_records=[[{"count": 12}]])
+
+    count = await Runner(client, materializer).count_universe_nodes()
+
+    assert count == 12
+    assert client.reads == [(runner.COUNT_NODES, {"universe": TOY_UNIVERSE})]

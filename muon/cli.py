@@ -48,6 +48,8 @@ from muon.console import (
     StepDisplay,
     build_answer_renderable,
     build_eval_summary,
+    build_summary_detail_tables,
+    build_summary_table,
     format_validator_report,
 )
 from muon.evaluation.questions import EvalError, load_eval_sets, select_questions
@@ -59,6 +61,7 @@ from muon.evaluation.run import (
     write_run,
 )
 from muon.graph import GraphClient, GraphError, Neo4jGraphClient, WriteSummary
+from muon.graph_summary import GraphSummary, summarize_graph
 from muon.ingestion.bulbapedia.abilities.batches import SupCodeError
 from muon.ingestion.bulbapedia.abilities.crosscheck import CrossCheckError
 from muon.ingestion.bulbapedia.abilities.ingest import plan_abilities
@@ -249,6 +252,8 @@ ASK_COMMAND = "ask"
 EVAL_COMMAND = "eval"
 START_COMMAND = "start"
 APPLY_COMMAND = "apply"
+SUMMARY_COMMAND = "summary"
+SUMMARY_TARGET = "graph"
 EXTRACT_COMMAND = "extract"
 START_TARGET = "server"
 ASK_TARGET = "question"
@@ -360,6 +365,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="delete every node of a universe after a Neo4j password prompt",
     )
     purge.add_argument("prefix", help="universe prefix, the stem of universes/<prefix>.ttl")
+    summary_parser = commands.add_parser(
+        SUMMARY_COMMAND, help="print the node and relationship counts of every universe"
+    )
+    summary_parser.add_argument(
+        "--labels", dest="has_labels", action="store_true", help="also count per label and type"
+    )
     validate = commands.add_parser(
         VALIDATE_COMMAND,
         help="check the graph of a universe for faults that span batches and report them",
@@ -559,6 +570,8 @@ def describe_target(arguments: argparse.Namespace) -> str:
         return START_TARGET
     if arguments.command == APPLY_COMMAND:
         return str(arguments.plan_dir)
+    if arguments.command == SUMMARY_COMMAND:
+        return SUMMARY_TARGET
     return str(arguments.prefix)
 
 
@@ -1239,6 +1252,36 @@ def execute_validate(settings: Settings, prefix: str) -> int:
     return EXIT_FAILURE if report.is_failing else EXIT_SUCCESS
 
 
+async def run_summary(settings: Settings) -> GraphSummary:
+    ontology_dir = settings.ontology.ontology_dir
+    registry = discover_universes(settings.universes.universes_dir, ontology_dir)
+    async with Neo4jGraphClient(settings.neo4j) as client:
+        runners = {
+            prefix: Runner(
+                client,
+                build_plugin_materializer(
+                    load_ontology_model(ontology_dir, prefix), registry.get(prefix).manifest
+                ),
+            )
+            for prefix in registry.list_prefixes()
+        }
+        return await summarize_graph(client, runners)
+
+
+def execute_summary(settings: Settings, has_labels: bool) -> int:
+    try:
+        summary = asyncio.run(run_summary(settings))
+    except (OntologyError, GraphError, UniverseError) as error:
+        print(f"{build_failure_prefix(SUMMARY_COMMAND, SUMMARY_TARGET)} {error}", file=sys.stderr)
+        return EXIT_FAILURE
+
+    STDOUT.print(build_summary_table(summary))
+    if has_labels:
+        for table in build_summary_detail_tables(summary):
+            STDOUT.print(table)
+    return EXIT_SUCCESS
+
+
 def execute_purge(settings: Settings, prefix: str) -> int:
     failure_prefix = build_failure_prefix(PURGE_COMMAND, prefix)
     try:
@@ -1717,6 +1760,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return execute_ingest(settings, arguments.page_type, tuple(arguments.titles))
     if arguments.command == PURGE_COMMAND:
         return execute_purge(settings, arguments.prefix)
+    if arguments.command == SUMMARY_COMMAND:
+        return execute_summary(settings, arguments.has_labels)
     if arguments.command == VALIDATE_COMMAND:
         return execute_validate(settings, arguments.prefix)
     if arguments.command == SCHEMA_COMMAND:

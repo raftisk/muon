@@ -73,6 +73,11 @@ WITH n LIMIT $batch_size
 DETACH DELETE n
 """
 
+COUNT_NODES: LiteralString = """
+MATCH (n:$($universe))
+RETURN count(n) AS count
+"""
+
 COUNT_LABELS: LiteralString = """
 MATCH (n:$($universe))
 UNWIND labels(n) AS label
@@ -340,6 +345,13 @@ class Runner:
         while not summaries or summaries[-1].nodes_deleted > 0:
             summaries.append(await self.client.execute_write(PURGE_UNIVERSE, parameters))
         return add_summaries(summaries)
+
+    async def count_universe_nodes(self) -> int:
+        """Count the nodes of the universe, each once whatever its number of labels."""
+        records = await self.client.execute_read(
+            COUNT_NODES, {"universe": self.materializer.universe_label}
+        )
+        return int(records[0]["count"])
 
     async def count_universe(self) -> UniverseCensus:
         """Count the nodes per label and the relationships per type of the universe."""

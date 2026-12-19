@@ -13,6 +13,7 @@ import pytest
 from muon import cli
 from muon.config import Neo4jSettings, OntologySettings, Settings
 from muon.graph import GraphConnectionError, WriteSummary
+from muon.graph_summary import GraphSummary, UniverseSummary
 from muon.ingestion.batch import NodeRef
 from muon.ingestion.bulbapedia.abilities.batches import SupCodeError
 from muon.ingestion.bulbapedia.abilities.crosscheck import (
@@ -79,7 +80,7 @@ from muon.ingestion.plan import (
     Rejection,
 )
 from muon.ingestion.pokeapi.snapshot import SnapshotError, SnapshotFetchReport
-from muon.ingestion.runner import RunReport
+from muon.ingestion.runner import RunReport, UniverseCensus
 from muon.ingestion.seed import ABoxError
 from muon.ontology.model import OntologyError
 from muon.plugins import UniversePlugin
@@ -1648,3 +1649,28 @@ def test_apply_prints_the_report(
     assert "nodes Move: 3 added, 0 changed, 0 removed" in output
     assert "nodes created: 3" in output
     assert "census nodes Move: 3" in output
+
+
+@pytest.mark.usefixtures("settings")
+@pytest.mark.parametrize("has_labels", [False, True])
+def test_summary_prints_the_tables(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], has_labels: bool
+) -> None:
+    summary = GraphSummary(
+        (UniverseSummary("pkmn", 3, UniverseCensus({"Move": 3}, {"HAS_TYPE": 2})),),
+        node_count=4,
+        relationship_count=2,
+    )
+
+    async def run(settings: Settings) -> GraphSummary:
+        return summary
+
+    monkeypatch.setattr(cli, "run_summary", run)
+
+    exit_code = cli.main(["summary", *(["--labels"] if has_labels else [])])
+
+    output = capsys.readouterr().out
+    assert exit_code == cli.EXIT_SUCCESS
+    assert "pkmn" in output
+    assert "graph (all)" in output
+    assert ("nodes per label" in output) is has_labels
