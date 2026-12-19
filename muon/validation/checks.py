@@ -21,8 +21,8 @@ LABEL_IRI = str(RDFS.label)
 def check_iris(batch: GraphBatch, model: OntologyModel) -> tuple[Violation, ...]:
     """Check that every class and property IRI of `batch` is declared in the T-Box.
 
-    Scope classes, node classes and claim `other_class_iri` must be classes. Node
-    property IRIs must be datatype properties or `rdfs:label`. Edge and claim property
+    Scope classes and node classes must be classes. Node
+    property IRIs must be datatype properties or `rdfs:label`. Edge property
     IRIs must be object properties.
     """
     violations: list[Violation] = []
@@ -46,27 +46,6 @@ def check_iris(batch: GraphBatch, model: OntologyModel) -> tuple[Violation, ...]
                     value=edge.property_iri,
                     message=f"Edge property {edge.property_iri} is not an object property "
                     f"in the T-Box",
-                )
-            )
-    for claim in batch.claims:
-        if claim.property_iri not in model.object_properties:
-            violations.append(
-                Violation(
-                    rule_id=RULE_IRI,
-                    property_name=extract_local_name(claim.property_iri),
-                    value=claim.property_iri,
-                    message=f"Claim property {claim.property_iri} at {claim.anchor.class_iri} "
-                    f"{claim.anchor.id!r} is not an object property in the T-Box",
-                )
-            )
-        if claim.other_class_iri is not None and claim.other_class_iri not in model.classes:
-            violations.append(
-                Violation(
-                    rule_id=RULE_IRI,
-                    property_name=extract_local_name(claim.property_iri),
-                    value=claim.other_class_iri,
-                    message=f"Claim other class {claim.other_class_iri} at "
-                    f"{claim.anchor.class_iri} {claim.anchor.id!r} is not a class in the T-Box",
                 )
             )
     return tuple(violations)

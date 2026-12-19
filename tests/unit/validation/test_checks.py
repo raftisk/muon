@@ -1,4 +1,4 @@
-from muon.ingestion.batch import ClaimDirection, EdgeClaim, GraphBatch
+from muon.ingestion.batch import GraphBatch
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel
 from muon.validation.checks import check_abox_stubs, check_edge_typing, check_ids, check_iris
@@ -6,7 +6,6 @@ from muon.validation.report import RULE_ABOX, RULE_EDGE_TYPING, RULE_ID, RULE_IR
 from tests.unit.validation.conftest import (
     MO,
     PKMN,
-    UNIVERSE,
     build_edge,
     build_node,
     build_test_batch,
@@ -67,36 +66,6 @@ def test_label_property_passes(pkmn_model: OntologyModel) -> None:
     node = build_node(SPECIES, "pikachu", {"http://www.w3.org/2000/01/rdf-schema#label": "x"})
 
     assert check_iris(build_test_batch([SPECIES], [node]), pkmn_model) == ()
-
-
-def test_unknown_claim_property_fails(pkmn_model: OntologyModel) -> None:
-    species = build_node(SPECIES, "pikachu")
-    claim = EdgeClaim(
-        anchor=species.node_ref, property_iri=PKMN + "nonsense", direction=ClaimDirection.OUT
-    )
-    batch = GraphBatch(
-        universe=UNIVERSE, scope=frozenset({SPECIES}), nodes=(species,), edges=(), claims=(claim,)
-    )
-
-    violations = check_iris(batch, pkmn_model)
-
-    assert rule_ids(violations) == {RULE_IRI}
-    assert violations[0].node is None
-
-
-def test_unknown_claim_other_class_fails(pkmn_model: OntologyModel) -> None:
-    species = build_node(SPECIES, "pikachu")
-    claim = EdgeClaim(
-        anchor=species.node_ref,
-        property_iri=HAS_TYPE,
-        direction=ClaimDirection.OUT,
-        other_class_iri=PKMN + "Gadget",
-    )
-    batch = GraphBatch(
-        universe=UNIVERSE, scope=frozenset({SPECIES}), nodes=(species,), edges=(), claims=(claim,)
-    )
-
-    assert rule_ids(check_iris(batch, pkmn_model)) == {RULE_IRI}
 
 
 def test_datatype_iri_used_as_an_edge_fails(pkmn_model: OntologyModel) -> None:

@@ -14,15 +14,12 @@ from muon.ingestion.bulbapedia.batching import (
     SOURCE,
     SOURCE_URL,
     TEXT,
+    hash_chunk_text,
 )
 from muon.ingestion.bulbapedia.chunking import ChunkAspect, ChunkFact
 from muon.ingestion.bulbapedia.moves.batches import MoveChunkInputs, build_move_chunk_batch
 from muon.ingestion.bulbapedia.moves.page import MovePageExtract, parse_move_page
 from muon.ingestion.bulbapedia.pages import Page
-from muon.ingestion.runner import MERGE_NODES_UPSERT, WriteMode, build_statements
-from muon.ontology.materializer import LabelMaterializer
-from muon.ontology.model import load_ontology_model
-from tests.unit.ingestion.bulbapedia.moves.conftest import ONTOLOGY_DIR
 
 pytestmark = pytest.mark.pages
 
@@ -142,12 +139,17 @@ def test_shadow_ball_trivia_chunks_show_template_words(read_page_chunks: PageChu
 
 
 def test_shadow_ball_mentions_and_describes(read_page_chunks: PageChunkReader) -> None:
-    _, batch = read_page_chunks("Shadow Ball")
+    extract, batch = read_page_chunks("Shadow Ball")
+    effect = list_chunks(extract, ChunkAspect.EFFECT)[0]
+    trivia = list_chunks(extract, ChunkAspect.TRIVIA)
 
     assert list_edges(batch, MENTIONED_IN) == [
-        ("bulletproof", "bulbapedia:move:shadow-ball:effect:1"),
-        ("muk", "bulbapedia:move:shadow-ball:trivia:3"),
-        ("night-shade", "bulbapedia:move:shadow-ball:trivia:5"),
+        (entity, f"bulbapedia:move:shadow-ball:{chunk.aspect.value}:{hash_chunk_text(chunk.text)}")
+        for entity, chunk in (
+            ("bulletproof", effect),
+            ("muk", trivia[2]),
+            ("night-shade", trivia[4]),
+        )
     ]
     assert sorted(start for start, _ in list_edges(batch, DESCRIBES)) == sorted(
         node.id for node in batch.owner_nodes
@@ -258,15 +260,3 @@ def test_aqua_jet_keeps_its_legends_z_a_prose(read_page_chunks: PageChunkReader)
     assert "Effect > Generation IX > Pokémon Legends: Z-A" in {
         chunk.section_path for chunk in list_chunks(extract, ChunkAspect.EFFECT)
     }
-
-
-@pytest.mark.parametrize("name", GOLDEN_MOVES)
-def test_every_golden_chunk_batch_compiles_into_upsert_statements(
-    read_page_chunks: PageChunkReader, name: str
-) -> None:
-    _, batch = read_page_chunks(name)
-    materializer = LabelMaterializer(load_ontology_model(ONTOLOGY_DIR, "pkmn"))
-
-    statements = build_statements(batch, WriteMode.UPSERT, materializer)
-
-    assert MERGE_NODES_UPSERT in {statement.query for statement in statements}

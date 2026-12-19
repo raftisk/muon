@@ -1,15 +1,11 @@
 """The write policy check: 1 broken batch per rule gives only that rule id."""
 
-import pytest
-
 from muon.ingestion.batch import (
-    ClaimDirection,
-    EdgeClaim,
     EdgeRecord,
     GraphBatch,
     NodeRecord,
 )
-from muon.ingestion.policy import ClaimRule, WritePolicy, check_policy
+from muon.ingestion.policy import WritePolicy, check_policy
 
 TOY = "https://example.org/toy#"
 EFFECT = TOY + "Effect"
@@ -20,31 +16,17 @@ EXTRACTED_BY = TOY + "extractedBy"
 HAS_TAG = TOY + "hasTag"
 HAS_EFFECT = TOY + "hasEffect"
 
-CLAIM_RULE = ClaimRule(
-    property_iri=HAS_EFFECT,
-    direction=ClaimDirection.OUT,
-    other_class_iri=EFFECT,
-    owns_other_end=True,
-)
 POLICY = WritePolicy(
     job="toy_effects",
     owned_classes=frozenset({EFFECT}),
     owner_properties=frozenset({LEVEL, EXTRACTED_BY}),
     required_owner_properties=frozenset({EXTRACTED_BY}),
     edge_properties=frozenset({HAS_TAG, HAS_EFFECT}),
-    claim_rules=(CLAIM_RULE,),
 )
 
 OWNER_STUB = NodeRecord(class_iri=OWNER, id="owner", name="Owner")
 TAG_STUB = NodeRecord(class_iri=TAG, id="tag", name="Tag")
 VALID_PROPERTIES = {LEVEL: 2, EXTRACTED_BY: "toy_effects:v1:model"}
-VALID_CLAIM = EdgeClaim(
-    anchor=OWNER_STUB.node_ref,
-    property_iri=HAS_EFFECT,
-    direction=ClaimDirection.OUT,
-    other_class_iri=EFFECT,
-    owns_other_end=True,
-)
 
 
 def build_batch(**changes: object) -> GraphBatch:
@@ -67,7 +49,6 @@ def build_batch(**changes: object) -> GraphBatch:
             EdgeRecord(property_iri=HAS_EFFECT, start=OWNER_STUB.node_ref, end=effect.node_ref),
             EdgeRecord(property_iri=tag_property, start=effect.node_ref, end=TAG_STUB.node_ref),
         ),
-        "claims": (VALID_CLAIM,),
     }
     return GraphBatch.model_validate(fields | changes)
 
@@ -112,22 +93,6 @@ def test_missing_required_property_fails_p4() -> None:
 
 def test_unlisted_edge_property_fails_p5() -> None:
     assert list_rule_ids(build_batch(tag_property=TOY + "hasColor")) == ["P5"]
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"property_iri": HAS_TAG},
-        {"direction": ClaimDirection.IN},
-        {"other_class_iri": None, "owns_other_end": False},
-        {"owns_other_end": False},
-    ],
-    ids=["property", "direction", "other-class", "ownership"],
-)
-def test_claim_with_no_matching_rule_fails_p6(change: dict[str, object]) -> None:
-    claim = VALID_CLAIM.model_copy(update=change)
-
-    assert list_rule_ids(build_batch(claims=(claim,))) == ["P6"]
 
 
 def test_policy_dumps_its_sets_in_sorted_order() -> None:

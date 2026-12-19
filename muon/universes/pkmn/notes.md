@@ -71,7 +71,7 @@ An `ItemFind` is 1 item lying at 1 place in 1 version. It is reached from the it
 
 ### Text
 
-A `TextChunk` is a passage of prose with `text`, `aspect` (`biology`, `origin`, `pokedex`, `trivia`, `effect`, `flavor` or `geography`), `section` (the heading path, for example `Biology > Forms`) and `sourceUrl`. Each chunk belongs to 1 species, move, ability, item or location through `DESCRIBES`. A `geography` chunk comes from the lead, the Geography or Description section and the Places of interest of a location page. Other entities named in a chunk point at it through `MENTIONED_IN`. `FROM_WORK` points at the `Version` or `VersionGroup` the passage is about. No vector or full-text index covers `text`, so a passage is found by starting from an entity.
+A `TextChunk` is a passage of prose with `text`, `aspect` (`biology`, `origin`, `pokedex`, `trivia`, `effect`, `flavor`, `geography`, `evolution` or `form`), `section` (the heading path, for example `Biology > Forms`) and `sourceUrl`. Each chunk belongs to 1 species, move, ability, item or location through `DESCRIBES`. A `geography` chunk comes from the lead, the Geography or Description section and the Places of interest of a location page. Other entities named in a chunk point at it through `MENTIONED_IN`. `FROM_WORK` points at the `Version` or `VersionGroup` the passage is about. No vector or full-text index covers `text`, so a passage is found by starting from an entity.
 
 ### Gaps
 

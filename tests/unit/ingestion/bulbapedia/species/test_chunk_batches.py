@@ -36,15 +36,8 @@ from muon.ingestion.bulbapedia.species.extract import (
     NoteKind,
     SpeciesPageExtract,
 )
-from muon.ingestion.runner import WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
-from tests.unit.ingestion.bulbapedia.species.claim_summary import (
-    CHUNK_ANCHOR_PATTERNS,
-    CHUNK_CLAIM_PATTERNS,
-    claims_by_anchor,
-)
 from tests.unit.ingestion.bulbapedia.species.test_batches import build_facts
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
@@ -112,6 +105,10 @@ def build_batch(inputs: ChunkInputs, *chunks: ChunkFact) -> GraphBatch:
     return batch
 
 
+def biology_id(subject_id: str, text: str) -> str:
+    return f"bulbapedia:pokemonspecies:{subject_id}:biology:{hash_chunk_text(text)}"
+
+
 def node_of(batch: GraphBatch, node_id: str) -> NodeRecord:
     return next(node for node in batch.nodes if node.id == node_id)
 
@@ -130,10 +127,11 @@ def edge_of(batch: GraphBatch, property_iri: str) -> EdgeRecord:
 def test_a_chunk_has_the_core_properties_a_name_and_a_checked_id(inputs: ChunkInputs) -> None:
     batch = build_batch(inputs, build_fact("Diglett digs."))
 
-    chunk = node_of(batch, "bulbapedia:pokemonspecies:diglett:biology:1")
+    digest = hash_chunk_text("Diglett digs.")
+    chunk = node_of(batch, f"bulbapedia:pokemonspecies:diglett:biology:{digest}")
     assert NODE_ID_PATTERN.match(chunk.id)
     assert chunk.class_iri == TEXT_CHUNK
-    assert chunk.name == "Diglett biology 1"
+    assert chunk.name == f"Diglett biology {digest}"
     assert chunk.properties == {
         TEXT: "Diglett digs.",
         ASPECT: "biology",
@@ -152,7 +150,7 @@ def test_the_batch_has_the_chunk_scope_and_the_universe(inputs: ChunkInputs) -> 
     assert {node.class_iri for node in batch.stub_nodes} == {POKEMON_SPECIES}
 
 
-def test_ordinals_count_per_subject_and_aspect_in_page_order(inputs: ChunkInputs) -> None:
+def test_chunk_ids_hold_the_subject_the_aspect_and_the_text_hash(inputs: ChunkInputs) -> None:
     batch = build_batch(
         inputs,
         build_fact("one.", section_path="Biology"),
@@ -162,13 +160,16 @@ def test_ordinals_count_per_subject_and_aspect_in_page_order(inputs: ChunkInputs
     )
 
     ids = [node.id for node in batch.owner_nodes]
-    assert ids == [
-        "bulbapedia:pokemonspecies:diglett-alola:biology:1",
-        "bulbapedia:pokemonspecies:diglett:biology:1",
-        "bulbapedia:pokemonspecies:diglett:biology:2",
-        "bulbapedia:pokemonspecies:diglett:trivia:1",
-    ]
-    assert node_of(batch, ids[0]).name == "Alolan Diglett biology 1"
+    alola_id = biology_id("diglett-alola", "alola.")
+    assert ids == sorted(
+        [
+            alola_id,
+            biology_id("diglett", "one."),
+            biology_id("diglett", "two."),
+            f"bulbapedia:pokemonspecies:diglett:trivia:{hash_chunk_text('trivia.')}",
+        ]
+    )
+    assert node_of(batch, alola_id).name == f"Alolan Diglett biology {hash_chunk_text('alola.')}"
 
 
 def test_a_pokedex_chunk_has_a_hash_id_no_source_and_version_edges(inputs: ChunkInputs) -> None:
@@ -201,8 +202,8 @@ def test_every_chunk_has_one_describes_edge_to_its_subject(inputs: ChunkInputs) 
     batch = build_batch(inputs, build_fact("a."), build_fact("b.", subject_id="diglett-alola"))
 
     assert edges_of(batch, DESCRIBES) == [
-        ("bulbapedia:pokemonspecies:diglett-alola:biology:1", "diglett-alola"),
-        ("bulbapedia:pokemonspecies:diglett:biology:1", "diglett"),
+        (biology_id("diglett-alola", "b."), "diglett-alola"),
+        (biology_id("diglett", "a."), "diglett"),
     ]
     assert node_of(batch, "diglett-alola").name == "Alolan Diglett"
 
@@ -221,7 +222,7 @@ def test_mentions_become_edges_from_the_entities_to_the_chunk(inputs: ChunkInput
 
     batch = build_batch(inputs, fact)
 
-    chunk_id = "bulbapedia:pokemonspecies:diglett:biology:1"
+    chunk_id = biology_id("diglett", "Mentions.")
     assert edges_of(batch, MENTIONED_IN) == [
         ("tangling-hair", chunk_id),
         ("telekinesis", chunk_id),
@@ -353,38 +354,30 @@ def test_an_unknown_version_gets_no_edge_and_a_note(inputs: ChunkInputs) -> None
 def test_a_pokedex_chunk_with_no_known_version_is_dropped_with_a_note(inputs: ChunkInputs) -> None:
     build = build_chunk_build(inputs, pokedex_fact(("Pokémon Mansion",)), build_fact("Kept."))
 
-    assert [node.id for node in build.batch.owner_nodes] == [
-        "bulbapedia:pokemonspecies:diglett:biology:1"
-    ]
+    assert [node.id for node in build.batch.owner_nodes] == [biology_id("diglett", "Kept.")]
     (note,) = build.notes
     assert note.detail == "Pokémon Mansion is no A-Box Version; row dropped"
 
 
-def assert_batch_of_anchors_only(batch: GraphBatch) -> None:
-    """The batch of a page with no chunk: the page species as stubs, their claims, no owner."""
+def assert_empty_batch(batch: GraphBatch) -> None:
+    """The batch of a page with no chunk."""
     assert batch.scope == CHUNK_SCOPE
-    assert not batch.owner_nodes
-    assert {node.id for node in batch.stub_nodes} == {"diglett", "diglett-alola"}
-    assert batch.edges == ()
-    assert claims_by_anchor(batch) == {
-        "diglett": CHUNK_ANCHOR_PATTERNS,
-        "diglett-alola": CHUNK_ANCHOR_PATTERNS,
-    }
+    assert (batch.nodes, batch.edges) == ((), ())
 
 
-def test_a_page_without_a_chunk_gets_a_batch_of_anchors_and_claims(inputs: ChunkInputs) -> None:
+def test_a_page_without_a_chunk_gets_an_empty_batch(inputs: ChunkInputs) -> None:
     build = build_chunk_build(inputs)
 
-    assert_batch_of_anchors_only(build.batch)
+    assert_empty_batch(build.batch)
     assert build.notes == ()
 
 
-def test_a_page_whose_chunks_are_all_dropped_gets_a_batch_of_anchors_and_claims(
+def test_a_page_whose_chunks_are_all_dropped_gets_an_empty_batch(
     inputs: ChunkInputs,
 ) -> None:
     build = build_chunk_build(inputs, pokedex_fact(("Pokémon Mansion",)))
 
-    assert_batch_of_anchors_only(build.batch)
+    assert_empty_batch(build.batch)
     assert len(build.notes) == 1
 
 
@@ -423,39 +416,9 @@ def test_sorting_is_by_class_and_id_for_nodes_and_by_property_for_edges(
     assert properties == sorted(properties)
 
 
-def test_a_chunk_batch_compiles_to_upsert_statements(
-    model: OntologyModel, inputs: ChunkInputs
-) -> None:
-    fact = build_fact(
-        "Compiles.",
-        mentions=(
-            MentionRef(template="p", target="Onix"),
-            MentionRef(template="type", target="Steel"),
-        ),
-    )
-    batch = build_batch(inputs, fact, pokedex_fact(("Gold", "Sun")))
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert statements
-
-
 def test_chunk_properties_are_the_core_text_properties_only(inputs: ChunkInputs) -> None:
     batch = build_batch(inputs, build_fact(), pokedex_fact(("Gold",)))
 
     keys = {key for node in batch.owner_nodes for key in node.properties}
 
     assert keys == {TEXT, ASPECT, SECTION, SOURCE_URL, SOURCE}
-
-
-def test_a_chunk_batch_claims_describes_at_every_form_and_two_patterns_at_each_chunk(
-    inputs: ChunkInputs,
-) -> None:
-    batch = build_batch(inputs, build_fact("One."), pokedex_fact(("Gold",)))
-
-    chunk_ids = {node.id for node in batch.owner_nodes}
-    assert len(chunk_ids) == 2
-    claims = claims_by_anchor(batch)
-    assert set(claims) == {"diglett", "diglett-alola", *chunk_ids}
-    assert claims["diglett"] == claims["diglett-alola"] == CHUNK_ANCHOR_PATTERNS
-    assert all(claims[chunk_id] == CHUNK_CLAIM_PATTERNS for chunk_id in chunk_ids)

@@ -19,7 +19,7 @@ muon (multi-universe ontology) answers questions about fictional worlds from a k
 
 Most retrieval systems treat knowledge as one flat pile of documents. muon treats it as a set of self-contained universes. Each universe has its own ontology and its own subgraph, and all of them extend a small core ontology that knows what a character, a place, a species or a source is. A question is routed to its universe first, and only then does retrieval start.
 
-The first universe is Pokemon. It holds nearly 4,900 Bulbapedia pages turned into a graph of about 187,000 nodes and 640,000 relationships, every write checked against the ontology before it lands.
+The first universe is Pokemon. It holds nearly 4,900 Bulbapedia pages turned into a graph of about 188,000 nodes and 645,000 relationships, every write checked against the ontology before it lands.
 
 <!-- Screenshot slot: a Toki chat answer with its citations and graph panel. -->
 
@@ -102,20 +102,24 @@ The dotted `EVOLVES_TO` edge is a shortcut derived from the reified node, so sim
 
 ## The Pokemon universe in numbers
 
-Figures from the live graph, November 2026.
+Figures from the live graph, December 2026. Run `uv run muon summary --labels` for the full counts.
 
-| | |
+| Measure | Count |
 | --- | --- |
-| Bulbapedia pages ingested | ~4,900 (species, moves, abilities, items, locations) |
-| Nodes / relationships | 186,751 / 641,564 |
+| Bulbapedia pages ingested (species, moves, abilities, items, locations) | ~4,900 |
+| Nodes | 188,025 |
+| Relationships | 644,522 |
 | Species and forms | 1,250 |
-| Moves / abilities / items | 848 / 314 / 1,436 |
+| Moves | 942 |
+| Abilities | 314 |
+| Items | 3,870 |
 | Learnset entries | 51,196 |
-| Encounters | ~54,000 |
-| Text chunks | 47,000+ |
-| Ontology classes (core + pkmn) | 34 + 39 |
+| Encounters | 54,333 |
+| Text chunks | 48,573 |
+| Core ontology classes | 34 |
+| Pokemon ontology classes | 39 |
 | SHACL rules | 39 |
-| Validation result | 0 violations across the full graph |
+| Validation violations across the full graph | 0 |
 
 ## Answering questions
 

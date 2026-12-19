@@ -4,7 +4,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 
 | File | Namespace | Content |
 | --- | --- | --- |
-| `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
+| `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
 | `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.9.2. Imports the core. 39 classes, 52 object properties, 70 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 250 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.3.0. Imports the pkmn T-Box. 39 rules, listed in [Shapes](#shapes) |
@@ -85,7 +85,7 @@ Meta
 
 - `aliases` (Entity, repeated string): other names, such as other languages, trademark and beta names.
 - `text` (TextChunk): the verbatim chunk text.
-- `aspect` (TextChunk): the kind of content, one of biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. pkmn adds pokedex.
+- `aspect` (TextChunk): the kind of content, one of biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. pkmn adds pokedex, evolution and form.
 - `source` (TextChunk): the non-canon origin of a chunk. Canon origins use `fromWork`.
 - `section` (TextChunk): the heading path inside the source page, e.g. `Biology > Forms`.
 - `sourceUrl` (TextChunk, Entity): permalink to the revision of the source page a node was parsed from.
@@ -190,9 +190,9 @@ The A-Box holds 27 condition edges: 9 `immuneTo` (Fire to Burn, Ice to Freeze an
 
 A location page of the core series games gives 3 passes of batches. A page whose title is an A-Box Region (Kanto to Paldea) gives chunks only, and the run never sets a property, label or edge on a seed Region.
 
-- Pass 1 owns the `Location` of the page with the class its infobox and categories give (`Settlement`, `Route`, `GeoFeature`, `Structure`, or `Location` when no rule fits) and its `LocationArea` nodes. The id of an area is the id of its location, a hyphen and the area key, so `B1F (Feebas lake)` and `B1F` are 1 area. The page claims `LOCATED_IN` (to its parents), `ADJACENT_TO` (with the edge property `direction`), `APPEARS_IN` (to every `Version` of the core game categories), `INTRODUCED_IN`, `REQUIRES` (`role` `fieldMove` or `fieldItem`, from the route infobox fields with the value `yes`) and `LOCATED_IN` from its areas, which it owns.
+- Pass 1 owns the `Location` of the page with the class its infobox and categories give (`Settlement`, `Route`, `GeoFeature`, `Structure`, or `Location` when no rule fits) and its `LocationArea` nodes. The id of an area is the id of its location, a hyphen and the area key, so `B1F (Feebas lake)` and `B1F` are 1 area. The page gives `LOCATED_IN` (to its parents), `ADJACENT_TO` (with the edge property `direction`), `APPEARS_IN` (to every `Version` of the core game categories), `INTRODUCED_IN`, `REQUIRES` (`role` `fieldMove` or `fieldItem`, from the route infobox fields with the value `yes`) and `LOCATED_IN` from its areas.
 - Pass 2 owns the `TextChunk` nodes of the page. The lead, Description, Geography, Route description, Places of interest and Layout give `geography`, Trivia gives `trivia` and Origin gives `origin`. Every chunk `DESCRIBES` the location.
-- Pass 3 owns the `ItemFind` nodes. A find is `AT_LOCATION` the location or one of its areas and `IN_VERSION` of 1 version, and its item `HAS_FIND` it. The id is `{place}:{version}:{item}[:{method}][:hidden]`. The location claims the `FOUND_IN` shortcut from each item, to the page location and never to an area.
+- Pass 3 owns the `ItemFind` nodes. A find is `AT_LOCATION` the location or one of its areas and `IN_VERSION` of 1 version, and its item `HAS_FIND` it. The id is `{place}:{version}:{item}[:{method}][:hidden]`. The `FOUND_IN` shortcut from each item points at the page location and never at an area.
 - A reference to another place carries the class of that place's own page, because a node written with a class in the batch scope loses the labels of its other classes. A place no page owns is a plain `Location` stub.
 
 ## Shapes
@@ -228,16 +228,24 @@ The label hierarchy check (L1), `id` uniqueness and edge typing (T1) are not SHA
 
 `Validator.validate(batch)` runs 6 steps. Step 1 ends the run when it finds a violation, because the later steps cannot read an IRI the T-Box does not declare. The others all run.
 
-1. `IRI`: every scope class, node class, node property, edge property and claim IRI is declared in the T-Box.
+1. `IRI`: every scope class, node class, node property and edge property IRI is declared in the T-Box.
 2. `ID`: no 2 nodes of the batch share an `id` when they share a key class label or one class is an ancestor of the other.
 3. `T1`: every edge end has a class, or an ancestor, in the property's `rdfs:domain` and `rdfs:range`.
 4. `ABOX`: a stub of an A-Box class matches an A-Box individual.
 5. `REF`: with `GraphBatch.can_create_stubs` false, every stub is a node in the graph. The Bulbapedia producers set it true, so their batches skip this read.
 6. Shapes: the projection of the batch against the shapes selected for the batch scope.
 
-A rejected batch is skipped whole and listed in `rejected_batches` of the ingest report.
+A rejected batch leaves its whole page out of the run, so the data of that page stays as it was. The plan lists the page and its violations.
 
-A planned run (`muon ingest ... --plan`) writes no data. Each batch goes through the job's write policy when it has one, the Validator and a read-only preview of what its claims would delete, and lands in a plan file with its changes and statements. `muon apply PLAN_DIR` runs the policy check and the Validator again and writes the planned batches.
+### Writes and deletes
+
+`muon ingest` writes no data. Each batch goes through the job's write policy when it has one and then the Validator. The run is then compared with the graph, and the changes land in a plan folder. `muon apply PLAN_DIR` computes the changes again, refuses when they differ from the plan's, and writes them. `muon seed` compares and writes in 1 step.
+
+- A producer is `seed`, `bulbapedia-{page type}` or `extract-{job}`. A unit is `{producer}/{page}`, with the page id, `abox` for the seed or the item key of a job.
+- A node and a relationship carry `_owners`, the units that give them. A node carries `_fields`, 1 `{producer}|{property}` entry per property. No reader of facts shows a property whose name starts with `_`.
+- A run replaces the units of its producer for the pages it read. A mark it no longer gives is removed, and an element with no owner left is deleted. Data of other producers stays.
+- A stub has no owner. It goes when it has no relationship.
+- Pages that own 1 node merge their properties. A source value beats an extraction value and the plan counts the difference. 2 different source values stop the planning.
 
 ### Sweep
 

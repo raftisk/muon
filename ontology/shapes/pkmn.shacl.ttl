@@ -710,8 +710,8 @@ pkmn-shape:G3_GenerationScope a sh:NodeShape ;
         """
     ] .
 
-# Text chunks. `aspect` takes the core values plus `pokedex`, which only a
-# universe can describe. A canon chunk names its work with fromWork; every other
+# Text chunks. `aspect` takes the core values plus `pokedex`, `evolution` and `form`, which
+# only a universe can describe. A canon chunk names its work with fromWork; every other
 # chunk names its origin with source.
 pkmn-shape:X1_TextChunk a sh:NodeShape ;
     sh:name "X1" ;
@@ -730,11 +730,11 @@ pkmn-shape:X1_TextChunk a sh:NodeShape ;
     sh:property [
         sh:path mo:aspect ;
         sh:name "X1" ;
-        sh:message "A text chunk needs exactly 1 aspect: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game or pokedex."@en ;
+        sh:message "A text chunk needs exactly 1 aspect: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game, pokedex, evolution or form."@en ;
         sh:severity sh:Violation ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
-        sh:in ( "biology" "effect" "flavor" "trivia" "origin" "profile" "geography" "anime" "manga" "side_game" "pokedex" )
+        sh:in ( "biology" "effect" "flavor" "trivia" "origin" "profile" "geography" "anime" "manga" "side_game" "pokedex" "evolution" "form" )
     ] ;
     sh:xone (
         [ sh:property [ sh:path mo:source ; sh:minCount 1 ] ]

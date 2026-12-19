@@ -10,12 +10,10 @@ from pathlib import Path
 import pytest
 
 from muon.ingestion.batch import GraphBatch, NodeRecord
-from muon.ingestion.bulbapedia.batching import FOUND_IN, LOCATION, UNIVERSE, build_abox_index
+from muon.ingestion.bulbapedia.batching import FOUND_IN, UNIVERSE, build_abox_index
 from muon.ingestion.bulbapedia.pages import Page, PageStore
 from muon.ingestion.bulbapedia.species.batches import (
-    ENCOUNTER,
     ENCOUNTER_KIND,
-    HAS_ENCOUNTER,
     METHOD,
     VERSION,
     build_encounter_batch,
@@ -27,9 +25,7 @@ from muon.ingestion.bulbapedia.species.encounters import (
     read_encounters,
 )
 from muon.ingestion.bulbapedia.species.page import parse_species_page
-from muon.ingestion.runner import WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
 from tests.unit.ingestion.bulbapedia.page_cache import read_cached_location_index
 
@@ -156,19 +152,13 @@ def test_diglett_area_zero_and_scarlet_violet_rows(golden: dict[str, GoldenPage]
     assert diglett.reading.counts.not_a_location["Type"] == 1
 
 
-def test_diglett_found_in_and_claims(golden: dict[str, GoldenPage]) -> None:
+def test_diglett_found_in_matches_its_encounters(golden: dict[str, GoldenPage]) -> None:
     batch = golden[DIGLETT].batch
     found_in = [(e.start.id, e.end.id) for e in batch.edges if e.property_iri == FOUND_IN]
     pairs = {(n.id.split(":")[0], n.id.split(":")[1]) for n in batch.owner_nodes}
 
     assert sorted(found_in) == sorted(pairs)
     assert len(found_in) == len(set(found_in))
-    anchors = {(claim.anchor.id, claim.property_iri) for claim in batch.claims}
-    assert anchors == {
-        (species, rule)
-        for species in ("diglett", "diglett-alola")
-        for rule in (HAS_ENCOUNTER, FOUND_IN)
-    }
 
 
 def test_gastly_area_prefix_is_dropped_when_the_part_names_locations(
@@ -200,12 +190,3 @@ def test_makuhita_shadow_encounters_are_snag(golden: dict[str, GoldenPage]) -> N
         METHOD: "snag",
     }
     assert "makuhita:onbs:xd:snag" in encounters
-
-
-def test_every_golden_encounter_batch_compiles(golden: dict[str, GoldenPage]) -> None:
-    materializer = LabelMaterializer(load_ontology_model(ONTOLOGY_DIR, UNIVERSE))
-
-    for page in golden.values():
-        assert {node.class_iri for node in page.batch.owner_nodes} == {ENCOUNTER}
-        assert any(node.class_iri == LOCATION for node in page.batch.stub_nodes)
-        assert build_statements(page.batch, WriteMode.UPSERT, materializer)

@@ -2,15 +2,11 @@
 
 Pass 1 owns the Move and its Machines (scope {`Move`, `Machine`}). The Type, MoveDamageClass,
 MoveFlags, Generation and VersionGroups the move points at are A-Box stubs, resolved by
-label so a missing name fails the page. The batch claims `hasType`, `hasDamageClass`,
-`hasFlag` and `introducedIn` out of the Move and `teachesMove` in from a Machine, owning the
-Machine, so an upsert prunes edges and machines the page no longer names. `inVersionGroup`
-is not claimed: the Machine id fixes its version group.
+label so a missing name fails the page.
 
 Pass 2 owns the TextChunks of the page (scope {`TextChunk`}). Every chunk `describes` the
 Move, a flavor chunk links `fromWork` to its VersionGroups, and a mention links in through
-`mentionedIn`. The Move stub anchors the `describes` claim, so a page with no chunk left
-still removes the chunks it had.
+`mentionedIn`.
 
 This module knows the pkmn universe, as every ingestion module of a source does.
 """
@@ -24,16 +20,12 @@ from muon.ingestion.bulbapedia.batching import (
     ALIASES,
     CORE,
     DESCRIBES,
-    FROM_WORK,
     GENERATION,
     HAS_TYPE,
-    IN,
     IN_VERSION_GROUP,
     INTRODUCED_IN,
     MACHINE,
-    MENTIONED_IN,
     MOVE,
-    OUT,
     PKMN,
     SOURCE_URL,
     TEACHES_MOVE,
@@ -42,23 +34,19 @@ from muon.ingestion.bulbapedia.batching import (
     VERSION_GROUP,
     AboxIndex,
     BatchBuildError,
-    ClaimRule,
     MentionContext,
     Parts,
     SpeciesResolver,
     assemble_batch,
     build_chunk_record,
-    build_claims,
     build_edge,
     build_machine_id,
     build_mention_parts,
-    build_owner_claims,
     build_stub,
     build_work_parts,
     describe_unresolved,
     drop_none,
     join_parts,
-    list_owner_records,
     number_chunks,
     require_abox,
     to_roman,
@@ -109,23 +97,6 @@ GENERATION_FIELD_PATTERN = re.compile(r"^(?:tm|hm|tr)(\d)$")
 GAME_CODE_FIELD = "game code"
 
 MOVE_CHUNK_SCOPE = frozenset({TEXT_CHUNK})
-MOVE_CHUNK_ANCHOR_CLAIMS = (ClaimRule(DESCRIBES, IN, TEXT_CHUNK, owns_other_end=True),)
-MOVE_CHUNK_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    TEXT_CHUNK: (
-        ClaimRule(FROM_WORK, OUT, VERSION_GROUP, owns_other_end=False),
-        ClaimRule(MENTIONED_IN, IN, None, owns_other_end=False),
-    ),
-}
-
-MOVE_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    MOVE: (
-        ClaimRule(HAS_TYPE, OUT, TYPE, owns_other_end=False),
-        ClaimRule(HAS_DAMAGE_CLASS, OUT, MOVE_DAMAGE_CLASS, owns_other_end=False),
-        ClaimRule(HAS_FLAG, OUT, MOVE_FLAG, owns_other_end=False),
-        ClaimRule(INTRODUCED_IN, OUT, GENERATION, owns_other_end=False),
-        ClaimRule(TEACHES_MOVE, IN, MACHINE, owns_other_end=True),
-    ),
-}
 
 
 class MachineFieldError(Exception):
@@ -254,8 +225,7 @@ def build_move_batch(
             build_machine_parts(extract, move, context),
         ]
     )
-    owners = list_owner_records(parts, MOVE_SCOPE)
-    return assemble_batch(MOVE_SCOPE, parts, build_owner_claims(owners, MOVE_OWNER_CLAIMS))
+    return assemble_batch(MOVE_SCOPE, parts)
 
 
 def check_machine_fields(seed: GraphBatch) -> None:
@@ -304,11 +274,11 @@ def build_move_chunk_batch(extract: MovePageExtract, inputs: MoveChunkInputs) ->
     """
     move = build_stub(MOVE, extract.name)
     mentions = MentionContext(inputs.abox, inputs.resolve_species)
-    parts: list[Parts] = [Parts(nodes=(move,))]
+    parts: list[Parts] = []
     notes: list[MoveNote] = []
     for fact, label in number_chunks(extract.title, extract.chunks):
         chunk = build_chunk_record(fact, label, move, inputs.source_url)
-        parts.append(Parts((chunk,), (build_edge(DESCRIBES, chunk, move),)))
+        parts.append(Parts((chunk, move), (build_edge(DESCRIBES, chunk, move),)))
         if fact.aspect is ChunkAspect.FLAVOR:
             parts.append(build_flavor_parts(extract, fact, chunk, inputs.abox))
         mention_parts, unresolved = build_mention_parts(fact, chunk, move, mentions)
@@ -322,13 +292,7 @@ def build_move_chunk_batch(extract: MovePageExtract, inputs: MoveChunkInputs) ->
             for mention in unresolved
         )
     joined = join_parts(parts)
-    claims = (
-        *build_claims([move.node_ref], MOVE_CHUNK_ANCHOR_CLAIMS),
-        *build_owner_claims(list_owner_records(joined, MOVE_CHUNK_SCOPE), MOVE_CHUNK_OWNER_CLAIMS),
-    )
-    return MoveChunkBuild(
-        batch=assemble_batch(MOVE_CHUNK_SCOPE, joined, claims), notes=tuple(notes)
-    )
+    return MoveChunkBuild(batch=assemble_batch(MOVE_CHUNK_SCOPE, joined), notes=tuple(notes))
 
 
 def check_game_codes(seed: GraphBatch) -> None:

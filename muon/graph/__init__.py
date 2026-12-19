@@ -3,6 +3,7 @@
 from muon.graph.client import Neo4jGraphClient
 from muon.graph.errors import GraphConnectionError, GraphError, GraphQueryError
 from muon.graph.protocol import (
+    BOOKKEEPING_PREFIX,
     GraphClient,
     GraphNode,
     GraphPath,
@@ -12,6 +13,7 @@ from muon.graph.protocol import (
 )
 
 __all__ = [
+    "BOOKKEEPING_PREFIX",
     "GraphClient",
     "GraphConnectionError",
     "GraphError",

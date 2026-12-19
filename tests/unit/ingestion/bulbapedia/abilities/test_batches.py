@@ -19,7 +19,6 @@ from muon.ingestion.bulbapedia.batching import (
     ALIASES,
     DESCRIBES,
     FROM_WORK,
-    GENERATION,
     INTRODUCED_IN,
     MENTIONED_IN,
     SOURCE,
@@ -90,7 +89,7 @@ def list_edges(batch: GraphBatch, property_iri: str) -> list[tuple[str, str]]:
     return [(e.start.id, e.end.id) for e in batch.edges if e.property_iri == property_iri]
 
 
-def test_pass_1_owns_the_ability_with_its_generation_and_claim(abox: AboxIndex) -> None:
+def test_pass_1_owns_the_ability_with_its_generation(abox: AboxIndex) -> None:
     batch = build_ability_batch(build_extract(), abox, "Guards.")
 
     (ability,) = batch.owner_nodes
@@ -102,9 +101,6 @@ def test_pass_1_owns_the_ability_with_its_generation_and_claim(abox: AboxIndex) 
         SOURCE_URL_IRI: build_permalink("Test Guard (Ability)", 2),
     }
     assert list_edges(batch, INTRODUCED_IN) == [("test-guard", "generation-iii")]
-    assert [(c.property_iri, c.other_class_iri) for c in batch.claims] == [
-        (INTRODUCED_IN, GENERATION)
-    ]
 
 
 def test_an_ability_without_effect_text_or_aliases_has_no_such_property(abox: AboxIndex) -> None:
@@ -129,7 +125,7 @@ def test_chunk_ids_follow_the_ability_and_link_to_their_works(abox: AboxIndex) -
 
     assert build.batch.scope == ABILITY_CHUNK_SCOPE
     assert sorted(chunks) == [
-        "bulbapedia:ability:test-guard:effect:1",
+        f"bulbapedia:ability:test-guard:effect:{hash_chunk_text('It guards.')}",
         f"bulbapedia:ability:test-guard:flavor:{digest}",
     ]
     assert SOURCE not in chunks[f"bulbapedia:ability:test-guard:flavor:{digest}"].properties

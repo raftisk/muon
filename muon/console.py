@@ -9,7 +9,7 @@ renders the answer text of `muon ask`: Markdown on a terminal, raw text otherwis
 
 import time
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +19,7 @@ from rich.box import ROUNDED
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
 from rich.markdown import Markdown
+from rich.progress_bar import ProgressBar
 from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
@@ -32,7 +33,9 @@ from muon.evaluation.run import (
     summarize,
     summarize_sets,
 )
+from muon.graph_summary import GraphSummary
 from muon.ingestion.llm_extraction.mapper import ExtractionState
+from muon.ingestion.plan import PlanProgress
 from muon.ontology.model import extract_local_name
 from muon.validation.report import SweepReport
 
@@ -43,9 +46,12 @@ FAILED_MARK = Text("✗", style="red")
 MISSING_CELL = "-"
 ERROR_CELL = "error"
 TOTAL_LABEL = "total"
+GRAPH_LABEL = "graph (all)"
 HEADER_STYLE = "bold"
 
 DETAIL_LINES_SHOWN = 5
+STAGE_BAR_WIDTH = 30
+SECONDS_PER_MINUTE = 60
 
 STDOUT = Console(soft_wrap=True, markup=False, highlight=False, emoji=False)
 STDERR = Console(soft_wrap=True, markup=False, highlight=False, emoji=False, stderr=True)
@@ -53,12 +59,42 @@ STDERR = Console(soft_wrap=True, markup=False, highlight=False, emoji=False, std
 
 @dataclass(frozen=True)
 class StepLine:
-    """One step of a run: running while `finished_at` is `None`."""
+    """One step of a run: running while `finished_at` is `None`.
+
+    `total` is `None` for a step that counts nothing.
+    """
 
     name: str
     started_at: float
     finished_at: float | None
     has_failed: bool
+    done: int = 0
+    total: int | None = None
+
+
+def format_duration(seconds: float) -> str:
+    """Return `42.0 s` under a minute, else `4 min 24 s`."""
+    if seconds < SECONDS_PER_MINUTE:
+        return f"{seconds:.1f} s"
+    minutes, rest = divmod(round(seconds), SECONDS_PER_MINUTE)
+    return f"{minutes} min {rest} s"
+
+
+def estimate_remaining(elapsed: float, done: int, total: int) -> float | None:
+    """Return the time left at the average pace so far, `None` before the first item."""
+    if done <= 0:
+        return None
+    return elapsed / done * (total - done)
+
+
+def build_step_cells(
+    line: StepLine, spinner: Spinner, now: float
+) -> tuple[RenderableType, Text, Text]:
+    """Return the mark (the spinner while running), the name and the elapsed time of `line`."""
+    done_mark = FAILED_MARK if line.has_failed else DONE_MARK
+    mark = spinner if line.finished_at is None else done_mark
+    elapsed = (now if line.finished_at is None else line.finished_at) - line.started_at
+    return mark, Text(line.name), Text(format_duration(elapsed))
 
 
 def render_steps(lines: Sequence[StepLine], spinner: Spinner, now: float) -> Table:
@@ -68,11 +104,42 @@ def render_steps(lines: Sequence[StepLine], spinner: Spinner, now: float) -> Tab
     grid.add_column()
     grid.add_column(justify="right")
     for line in lines:
-        done_mark = FAILED_MARK if line.has_failed else DONE_MARK
-        mark = spinner if line.finished_at is None else done_mark
-        elapsed = (now if line.finished_at is None else line.finished_at) - line.started_at
-        grid.add_row(mark, Text(line.name), Text(f"{elapsed:.1f} s"))
+        grid.add_row(*build_step_cells(line, spinner, now))
     return grid
+
+
+def render_stages(lines: Sequence[StepLine], spinner: Spinner, now: float) -> Table:
+    """Render `render_steps` plus a bar, a count and the time left for a counted stage."""
+    grid = Table.grid(padding=(0, 0, 0, 1))
+    grid.add_column()
+    grid.add_column()
+    grid.add_column(justify="right")
+    grid.add_column()
+    grid.add_column(justify="right")
+    grid.add_column(justify="right")
+    for line in lines:
+        cells = build_step_cells(line, spinner, now)
+        if line.total is None:
+            grid.add_row(*cells)
+            continue
+        elapsed = (now if line.finished_at is None else line.finished_at) - line.started_at
+        remaining = (
+            None
+            if line.finished_at is not None
+            else estimate_remaining(elapsed, line.done, line.total)
+        )
+        bar = ProgressBar(total=line.total, completed=line.done, width=STAGE_BAR_WIDTH)
+        eta = "" if remaining is None else f"eta {format_duration(remaining)}"
+        grid.add_row(*cells, bar, Text(f"{line.done}/{line.total}"), Text(eta))
+    return grid
+
+
+def format_stage_line(line: StepLine) -> str:
+    """Return the plain line printed when a stage closes off a terminal."""
+    finished_at = line.started_at if line.finished_at is None else line.finished_at
+    count = "" if line.total is None else f" {line.done}/{line.total}"
+    failed = " failed" if line.has_failed else ""
+    return f"{line.name}:{count}{failed} in {format_duration(finished_at - line.started_at)}"
 
 
 class LiveDisplay:
@@ -237,6 +304,95 @@ class EvalDisplay(LiveDisplay):
     def handle_result(self, record: RunRecord) -> None:
         self.records.append(record)
         self.clear()
+
+
+class StageDisplay(LiveDisplay):
+    """The stages of `muon ingest` and `muon apply`, with a bar for a counted stage.
+
+    Off a terminal each stage prints 1 plain line when it closes.
+    """
+
+    def __init__(self, console: Console) -> None:
+        self.console = console
+        super().__init__(console)
+
+    def render(self) -> RenderableType:
+        return render_stages(self.snapshot(), self.spinner, time.monotonic())
+
+    def handle_progress(self, progress: PlanProgress) -> None:
+        now = time.monotonic()
+        if self.entries and self.entries[-1].name == progress.stage:
+            started_at = self.entries[-1].started_at
+        else:
+            self.finish(has_failed=False)
+            started_at = now
+            self.entries.append(StepLine(progress.stage, started_at, None, False))
+        self.entries[-1] = StepLine(
+            progress.stage, started_at, None, False, progress.done, progress.total
+        )
+
+    def finish(self, has_failed: bool) -> None:
+        """Close the open stage. It does nothing when no stage is open."""
+        if not self.entries or self.entries[-1].finished_at is not None:
+            return
+        last = self.entries[-1]
+        closed = StepLine(
+            last.name, last.started_at, time.monotonic(), has_failed, last.done, last.total
+        )
+        self.entries[-1] = closed
+        if self.live is None:
+            self.console.print(format_stage_line(closed))
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.finish(has_failed=exc_info[0] is not None)
+        super().__exit__(*exc_info)
+
+
+def build_summary_table(summary: GraphSummary) -> Table:
+    """One row per universe, a total row and the row of the whole graph."""
+    table = Table(title="muon graph", box=ROUNDED)
+    table.add_column("universe")
+    for name in ("nodes", "relationships", "node labels", "relationship types"):
+        table.add_column(name, justify="right")
+    for item in summary.universes:
+        table.add_row(
+            item.prefix,
+            f"{item.node_count:,}",
+            f"{item.relationship_count:,}",
+            str(len(item.census.labels)),
+            str(len(item.census.relationship_types)),
+        )
+    table.add_section()
+    table.add_row(
+        TOTAL_LABEL,
+        f"{sum(item.node_count for item in summary.universes):,}",
+        f"{sum(item.relationship_count for item in summary.universes):,}",
+        "",
+        "",
+    )
+    table.add_row(GRAPH_LABEL, f"{summary.node_count:,}", f"{summary.relationship_count:,}", "", "")
+    return table
+
+
+def build_name_count_table(title: str, counts: Mapping[str, Mapping[str, int]]) -> Table:
+    """One row per name and one column per universe, from `counts[universe][name]`."""
+    table = Table(title=title, box=ROUNDED)
+    table.add_column("name")
+    for prefix in counts:
+        table.add_column(prefix, justify="right")
+    for name in sorted({name for by_name in counts.values() for name in by_name}):
+        table.add_row(name, *(f"{by_name.get(name, 0):,}" for by_name in counts.values()))
+    return table
+
+
+def build_summary_detail_tables(summary: GraphSummary) -> tuple[Table, Table]:
+    """The node label table and the relationship type table of `muon summary --labels`."""
+    labels = {item.prefix: item.census.labels for item in summary.universes}
+    types = {item.prefix: item.census.relationship_types for item in summary.universes}
+    return (
+        build_name_count_table("nodes per label", labels),
+        build_name_count_table("relationships per type", types),
+    )
 
 
 class ExtractDisplay(LiveDisplay):

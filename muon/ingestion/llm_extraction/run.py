@@ -21,6 +21,7 @@ from openai.types.chat import ChatCompletion, ParsedChatCompletion
 from pydantic import BaseModel, ValidationError
 
 from muon.config import LLMSettings
+from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
     STAYS_IN_TEXT_FIELD,
@@ -62,8 +63,9 @@ from muon.ingestion.llm_extraction.store import (
     write_pending,
     write_report,
 )
-from muon.ingestion.plan import PlanContext, PlanHeader, plan_batches
+from muon.ingestion.plan import PlanContext, PlanHeader, plan_run
 from muon.ingestion.policy import check_policy
+from muon.ingestion.state import EXTRACTION_PREFIX, Contribution, Unit
 from muon.llm.batch import (
     DEFAULT_POLL_INTERVAL_SECONDS,
     BatchOutput,
@@ -460,21 +462,27 @@ def write_summaries(context: RunContext) -> RunReport:
 async def plan_job(
     prepared: PreparedJob, folder: Path, plan_context: PlanContext, item_keys: Sequence[str]
 ) -> tuple[PlanHeader | None, tuple[str, ...]]:
-    """Plan the stored batches in key order.
+    """Plan the stored batches, 1 unit per artifact in key order.
 
-    Returns the plan, or `None` when no batch can be planned, and the keys of `item_keys`
-    with no artifact.
+    A finished artifact replaces what the job wrote for its key before, also when it gives
+    no batch. Returns the plan, or `None` when no artifact is finished, and the keys of
+    `item_keys` with no artifact.
     """
     job = prepared.job
     artifacts = read_artifacts(folder)
     missing = tuple(sorted(set(item_keys) - {artifact.key for artifact in artifacts}))
-    planned = [
-        (f"{job.name}:{artifact.key}", artifact.batch, job.policy)
+    finished = [
+        artifact
         for artifact in artifacts
-        if artifact.batch is not None
-        and artifact.state in PLANNED_STATES
-        and (not item_keys or artifact.key in item_keys)
+        if artifact.state in PLANNED_STATES and (not item_keys or artifact.key in item_keys)
     ]
-    if not planned:
+    if not finished:
         return None, missing
-    return await plan_batches(plan_context, planned), missing
+    producer = f"{EXTRACTION_PREFIX}{job.name}"
+    contributions = [
+        Contribution(Unit(producer, artifact.key), (artifact.batch,), job.policy)
+        for artifact in finished
+        if artifact.batch is not None
+    ]
+    scope = RunScope(producer, frozenset(artifact.key for artifact in finished))
+    return await plan_run(plan_context, contributions, scope), missing

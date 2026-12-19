@@ -2,7 +2,7 @@ import argparse
 import os
 import re
 from collections.abc import Callable
-from dataclasses import fields, replace
+from dataclasses import fields
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -13,6 +13,7 @@ import pytest
 from muon import cli
 from muon.config import Neo4jSettings, OntologySettings, Settings
 from muon.graph import GraphConnectionError, WriteSummary
+from muon.graph_summary import GraphSummary, UniverseSummary
 from muon.ingestion.batch import NodeRef
 from muon.ingestion.bulbapedia.abilities.batches import SupCodeError
 from muon.ingestion.bulbapedia.abilities.crosscheck import (
@@ -20,7 +21,6 @@ from muon.ingestion.bulbapedia.abilities.crosscheck import (
     HolderDifference,
     HolderSide,
 )
-from muon.ingestion.bulbapedia.abilities.ingest import AbilityIngestRun, AbilityPass
 from muon.ingestion.bulbapedia.abilities.run import (
     AbilityParseReport,
     AbilityParseRequest,
@@ -35,37 +35,19 @@ from muon.ingestion.bulbapedia.fetch import (
     FetchReport,
     FetchRequest,
 )
-from muon.ingestion.bulbapedia.ingest import (
-    BatchRejection,
-    CensusReport,
-    IngestReport,
-    IngestRequest,
-    IngestStop,
-    MissingSeedError,
-    PageFailure,
-    PassProgress,
-    PassTotals,
-    PlanSummary,
-    StubIngestReport,
-)
-from muon.ingestion.bulbapedia.items.ingest import ItemIngestRun, ItemPass
+from muon.ingestion.bulbapedia.ingest import IngestRequest, MissingSeedError
 from muon.ingestion.bulbapedia.items.run import (
     ItemParseReport,
     ItemParseRequest,
     ItemParseRun,
 )
 from muon.ingestion.bulbapedia.items.run import ParseRunError as ItemParseRunError
-from muon.ingestion.bulbapedia.locations.ingest import LocationIngestRun, LocationPass
 from muon.ingestion.bulbapedia.locations.run import (
     LocationParseReport,
     LocationParseRequest,
     LocationParseRun,
 )
 from muon.ingestion.bulbapedia.moves.batches import GameCodeError, MachineFieldError
-from muon.ingestion.bulbapedia.moves.ingest import (
-    MoveIngestRun,
-    MovePass,
-)
 from muon.ingestion.bulbapedia.moves.page import TableError
 from muon.ingestion.bulbapedia.moves.run import (
     MachineConflictError,
@@ -79,7 +61,6 @@ from muon.ingestion.bulbapedia.runs import DEFAULT_OUTPUT_ROOT, BatchCounts, Pag
 from muon.ingestion.bulbapedia.species.encounters import build_encounter_report
 from muon.ingestion.bulbapedia.species.extract import ResidueKind
 from muon.ingestion.bulbapedia.species.forms import OverrideError
-from muon.ingestion.bulbapedia.species.ingest import IngestPass, IngestRun
 from muon.ingestion.bulbapedia.species.run import (
     CANDIDATE_FILE_NAME,
     ParseReport,
@@ -88,9 +69,18 @@ from muon.ingestion.bulbapedia.species.run import (
     ParseRunError,
     ResidueItem,
 )
-from muon.ingestion.plan import ApplyReport, DiffTotals, ItemState, PlanHeader
+from muon.ingestion.plan import (
+    ApplyReport,
+    ChangeCounts,
+    LossCounts,
+    PlanError,
+    PlanHeader,
+    PlanProgress,
+    PlanTotals,
+    Rejection,
+)
 from muon.ingestion.pokeapi.snapshot import SnapshotError, SnapshotFetchReport
-from muon.ingestion.runner import RunReport
+from muon.ingestion.runner import RunReport, UniverseCensus
 from muon.ingestion.seed import ABoxError
 from muon.ontology.model import OntologyError
 from muon.plugins import UniversePlugin
@@ -195,66 +185,6 @@ def test_seed_failure_prints_error(
     assert captured.out == ""
 
 
-@pytest.mark.parametrize("page_type", ["species", "move", "ability", "item", "location"])
-def test_ingest_takes_the_plan_flag_for_every_page_type(page_type: str) -> None:
-    parser = cli.build_parser()
-
-    planned = parser.parse_args(["ingest", "bulbapedia", page_type, "--plan"])
-    written = parser.parse_args(["ingest", "bulbapedia", page_type])
-
-    assert (planned.should_plan, written.should_plan) == (True, False)
-
-
-@pytest.mark.usefixtures("settings")
-def test_planned_ingest_passes_the_label_writes_no_report_and_prints_the_plan(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    summary = PlanSummary(
-        header=PlanHeader(
-            universe="pkmn",
-            run_id="20260101-000000-bulbapedia-species",
-            run_label="bulbapedia-species",
-            tbox_hash="t",
-            shapes_hash="s",
-            counts={ItemState.PLANNED: 1, ItemState.NO_CHANGE: 2, ItemState.REJECTED: 0},
-            totals=DiffTotals(edges_deleted=4),
-        ),
-        plan_dir=Path("data/plans/pkmn/run"),
-        has_unapplied_earlier_pass=True,
-    )
-    ingest_run = replace(build_ingest_run(), plan=summary)
-    _, ingest = arrange_ingest(monkeypatch, ingest_run)
-
-    exit_code = cli.main([*INGEST_ARGV, "--plan"])
-
-    output = capsys.readouterr().out
-    assert exit_code == cli.EXIT_SUCCESS
-    assert ingest.plan_labels == ["bulbapedia-species"]
-    assert ingest.reports == []
-    assert "plan folder: data/plans/pkmn/run" in output
-    assert "batches no_change: 2" in output
-    assert "plan edges deleted: 4" in output
-    assert "note: each later pass was planned" in output
-
-
-async def test_run_ingest_puts_the_plan_label_on_the_request(
-    monkeypatch: pytest.MonkeyPatch, settings: Settings
-) -> None:
-    requests: list[IngestRequest] = []
-
-    async def fake_ingest_species(client: Any, run: ParseRun, request: IngestRequest) -> IngestRun:
-        requests.append(request)
-        return build_ingest_run()
-
-    monkeypatch.setattr(cli, "Neo4jGraphClient", FakeClient)
-    monkeypatch.setattr(cli, "ingest_species", fake_ingest_species)
-    run = ParseRun(outputs=(), report=build_parse_report())
-
-    await cli.run_ingest(settings, run, (), "bulbapedia-species")
-
-    assert requests[0].plan_label == "bulbapedia-species"
-
-
 def test_apply_parses_the_plan_folder() -> None:
     arguments = cli.build_parser().parse_args(["apply", "data/plans/muontoy/run"])
 
@@ -278,33 +208,6 @@ def test_apply_of_a_folder_without_a_plan_prints_the_error(
     assert f"apply {tmp_path} failed:" in captured.err
     assert "plan.json" in captured.err
     assert captured.out == ""
-
-
-@pytest.mark.usefixtures("settings")
-def test_apply_prints_the_report(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    report = ApplyReport(
-        batches_written=2,
-        batches_skipped={ItemState.NO_CHANGE: 3},
-        batches_already_applied=1,
-        counters=EMPTY_PURGE_SUMMARY,
-    )
-
-    async def run(settings: Settings, plan_dir: Path) -> ApplyReport:
-        return report
-
-    monkeypatch.setattr(cli, "run_apply", run)
-
-    exit_code = cli.main(["apply", "plan-folder"])
-
-    output = capsys.readouterr().out
-    assert exit_code == cli.EXIT_SUCCESS
-    assert "apply plan-folder: done" in output
-    assert "batches written: 2" in output
-    assert "batches skipped no_change: 3" in output
-    assert "batches already applied: 1" in output
-    assert "nodes created: 0" in output
 
 
 def test_invalid_settings_print_error(
@@ -808,10 +711,8 @@ def build_move_report(pages_failed: int = 0) -> MoveParseReport:
         pages_failed=pages_failed,
         skipped_per_reason={},
         notes=(),
-        batch_counts=BatchCounts(
-            owner_nodes={"Move": 848, "Machine": 2173}, stubs={}, edges={}, claims={}
-        ),
-        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 9176}, stubs={}, edges={}, claims={}),
+        batch_counts=BatchCounts(owner_nodes={"Move": 848, "Machine": 2173}, stubs={}, edges={}),
+        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 9176}, stubs={}, edges={}),
         chunks_per_aspect={},
         dropped_templates=(),
         removed_tables_total=0,
@@ -891,8 +792,8 @@ def build_ability_report(pages_failed: int = 0) -> AbilityParseReport:
         pages_failed=pages_failed,
         skipped_per_reason={},
         notes=(),
-        batch_counts=BatchCounts(owner_nodes={"Ability": 314}, stubs={}, edges={}, claims={}),
-        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 2548}, stubs={}, edges={}, claims={}),
+        batch_counts=BatchCounts(owner_nodes={"Ability": 314}, stubs={}, edges={}),
+        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 2548}, stubs={}, edges={}),
         chunks_per_aspect={"effect": 1499, "flavor": 833, "trivia": 216},
         dropped_templates=(),
         removed_tables_total=0,
@@ -1221,289 +1122,12 @@ def test_parse_rejects_unknown_choices(
     assert parse.requests == []
 
 
-def build_ingest_run(
-    stop: IngestStop | None = None, failed_titles: tuple[str, ...] = ()
-) -> IngestRun:
-    passes = tuple(
-        PassTotals(
-            ingest_pass=ingest_pass,
-            batches_written=2,
-            counters={"nodes_created": 7, "nodes_deleted": 0},
-        )
-        for ingest_pass in IngestPass
-    )
-    report = StubIngestReport(
-        titles=(),
-        is_full_run=True,
-        passes=passes,
-        changed_pages=(),
-        failed_pages=tuple(PageFailure(page_title=title, reason="bad") for title in failed_titles),
-        stop=stop,
-        census=None
-        if stop
-        else CensusReport(
-            labels={"Entity": 5, "PokemonSpecies": 2}, relationship_types={"HAS_TYPE": 2}
-        ),
-        stub_ids=None if stop else {"Location": ("digletts-cave",)},
-    )
-    return IngestRun(report=report, elapsed_seconds=dict.fromkeys(IngestPass, 1.5))
-
-
-def build_rejected_ingest_run() -> IngestRun:
-    run = build_ingest_run()
-    rejection = BatchRejection(
-        page_title="Pikachu (Pokémon)",
-        ingest_pass="species",
-        violations=(
-            Violation(
-                rule_id="S1",
-                node=NodeRef(class_iri="https://example.org/ns#Widget", id="pikachu"),
-                property_name="pokedexNumber",
-                value="0",
-                message="A widget needs a number",
-            ),
-        ),
-    )
-    report = run.report.model_copy(update={"rejected_batches": (rejection,)})
-    return IngestRun(report=report, elapsed_seconds=run.elapsed_seconds)
-
-
-class RecordingIngest:
-    """Stands in for `cli.run_ingest` and `cli.write_ingest_report`, and records both."""
-
-    def __init__(self, outcome: IngestRun | Exception) -> None:
-        self.outcome = outcome
-        self.titles: list[tuple[str, ...]] = []
-        self.plan_labels: list[str | None] = []
-        self.reports: list[IngestReport] = []
-
-    async def run(
-        self,
-        settings: Settings,
-        run: ParseRun,
-        titles: tuple[str, ...],
-        plan_label: str | None = None,
-    ) -> IngestRun:
-        self.titles.append(titles)
-        self.plan_labels.append(plan_label)
-        if isinstance(self.outcome, Exception):
-            raise self.outcome
-        return self.outcome
-
-    def write_report(self, report: IngestReport) -> Path:
-        self.reports.append(report)
-        return Path("species-ingest-report.json")
-
-
-def arrange_ingest(
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: IngestRun | Exception,
-    parse_outcome: ParseReport | Exception | None = None,
-) -> tuple[RecordingParse, RecordingIngest]:
-    parse = arrange_parse(monkeypatch, parse_outcome or build_parse_report())
-    ingest = RecordingIngest(outcome)
-    monkeypatch.setattr(cli, "run_ingest", ingest.run)
-    monkeypatch.setattr(cli, "write_ingest_report", ingest.write_report)
-    return parse, ingest
-
-
-INGEST_ARGV = ["ingest", "bulbapedia", "species"]
-
-
-@pytest.mark.usefixtures("settings")
-def test_ingest_passes_its_titles_to_the_parse_and_the_ingest(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parse, ingest = arrange_ingest(monkeypatch, build_ingest_run())
-
-    cli.main([*INGEST_ARGV, "--title", "A (Pokémon)", "--title", "B (Pokémon)"])
-    cli.main(INGEST_ARGV)
-
-    titles = ("A (Pokémon)", "B (Pokémon)")
-    assert parse.requests == [ParseRequest(titles=titles), ParseRequest()]
-    assert ingest.titles == [titles, ()]
-
-
-@pytest.mark.usefixtures("settings")
-def test_ingest_prints_the_parse_counts_the_pass_rows_and_the_census(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ingest_run = build_ingest_run()
-    _, ingest = arrange_ingest(monkeypatch, ingest_run)
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    lines = capsys.readouterr().out.splitlines()
-    assert exit_code == cli.EXIT_SUCCESS
-    assert ingest.reports == [ingest_run.report]
-    assert lines.index("parse bulbapedia species: done") < lines.index(
-        "ingest bulbapedia species: done"
-    )
-    assert "pages parsed: 1" in lines
-    assert lines[lines.index("ingest bulbapedia species: done") + 1 :] == [
-        "species: 2 batches in 1.5 s",
-        "species nodes created: 7",
-        "species nodes deleted: 0",
-        "evolution: 2 batches in 1.5 s",
-        "evolution nodes created: 7",
-        "evolution nodes deleted: 0",
-        "chunk: 2 batches in 1.5 s",
-        "chunk nodes created: 7",
-        "chunk nodes deleted: 0",
-        "encounter: 2 batches in 1.5 s",
-        "encounter nodes created: 7",
-        "encounter nodes deleted: 0",
-        "nodes Entity: 5",
-        "nodes PokemonSpecies: 2",
-        "relationships HAS_TYPE: 2",
-        "stubs Location: 1",
-        "stub Location: digletts-cave",
-    ]
-
-
-@pytest.mark.usefixtures("settings")
-def test_ingest_exits_1_for_a_stopped_run_and_still_writes_the_report(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    stop = IngestStop(page_title="Beta (Pokémon)", ingest_pass=IngestPass.EVOLUTION, error="boom")
-    ingest_run = build_ingest_run(stop=stop)
-    _, ingest = arrange_ingest(monkeypatch, ingest_run)
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    out = capsys.readouterr().out
-    assert exit_code == cli.EXIT_FAILURE
-    assert "ingest bulbapedia species: stopped" in out
-    assert "stopped: Beta (Pokémon) (evolution): boom" in out
-    assert "nodes Entity" not in out
-    assert ingest.reports == [ingest_run.report]
-
-
-@pytest.mark.usefixtures("settings")
-def test_ingest_exits_1_when_a_page_failed_to_parse_and_names_it(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ingest_run = build_ingest_run(failed_titles=("Gamma (Pokémon)",))
-    arrange_ingest(monkeypatch, ingest_run, build_parse_report(failed_titles=("Gamma (Pokémon)",)))
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    out = capsys.readouterr().out
-    assert exit_code == cli.EXIT_FAILURE
-    assert "failed: Gamma (Pokémon): bad" in out
-    assert "failed: Gamma (Pokémon): no A-Box node for type1" in out
-
-
-@pytest.mark.usefixtures("settings")
-def test_ingest_tells_the_user_to_seed_when_the_seed_is_missing(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    missing = MissingSeedError([NodeRef(class_iri="https://muon.dev/ns/pkmn#Type", id="fire")])
-    _, ingest = arrange_ingest(monkeypatch, missing)
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    captured = capsys.readouterr()
-    assert exit_code == cli.EXIT_FAILURE
-    assert captured.err.startswith("ingest bulbapedia species failed: 1 A-Box nodes are missing")
-    assert "`muon seed pkmn`" in captured.err
-    assert captured.out == ""
-    assert ingest.reports == []
-
-
-@pytest.mark.usefixtures("settings")
-@pytest.mark.parametrize(
-    "error",
-    [
-        GraphConnectionError(CONNECTION_MESSAGE),
-        OntologyError("Missing universe T-Box"),
-        ABoxError("pkmn.ttl", ["bad"]),
-    ],
-)
-def test_ingest_reports_run_errors_with_exit_1(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: Exception
-) -> None:
-    _, ingest = arrange_ingest(monkeypatch, error)
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    captured = capsys.readouterr()
-    assert exit_code == cli.EXIT_FAILURE
-    assert captured.err.startswith("ingest bulbapedia species failed:")
-    assert SECRET not in captured.err
-    assert captured.out == ""
-    assert ingest.reports == []
-
-
-@pytest.mark.usefixtures("settings")
-@pytest.mark.parametrize(
-    "error",
-    [ParseRunError("Titles that are not pinned: ['Ghost']"), PageStoreError("No page file")],
-)
-def test_ingest_stops_on_a_parse_error_before_the_graph(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: Exception
-) -> None:
-    _, ingest = arrange_ingest(monkeypatch, build_ingest_run(), parse_outcome=error)
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    assert exit_code == cli.EXIT_FAILURE
-    assert capsys.readouterr().err.startswith("ingest bulbapedia species failed:")
-    assert ingest.titles == []
-
-
-def test_ingest_stops_on_invalid_settings_before_the_parse(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    for name in list(os.environ):
-        if name.startswith("NEO4J_"):
-            monkeypatch.delenv(name)
-    monkeypatch.setattr(cli, "get_settings", lambda: Neo4jSettings(_env_file=None))
-    parse, ingest = arrange_ingest(monkeypatch, build_ingest_run())
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    assert exit_code == cli.EXIT_FAILURE
-    assert "ingest bulbapedia species failed: invalid settings" in capsys.readouterr().err
-    assert parse.requests == []
-    assert ingest.titles == []
-
-
-@pytest.mark.parametrize(
-    ("argv", "invalid"),
-    [
-        (["ingest", "bulbapedia", "trainer"], "'trainer'"),
-        (["ingest", "serebii", "species"], "'serebii'"),
-    ],
-)
-def test_ingest_rejects_unknown_choices(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    argv: list[str],
-    invalid: str,
-) -> None:
-    parse, _ = arrange_ingest(monkeypatch, build_ingest_run())
-
-    with pytest.raises(SystemExit) as exit_info:
-        cli.main(argv)
-
-    assert exit_info.value.code == 2
-    assert f"invalid choice: {invalid}" in capsys.readouterr().err
-    assert parse.requests == []
-
-
 def test_describe_target_names_the_prefix_or_the_source_and_page_type() -> None:
     seed = argparse.Namespace(command="seed", prefix=PREFIX)
     ingest = argparse.Namespace(command="ingest", source="bulbapedia", page_type="species")
 
     assert cli.describe_target(seed) == PREFIX
     assert cli.describe_target(ingest) == "bulbapedia species"
-
-
-def test_a_progress_line_names_the_pass_the_batches_and_the_seconds() -> None:
-    progress = PassProgress(IngestPass.CHUNK, done=100, total=1025, elapsed_seconds=3.14)
-
-    assert cli.format_progress(progress) == "chunk: 100/1025 batches, 3.1 s"
 
 
 class FakeClient:
@@ -1523,319 +1147,6 @@ class FakeClient:
         traceback: TracebackType | None,
     ) -> None:
         self.is_closed = True
-
-
-async def test_run_ingest_gives_the_run_a_client_the_titles_and_the_progress_printer(
-    monkeypatch: pytest.MonkeyPatch, settings: Settings
-) -> None:
-    clients: list[FakeClient] = []
-    requests: list[IngestRequest] = []
-    ingest_run = build_ingest_run()
-
-    def build_client(neo4j: Neo4jSettings) -> FakeClient:
-        clients.append(FakeClient(neo4j))
-        return clients[-1]
-
-    async def fake_ingest_species(client: Any, run: ParseRun, request: IngestRequest) -> IngestRun:
-        requests.append(request)
-        assert client is clients[0]
-        return ingest_run
-
-    monkeypatch.setattr(cli, "Neo4jGraphClient", build_client)
-    monkeypatch.setattr(cli, "ingest_species", fake_ingest_species)
-    run = ParseRun(outputs=(), report=build_parse_report())
-
-    result = await cli.run_ingest(settings, run, ("A (Pokémon)",))
-
-    assert result is ingest_run
-    assert clients[0].neo4j == settings.neo4j
-    assert clients[0].is_closed
-    assert requests[0].titles == ("A (Pokémon)",)
-    assert requests[0].ontology_dir == settings.ontology.ontology_dir
-    assert requests[0].on_progress is cli.print_progress
-
-
-def build_move_ingest_run(stop: IngestStop | None = None) -> MoveIngestRun:
-    passes = tuple(
-        PassTotals(ingest_pass=ingest_pass, batches_written=848, counters={"nodes_created": 3})
-        for ingest_pass in MovePass
-    )
-    report = StubIngestReport(
-        titles=(),
-        is_full_run=True,
-        passes=passes,
-        changed_pages=(),
-        failed_pages=(),
-        stop=stop,
-        census=None if stop else CensusReport(labels={"Move": 906}, relationship_types={}),
-        stub_ids=None if stop else {"Machine": (), "Move": ("g-max-wildfire",)},
-    )
-    return MoveIngestRun(report=report, elapsed_seconds=dict.fromkeys(MovePass, 2.5))
-
-
-class RecordingMoveIngest:
-    """Stands in for `cli.run_move_ingest` and `cli.write_move_ingest_report`."""
-
-    def __init__(self, outcome: MoveIngestRun | Exception) -> None:
-        self.outcome = outcome
-        self.titles: list[tuple[str, ...]] = []
-        self.reports: list[StubIngestReport] = []
-
-    async def run(
-        self,
-        settings: Settings,
-        run: MoveParseRun,
-        titles: tuple[str, ...],
-        plan_label: str | None = None,
-    ) -> MoveIngestRun:
-        self.titles.append(titles)
-        if isinstance(self.outcome, Exception):
-            raise self.outcome
-        return self.outcome
-
-    def write_report(self, report: StubIngestReport) -> Path:
-        self.reports.append(report)
-        return Path("move-ingest-report.json")
-
-
-def arrange_move_ingest(
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: MoveIngestRun | Exception,
-    parse_outcome: MoveParseReport | Exception | None = None,
-) -> tuple[RecordingMoveParse, RecordingMoveIngest]:
-    parse = RecordingMoveParse(parse_outcome or build_move_report())
-    ingest = RecordingMoveIngest(outcome)
-    monkeypatch.setattr(cli, "run_move_parse", parse)
-    monkeypatch.setattr(cli, "run_move_ingest", ingest.run)
-    monkeypatch.setattr(cli, "write_move_ingest_report", ingest.write_report)
-    return parse, ingest
-
-
-MOVE_INGEST_ARGV = ["ingest", "bulbapedia", "move"]
-
-
-@pytest.mark.usefixtures("settings")
-def test_move_ingest_passes_its_titles_to_the_parse_and_the_ingest(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parse, ingest = arrange_move_ingest(monkeypatch, build_move_ingest_run())
-
-    exit_code = cli.main([*MOVE_INGEST_ARGV, "--title", "Shadow Ball (move)"])
-
-    assert exit_code == cli.EXIT_SUCCESS
-    assert parse.requests == [MoveParseRequest(titles=("Shadow Ball (move)",))]
-    assert ingest.titles == [("Shadow Ball (move)",)]
-
-
-@pytest.mark.usefixtures("settings")
-def test_move_ingest_prints_the_passes_the_census_and_the_stubs(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ingest_run = build_move_ingest_run()
-    _, ingest = arrange_move_ingest(monkeypatch, ingest_run)
-
-    cli.main(MOVE_INGEST_ARGV)
-
-    lines = capsys.readouterr().out.splitlines()
-    assert ingest.reports == [ingest_run.report]
-    assert "pages parsed: 848" in lines
-    assert lines[lines.index("ingest bulbapedia move: done") + 1 :] == [
-        "move: 848 batches in 2.5 s",
-        "move nodes created: 3",
-        "chunk: 848 batches in 2.5 s",
-        "chunk nodes created: 3",
-        "nodes Move: 906",
-        "stubs Machine: 0",
-        "stubs Move: 1",
-        "stub Move: g-max-wildfire",
-    ]
-
-
-@pytest.mark.usefixtures("settings")
-def test_move_ingest_exits_1_for_a_stopped_run_and_still_writes_the_report(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    stop = IngestStop(page_title="Surf (move)", ingest_pass=MovePass.CHUNK, error="boom")
-    _, ingest = arrange_move_ingest(monkeypatch, build_move_ingest_run(stop))
-
-    exit_code = cli.main(MOVE_INGEST_ARGV)
-
-    assert exit_code == cli.EXIT_FAILURE
-    assert "stopped: Surf (move) (chunk): boom" in capsys.readouterr().out
-    assert len(ingest.reports) == 1
-
-
-@pytest.mark.usefixtures("settings")
-def test_move_ingest_exits_1_when_a_page_failed_to_parse(monkeypatch: pytest.MonkeyPatch) -> None:
-    arrange_move_ingest(monkeypatch, build_move_ingest_run(), build_move_report(pages_failed=1))
-
-    assert cli.main(MOVE_INGEST_ARGV) == cli.EXIT_FAILURE
-
-
-@pytest.mark.usefixtures("settings")
-@pytest.mark.parametrize(
-    "error",
-    [
-        MissingSeedError([NodeRef(class_iri="https://muon.dev/ns/pkmn#Type", id="fire")]),
-        GraphConnectionError(CONNECTION_MESSAGE),
-    ],
-)
-def test_move_ingest_reports_run_errors_with_exit_1(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: Exception
-) -> None:
-    _, ingest = arrange_move_ingest(monkeypatch, error)
-
-    exit_code = cli.main(MOVE_INGEST_ARGV)
-
-    captured = capsys.readouterr()
-    assert exit_code == cli.EXIT_FAILURE
-    assert captured.err.startswith("ingest bulbapedia move failed:")
-    assert SECRET not in captured.err
-    assert ingest.reports == []
-
-
-@pytest.mark.usefixtures("settings")
-def test_move_ingest_stops_on_a_parse_error_before_the_graph(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    error = TableError("TYPE_OVERRIDES names growth, which is no in-scope move")
-    _, ingest = arrange_move_ingest(monkeypatch, build_move_ingest_run(), error)
-
-    exit_code = cli.main(MOVE_INGEST_ARGV)
-
-    assert exit_code == cli.EXIT_FAILURE
-    assert capsys.readouterr().err == f"ingest bulbapedia move failed: {error}\n"
-    assert ingest.titles == []
-
-
-def build_ability_ingest_run() -> AbilityIngestRun:
-    report = StubIngestReport(
-        titles=(),
-        is_full_run=True,
-        passes=tuple(
-            PassTotals(ingest_pass=ingest_pass, batches_written=314, counters={})
-            for ingest_pass in AbilityPass
-        ),
-        changed_pages=(),
-        failed_pages=(),
-        stop=None,
-        census=CensusReport(labels={"Ability": 314}, relationship_types={}),
-        stub_ids={"Ability": ()},
-    )
-    return AbilityIngestRun(report=report, elapsed_seconds=dict.fromkeys(AbilityPass, 1.0))
-
-
-class RecordingAbilityIngest:
-    """Stands in for `cli.run_ability_ingest` and `cli.write_ability_ingest_report`."""
-
-    def __init__(self, outcome: AbilityIngestRun) -> None:
-        self.outcome = outcome
-        self.titles: list[tuple[str, ...]] = []
-        self.reports: list[StubIngestReport] = []
-
-    async def run(
-        self,
-        settings: Settings,
-        run: AbilityParseRun,
-        titles: tuple[str, ...],
-        plan_label: str | None = None,
-    ) -> AbilityIngestRun:
-        self.titles.append(titles)
-        return self.outcome
-
-    def write_report(self, report: StubIngestReport) -> Path:
-        self.reports.append(report)
-        return Path("ability-ingest-report.json")
-
-
-@pytest.mark.usefixtures("settings")
-def test_ability_ingest_parses_ingests_and_prints_the_stubs(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    parse = RecordingAbilityParse(build_ability_report())
-    ingest = RecordingAbilityIngest(build_ability_ingest_run())
-    monkeypatch.setattr(cli, "run_ability_parse", parse)
-    monkeypatch.setattr(cli, "run_ability_ingest", ingest.run)
-    monkeypatch.setattr(cli, "write_ability_ingest_report", ingest.write_report)
-
-    exit_code = cli.main(["ingest", "bulbapedia", "ability", "--title", "Natural Cure (Ability)"])
-
-    assert exit_code == cli.EXIT_SUCCESS
-    assert parse.requests == [AbilityParseRequest(titles=("Natural Cure (Ability)",))]
-    assert ingest.titles == [("Natural Cure (Ability)",)]
-    assert len(ingest.reports) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[lines.index("ingest bulbapedia ability: done") + 1 :] == [
-        "ability: 314 batches in 1.0 s",
-        "chunk: 314 batches in 1.0 s",
-        "nodes Ability: 314",
-        "stubs Ability: 0",
-    ]
-
-
-def build_item_ingest_run() -> ItemIngestRun:
-    report = StubIngestReport(
-        titles=(),
-        is_full_run=True,
-        passes=tuple(
-            PassTotals(ingest_pass=ingest_pass, batches_written=1436, counters={})
-            for ingest_pass in ItemPass
-        ),
-        changed_pages=(),
-        failed_pages=(),
-        stop=None,
-        census=CensusReport(labels={"Item": 1436}, relationship_types={}),
-        stub_ids={"Item": ()},
-    )
-    return ItemIngestRun(report=report, elapsed_seconds=dict.fromkeys(ItemPass, 1.0))
-
-
-class RecordingItemIngest:
-    """Stands in for `cli.run_item_ingest` and `cli.write_item_ingest_report`."""
-
-    def __init__(self, outcome: ItemIngestRun) -> None:
-        self.outcome = outcome
-        self.titles: list[tuple[str, ...]] = []
-        self.reports: list[StubIngestReport] = []
-
-    async def run(
-        self,
-        settings: Settings,
-        run: ItemParseRun,
-        titles: tuple[str, ...],
-        plan_label: str | None = None,
-    ) -> ItemIngestRun:
-        self.titles.append(titles)
-        return self.outcome
-
-    def write_report(self, report: StubIngestReport) -> Path:
-        self.reports.append(report)
-        return Path("item-ingest-report.json")
-
-
-@pytest.mark.usefixtures("settings")
-def test_item_ingest_parses_ingests_and_prints_the_stubs(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    parse = RecordingItemParse(build_item_report())
-    ingest = RecordingItemIngest(build_item_ingest_run())
-    monkeypatch.setattr(cli, "run_item_parse", parse)
-    monkeypatch.setattr(cli, "run_item_ingest", ingest.run)
-    monkeypatch.setattr(cli, "write_item_ingest_report", ingest.write_report)
-
-    exit_code = cli.main(["ingest", "bulbapedia", "item", "--title", "Black Sludge"])
-
-    assert exit_code == cli.EXIT_SUCCESS
-    assert parse.requests == [ItemParseRequest(titles=("Black Sludge",))]
-    assert ingest.titles == [("Black Sludge",)]
-    assert len(ingest.reports) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[lines.index("ingest bulbapedia item: done") + 1 :] == [
-        "item: 1436 batches in 1.0 s",
-        "chunk: 1436 batches in 1.0 s",
-        "nodes Item: 1436",
-        "stubs Item: 0",
-    ]
 
 
 SCHEMA_PREFIX = "pkmn"
@@ -1978,21 +1289,6 @@ def test_schema_status_line_names_how_the_schema_was_obtained(
     assert cli.format_schema_status(SCHEMA_PREFIX, context, 0.04) == expected
 
 
-@pytest.mark.usefixtures("settings")
-def test_ingest_with_a_rejected_batch_exits_1_and_lists_its_violations(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    arrange_ingest(monkeypatch, build_rejected_ingest_run())
-
-    exit_code = cli.main(INGEST_ARGV)
-
-    assert exit_code == 1
-    assert (
-        "rejected: Pikachu (Pokémon) (species): S1 Widget pikachu pokedexNumber: "
-        "A widget needs a number"
-    ) in capsys.readouterr().out
-
-
 def arrange_validate(monkeypatch: pytest.MonkeyPatch, outcome: SweepReport | Exception) -> None:
     async def run(settings: Settings, prefix: str) -> SweepReport:
         if isinstance(outcome, Exception):
@@ -2070,8 +1366,8 @@ def build_item_report(pages_failed: int = 0) -> ItemParseReport:
         notes=(),
         absent_fling_power=867,
         flavor_edges=181,
-        batch_counts=BatchCounts(owner_nodes={"Item": 1030}, stubs={}, edges={}, claims={}),
-        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 8249}, stubs={}, edges={}, claims={}),
+        batch_counts=BatchCounts(owner_nodes={"Item": 1030}, stubs={}, edges={}),
+        chunk_counts=BatchCounts(owner_nodes={"TextChunk": 8249}, stubs={}, edges={}),
         chunks_per_aspect={"effect": 3930, "flavor": 3707, "trivia": 612},
         mentions=4429,
         dropped_templates=(),
@@ -2221,69 +1517,160 @@ def test_parse_location_reaches_the_location_run(
     assert "unowned location stubs: 1" in output
 
 
-class RecordingLocationIngest:
-    """Stands in for `cli.run_location_ingest` and `cli.write_location_ingest_report`."""
+def build_plan_header(rejected: tuple[Rejection, ...] = ()) -> PlanHeader:
+    return PlanHeader(
+        universe="pkmn",
+        run_id="20260101-000000-bulbapedia-species",
+        run_label="bulbapedia-species",
+        tbox_hash="t",
+        shapes_hash="s",
+        producer="bulbapedia-species",
+        replaced=("101", "102"),
+        units=2,
+        totals=PlanTotals(relationships={"CAN_LEARN": ChangeCounts(removed=4)}),
+        losses={"extract-residue": LossCounts(properties=1, relationships=2)},
+        rejected=rejected,
+        differences=0,
+        changes_hash="c",
+    )
 
-    def __init__(self, outcome: LocationIngestRun) -> None:
-        self.outcome = outcome
-        self.titles: list[tuple[str, ...]] = []
-        self.reports: list[StubIngestReport] = []
 
-    async def run(
-        self,
-        settings: Settings,
-        run: LocationParseRun,
-        titles: tuple[str, ...],
-        plan_label: str | None = None,
-    ) -> LocationIngestRun:
-        self.titles.append(titles)
-        return self.outcome
+def arrange_ingest(
+    monkeypatch: pytest.MonkeyPatch, outcome: PlanHeader | Exception, pages_failed: int = 0
+) -> list[IngestRequest]:
+    """Replace the parse, the pins, the client and the planner of a species ingest."""
+    report = build_parse_report(failed_titles=("Broken",) * pages_failed)
+    run = ParseRun(outputs=(), report=report)
+    requests: list[IngestRequest] = []
 
-    def write_report(self, report: StubIngestReport) -> Path:
-        self.reports.append(report)
-        return Path("location-ingest-report.json")
+    async def fake_plan(client: Any, run: ParseRun, request: IngestRequest) -> PlanHeader:
+        requests.append(request)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(cli, "run_parse", lambda request: run)
+    monkeypatch.setattr(cli, "read_pins", lambda page_type: ())
+    monkeypatch.setattr(cli, "Neo4jGraphClient", FakeClient)
+    monkeypatch.setattr(cli, "plan_species", fake_plan)
+    return requests
+
+
+INGEST_ARGV = ["ingest", "bulbapedia", "species"]
+
+
+@pytest.mark.parametrize("page_type", ["species", "move", "ability", "item", "location"])
+def test_ingest_parses_every_page_type_and_takes_no_plan_flag(page_type: str) -> None:
+    parser = cli.build_parser()
+
+    arguments = parser.parse_args(["ingest", "bulbapedia", page_type])
+
+    assert cli.build_ingest_pipeline(arguments.page_type)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["ingest", "bulbapedia", page_type, "--plan"])
 
 
 @pytest.mark.usefixtures("settings")
-def test_location_ingest_parses_ingests_and_prints_the_stubs(
+def test_ingest_prints_the_plan_and_what_others_lose(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    requests: list[LocationParseRequest] = []
+    requests = arrange_ingest(monkeypatch, build_plan_header())
 
-    def parse(request: LocationParseRequest) -> LocationParseRun:
-        requests.append(request)
-        return LocationParseRun(outputs=(), report=build_location_report(), candidates=())
+    exit_code = cli.main([*INGEST_ARGV, "--title", "Alpha"])
 
-    report = StubIngestReport(
-        titles=(),
-        is_full_run=True,
-        passes=tuple(
-            PassTotals(ingest_pass=ingest_pass, batches_written=1237, counters={})
-            for ingest_pass in LocationPass
-        ),
-        changed_pages=(),
-        failed_pages=(),
-        stop=None,
-        census=CensusReport(labels={"Location": 1237}, relationship_types={}),
-        stub_ids={"Location": ("cave-of-origin",)},
-    )
-    ingest = RecordingLocationIngest(
-        LocationIngestRun(report=report, elapsed_seconds=dict.fromkeys(LocationPass, 1.0))
-    )
-    monkeypatch.setattr(cli, "run_location_parse", parse)
-    monkeypatch.setattr(cli, "run_location_ingest", ingest.run)
-    monkeypatch.setattr(cli, "write_location_ingest_report", ingest.write_report)
-
-    exit_code = cli.main(["ingest", "bulbapedia", "location", "--title", "Mount Coronet"])
-
+    output = capsys.readouterr().out
     assert exit_code == cli.EXIT_SUCCESS
-    assert requests == [LocationParseRequest(titles=("Mount Coronet",))]
-    assert ingest.titles == [("Mount Coronet",)]
-    assert len(ingest.reports) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[lines.index("ingest bulbapedia location: done") + 1 :][:4] == [
-        "location: 1237 batches in 1.0 s",
-        "chunk: 1237 batches in 1.0 s",
-        "find: 1237 batches in 1.0 s",
-        "encounter: 1237 batches in 1.0 s",
-    ]
+    assert [request.titles for request in requests] == [("Alpha",)]
+    assert "bulbapedia-species" in output
+    assert "pages replaced: 2" in output
+    assert "written by extract-residue: 1 properties, 2 relationships" in output
+    assert "relationships CAN_LEARN: 0 added, 0 changed, 4 removed" in output
+
+
+@pytest.mark.usefixtures("settings")
+def test_ingest_with_a_rejected_page_exits_1_and_lists_its_violations(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    violation = Violation(rule_id="S1", message="no number")
+    arrange_ingest(
+        monkeypatch, build_plan_header((Rejection(page="101", violations=(violation,)),))
+    )
+
+    exit_code = cli.main(INGEST_ARGV)
+
+    assert exit_code == cli.EXIT_FAILURE
+    assert "rejected: page 101: S1: no number" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("settings")
+def test_ingest_exits_1_when_a_page_failed_to_parse(monkeypatch: pytest.MonkeyPatch) -> None:
+    arrange_ingest(monkeypatch, build_plan_header(), pages_failed=1)
+
+    assert cli.main(INGEST_ARGV) == cli.EXIT_FAILURE
+
+
+@pytest.mark.usefixtures("settings")
+@pytest.mark.parametrize(
+    "error", [MissingSeedError([NodeRef(class_iri="x#Type", id="fire")]), PlanError("exists")]
+)
+def test_ingest_reports_run_errors_with_exit_1(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: Exception
+) -> None:
+    arrange_ingest(monkeypatch, error)
+
+    exit_code = cli.main(INGEST_ARGV)
+
+    assert exit_code == cli.EXIT_FAILURE
+    assert "ingest bulbapedia species failed:" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("settings")
+def test_apply_prints_the_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = ApplyReport(
+        totals=PlanTotals(nodes={"Move": ChangeCounts(added=3)}),
+        counters={"nodes_created": 3},
+        census={"nodes": {"Move": 3}, "relationships": {}},
+    )
+
+    async def run(
+        settings: Settings, plan_dir: Path, on_progress: Callable[[PlanProgress], None]
+    ) -> ApplyReport:
+        return report
+
+    monkeypatch.setattr(cli, "run_apply", run)
+
+    exit_code = cli.main(["apply", "plan-folder"])
+
+    output = capsys.readouterr().out
+    assert exit_code == cli.EXIT_SUCCESS
+    assert "apply plan-folder: done" in output
+    assert "nodes Move: 3 added, 0 changed, 0 removed" in output
+    assert "nodes created: 3" in output
+    assert "census nodes Move: 3" in output
+
+
+@pytest.mark.usefixtures("settings")
+@pytest.mark.parametrize("has_labels", [False, True])
+def test_summary_prints_the_tables(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], has_labels: bool
+) -> None:
+    summary = GraphSummary(
+        (UniverseSummary("pkmn", 3, UniverseCensus({"Move": 3}, {"HAS_TYPE": 2})),),
+        node_count=4,
+        relationship_count=2,
+    )
+
+    async def run(settings: Settings) -> GraphSummary:
+        return summary
+
+    monkeypatch.setattr(cli, "run_summary", run)
+
+    exit_code = cli.main(["summary", *(["--labels"] if has_labels else [])])
+
+    output = capsys.readouterr().out
+    assert exit_code == cli.EXIT_SUCCESS
+    assert "pkmn" in output
+    assert "graph (all)" in output
+    assert ("nodes per label" in output) is has_labels

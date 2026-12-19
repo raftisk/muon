@@ -13,10 +13,12 @@ import pytest
 
 from muon.graph import Neo4jGraphClient
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord
-from muon.ingestion.runner import Runner, RunReport, WriteMode
+from muon.ingestion.runner import Runner, RunReport
+from muon.ingestion.state import Unit
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
+from tests.fixtures.write_page import write_page
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +29,8 @@ TOY_GIZMO = TOY + "ToyGizmo"
 TOY_PAIRS_WITH = TOY + "pairsWith"
 SHARED_ID = "x"
 PARTNER_ID = "partner"
+STUB_UNIT = Unit("bulbapedia-move", "1")
+OWNER_UNIT = Unit("bulbapedia-item", "2")
 
 READ_SHARED_NODE: LiteralString = """
 MATCH (n:ToyGadget:$($universe) {id: $id})
@@ -74,8 +78,8 @@ def has_changes(report: RunReport) -> bool:
 async def test_owner_of_a_sibling_class_takes_over_the_stub(
     key_runner: Runner, graph_client: Neo4jGraphClient
 ) -> None:
-    await key_runner.write(build_stub_batch(), WriteMode.UPSERT)
-    await key_runner.write(build_owner_batch(), WriteMode.UPSERT)
+    await write_page(key_runner, STUB_UNIT, build_stub_batch())
+    await write_page(key_runner, OWNER_UNIT, build_owner_batch())
 
     (record,) = await graph_client.execute_read(
         READ_SHARED_NODE, {"universe": TOY_UNIVERSE, "id": SHARED_ID}
@@ -90,9 +94,9 @@ async def test_owner_of_a_sibling_class_takes_over_the_stub(
 async def test_rerun_of_the_stub_batch_changes_nothing_after_the_owner(
     key_runner: Runner,
 ) -> None:
-    await key_runner.write(build_stub_batch(), WriteMode.UPSERT)
-    await key_runner.write(build_owner_batch(), WriteMode.UPSERT)
+    await write_page(key_runner, STUB_UNIT, build_stub_batch())
+    await write_page(key_runner, OWNER_UNIT, build_owner_batch())
 
-    report = await key_runner.write(build_stub_batch(), WriteMode.UPSERT)
+    report = await write_page(key_runner, STUB_UNIT, build_stub_batch())
 
     assert not has_changes(report)

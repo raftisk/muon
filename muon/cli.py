@@ -1,7 +1,7 @@
 """Command line entry point: `muon seed <prefix>`, `muon purge <prefix>`,
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
-`muon ingest bulbapedia species|move|ability|item|location [--plan]`, `muon apply PLAN_DIR`,
+`muon ingest bulbapedia species|move|ability|item|location`, `muon apply PLAN_DIR`,
 `muon extract SOURCE JOB [--item ID ...] [--batch] [--yes] [--plan]`,
 `muon schema <prefix> [--refresh] [--json]`,
 `muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher]` and
@@ -14,11 +14,12 @@ import secrets
 import sys
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import httpx
 import uvicorn
@@ -43,9 +44,12 @@ from muon.console import (
     STDOUT,
     EvalDisplay,
     ExtractDisplay,
+    StageDisplay,
     StepDisplay,
     build_answer_renderable,
     build_eval_summary,
+    build_summary_detail_tables,
+    build_summary_table,
     format_validator_report,
 )
 from muon.evaluation.questions import EvalError, load_eval_sets, select_questions
@@ -56,14 +60,11 @@ from muon.evaluation.run import (
     run_eval,
     write_run,
 )
-from muon.graph import GraphError, Neo4jGraphClient, WriteSummary
+from muon.graph import GraphClient, GraphError, Neo4jGraphClient, WriteSummary
+from muon.graph_summary import GraphSummary, summarize_graph
 from muon.ingestion.bulbapedia.abilities.batches import SupCodeError
 from muon.ingestion.bulbapedia.abilities.crosscheck import CrossCheckError
-from muon.ingestion.bulbapedia.abilities.ingest import (
-    AbilityIngestRun,
-    ingest_abilities,
-    write_ability_ingest_report,
-)
+from muon.ingestion.bulbapedia.abilities.ingest import plan_abilities
 from muon.ingestion.bulbapedia.abilities.run import PAGE_TYPE as ABILITY_PAGE_TYPE
 from muon.ingestion.bulbapedia.abilities.run import (
     AbilityParseReport,
@@ -84,20 +85,8 @@ from muon.ingestion.bulbapedia.fetch import (
     fetch_pages,
     import_pages,
 )
-from muon.ingestion.bulbapedia.ingest import (
-    BatchRejection,
-    IngestReport,
-    IngestRequest,
-    MissingSeedError,
-    PassProgress,
-    PlanSummary,
-    StubIngestReport,
-)
-from muon.ingestion.bulbapedia.items.ingest import (
-    ItemIngestRun,
-    ingest_items,
-    write_item_ingest_report,
-)
+from muon.ingestion.bulbapedia.ingest import IngestRequest, MissingSeedError
+from muon.ingestion.bulbapedia.items.ingest import plan_items
 from muon.ingestion.bulbapedia.items.run import PAGE_OUTPUT_DIR as ITEM_PAGE_OUTPUT_DIR
 from muon.ingestion.bulbapedia.items.run import PAGE_TYPE as ITEM_PAGE_TYPE
 from muon.ingestion.bulbapedia.items.run import (
@@ -111,11 +100,7 @@ from muon.ingestion.bulbapedia.items.run import ParseRunError as ItemParseRunErr
 from muon.ingestion.bulbapedia.items.run import write_outputs as write_item_outputs
 from muon.ingestion.bulbapedia.jobs import JOBS as BULBAPEDIA_JOBS
 from muon.ingestion.bulbapedia.locations.finds import FindTableError
-from muon.ingestion.bulbapedia.locations.ingest import (
-    LocationIngestRun,
-    ingest_locations,
-    write_location_ingest_report,
-)
+from muon.ingestion.bulbapedia.locations.ingest import plan_locations
 from muon.ingestion.bulbapedia.locations.page import LocationTableError
 from muon.ingestion.bulbapedia.locations.run import (
     COVERAGE_FILE_NAME as LOCATION_COVERAGE_FILE_NAME,
@@ -131,11 +116,7 @@ from muon.ingestion.bulbapedia.locations.run import (
 from muon.ingestion.bulbapedia.locations.run import ParseRunError as LocationParseRunError
 from muon.ingestion.bulbapedia.locations.run import write_outputs as write_location_outputs
 from muon.ingestion.bulbapedia.moves.batches import GameCodeError, MachineFieldError
-from muon.ingestion.bulbapedia.moves.ingest import (
-    MoveIngestRun,
-    ingest_moves,
-    write_move_ingest_report,
-)
+from muon.ingestion.bulbapedia.moves.ingest import plan_moves
 from muon.ingestion.bulbapedia.moves.page import TableError
 from muon.ingestion.bulbapedia.moves.run import (
     PAGE_TYPE as MOVE_PAGE_TYPE,
@@ -154,11 +135,11 @@ from muon.ingestion.bulbapedia.moves.run import (
 from muon.ingestion.bulbapedia.moves.run import (
     write_outputs as write_move_outputs,
 )
-from muon.ingestion.bulbapedia.pages import PageStore, PageStoreError
+from muon.ingestion.bulbapedia.pages import PagePin, PageStore, PageStoreError
 from muon.ingestion.bulbapedia.runs import DEFAULT_OUTPUT_ROOT, PageStatus
 from muon.ingestion.bulbapedia.species.encounters import EncounterReport, EncounterTableError
 from muon.ingestion.bulbapedia.species.forms import OverrideError
-from muon.ingestion.bulbapedia.species.ingest import IngestRun, ingest_species, write_ingest_report
+from muon.ingestion.bulbapedia.species.ingest import plan_species
 from muon.ingestion.bulbapedia.species.run import (
     CANDIDATE_FILE_NAME,
     ParseReport,
@@ -202,7 +183,11 @@ from muon.ingestion.plan import (
     PlanContext,
     PlanError,
     PlanHeader,
+    PlanProgress,
+    PlanTotals,
+    Rejection,
     apply_plan,
+    build_plan_dir,
     read_plan_header,
 )
 from muon.ingestion.pokeapi.snapshot import (
@@ -261,11 +246,14 @@ VALIDATE_COMMAND = "validate"
 FETCH_COMMAND = "fetch"
 PARSE_COMMAND = "parse"
 INGEST_COMMAND = "ingest"
+PARSE_STAGE = "parsing"
 SCHEMA_COMMAND = "schema"
 ASK_COMMAND = "ask"
 EVAL_COMMAND = "eval"
 START_COMMAND = "start"
 APPLY_COMMAND = "apply"
+SUMMARY_COMMAND = "summary"
+SUMMARY_TARGET = "graph"
 EXTRACT_COMMAND = "extract"
 START_TARGET = "server"
 ASK_TARGET = "question"
@@ -377,6 +365,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="delete every node of a universe after a Neo4j password prompt",
     )
     purge.add_argument("prefix", help="universe prefix, the stem of universes/<prefix>.ttl")
+    summary_parser = commands.add_parser(
+        SUMMARY_COMMAND, help="print the node and relationship counts of every universe"
+    )
+    summary_parser.add_argument(
+        "--labels", dest="has_labels", action="store_true", help="also count per label and type"
+    )
     validate = commands.add_parser(
         VALIDATE_COMMAND,
         help="check the graph of a universe for faults that span batches and report them",
@@ -439,7 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ingest = commands.add_parser(
         INGEST_COMMAND,
-        help="parse pinned source pages and write their batches into Neo4j, then report",
+        help="parse pinned source pages and write a plan of their changes for muon apply",
     )
     ingest.add_argument("source", choices=(BULBAPEDIA_SOURCE,), help="the wiki to ingest")
     ingest.add_argument(
@@ -461,15 +455,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TITLE",
         help="ingest only this page (repeatable)",
     )
-    ingest.add_argument(
-        "--plan",
-        action="store_true",
-        dest="should_plan",
-        help="write a plan for muon apply instead of writing data",
-    )
-    apply_parser = commands.add_parser(
-        APPLY_COMMAND, help="write the batches of a plan and log every statement"
-    )
+    apply_parser = commands.add_parser(APPLY_COMMAND, help="write the changes of a plan")
     apply_parser.add_argument("plan_dir", type=Path, help="folder of the plan, with plan.json")
     add_extract_parser(commands)
     schema = commands.add_parser(
@@ -584,6 +570,8 @@ def describe_target(arguments: argparse.Namespace) -> str:
         return START_TARGET
     if arguments.command == APPLY_COMMAND:
         return str(arguments.plan_dir)
+    if arguments.command == SUMMARY_COMMAND:
+        return SUMMARY_TARGET
     return str(arguments.prefix)
 
 
@@ -613,8 +601,10 @@ async def run_seed(settings: Settings, prefix: str) -> RunReport:
         )
 
 
-async def run_apply(settings: Settings, plan_dir: Path) -> ApplyReport:
-    """Apply a plan with the plugin and Validator of the universe its `plan.json` names."""
+async def run_apply(
+    settings: Settings, plan_dir: Path, on_progress: Callable[[PlanProgress], None]
+) -> ApplyReport:
+    """Apply a plan with the plugin of the universe its `plan.json` names."""
     universe = read_plan_header(plan_dir).universe
     ontology_dir = settings.ontology.ontology_dir
     model = load_ontology_model(ontology_dir, universe)
@@ -622,37 +612,43 @@ async def run_apply(settings: Settings, plan_dir: Path) -> ApplyReport:
     materializer = build_plugin_materializer(model, plugin.manifest)
     async with Neo4jGraphClient(settings.neo4j) as client:
         context = ApplyContext(
-            client=client,
             runner=Runner(client, materializer),
-            validator=build_validator(client, ontology_dir, plugin),
             materializer=materializer,
+            ontology_dir=ontology_dir,
             plan_dir=plan_dir,
+            on_progress=on_progress,
         )
         return await apply_plan(context)
 
 
 def format_apply_report(plan_dir: Path, report: ApplyReport) -> str:
-    lines = [
-        f"{APPLY_COMMAND} {plan_dir}: done",
-        f"batches written: {report.batches_written}",
-    ]
+    lines = [f"{APPLY_COMMAND} {plan_dir}: done", *format_counts(report.totals)]
+    lines.extend(f"{name.replace('_', ' ')}: {count}" for name, count in report.counters.items())
     lines.extend(
-        f"batches skipped {state.value}: {count}"
-        for state, count in sorted(report.batches_skipped.items())
-    )
-    lines.append(f"batches already applied: {report.batches_already_applied}")
-    lines.extend(
-        f"{field.name.replace('_', ' ')}: {getattr(report.counters, field.name)}"
-        for field in fields(WriteSummary)
+        f"census {kind} {name}: {count}"
+        for kind, counts in report.census.items()
+        for name, count in counts.items()
     )
     return "\n".join(lines)
 
 
 def execute_apply(settings: Settings, arguments: argparse.Namespace) -> int:
     plan_dir: Path = arguments.plan_dir
-    try:
-        report = asyncio.run(run_apply(settings, plan_dir))
-    except (PlanError, ApplyError, GraphError, OntologyError, ABoxError, UniverseError) as error:
+    error: Exception | None = None
+    with StageDisplay(STDERR) as display:
+        try:
+            report = asyncio.run(run_apply(settings, plan_dir, display.handle_progress))
+        except (
+            PlanError,
+            ApplyError,
+            GraphError,
+            OntologyError,
+            ABoxError,
+            UniverseError,
+        ) as caught:
+            display.finish(has_failed=True)
+            error = caught
+    if error is not None:
         print(f"{build_failure_prefix(APPLY_COMMAND, str(plan_dir))} {error}", file=sys.stderr)
         return EXIT_FAILURE
 
@@ -1075,38 +1071,91 @@ def execute_location_parse(titles: tuple[str, ...]) -> int:
     return EXIT_FAILURE if run.report.pages_failed else EXIT_SUCCESS
 
 
-def format_progress(progress: PassProgress) -> str:
-    return (
-        f"{progress.ingest_pass.value}: {progress.done}/{progress.total} batches, "
-        f"{progress.elapsed_seconds:.1f} s"
-    )
+@dataclass(frozen=True)
+class IngestPipeline:
+    """How 1 page type is parsed and planned. `plan` takes the run `run_parse` returns."""
+
+    run_parse: Callable[[tuple[str, ...]], Any]
+    parse_errors: tuple[type[Exception], ...]
+    format_parse_report: Callable[[Any, float], str]
+    plan: Callable[[GraphClient, Any, IngestRequest], Awaitable[PlanHeader]]
 
 
-def print_progress(progress: PassProgress) -> None:
-    print(format_progress(progress), flush=True)
+def build_ingest_pipeline(page_type: str) -> IngestPipeline:
+    pipelines = {
+        PARSE_PAGE_TYPE: IngestPipeline(
+            lambda titles: run_parse(ParseRequest(titles=titles)),
+            SPECIES_PARSE_ERRORS,
+            format_parse_report,
+            plan_species,
+        ),
+        MOVE_PAGE_TYPE: IngestPipeline(
+            lambda titles: run_move_parse(MoveParseRequest(titles=titles)),
+            MOVE_PARSE_ERRORS,
+            format_move_parse_report,
+            plan_moves,
+        ),
+        ABILITY_PAGE_TYPE: IngestPipeline(
+            lambda titles: run_ability_parse(AbilityParseRequest(titles=titles)),
+            ABILITY_PARSE_ERRORS,
+            format_ability_parse_report,
+            plan_abilities,
+        ),
+        ITEM_PAGE_TYPE: IngestPipeline(
+            lambda titles: run_item_parse(ItemParseRequest(titles=titles)),
+            ITEM_PARSE_ERRORS,
+            format_item_parse_report,
+            plan_items,
+        ),
+        LOCATION_PAGE_TYPE: IngestPipeline(
+            lambda titles: run_location_parse(LocationParseRequest(titles=titles)),
+            LOCATION_PARSE_ERRORS,
+            format_location_parse_report,
+            plan_locations,
+        ),
+    }
+    return pipelines[page_type]
+
+
+def read_pins(page_type: str) -> tuple[PagePin, ...]:
+    return PageStore().read_manifest().list_pins(page_type)
 
 
 async def run_ingest(
-    settings: Settings, run: ParseRun, titles: tuple[str, ...], plan_label: str | None = None
-) -> IngestRun:
+    settings: Settings,
+    page_type: str,
+    run: Any,
+    titles: tuple[str, ...],
+    on_progress: Callable[[PlanProgress], None],
+) -> PlanHeader:
     request = IngestRequest(
         ontology_dir=settings.ontology.ontology_dir,
         universes_dir=settings.universes.universes_dir,
         titles=titles,
-        on_progress=print_progress,
-        plan_label=plan_label,
+        pins=read_pins(page_type),
+        on_progress=on_progress,
     )
     async with Neo4jGraphClient(settings.neo4j) as client:
-        return await ingest_species(client, run, request)
+        return await build_ingest_pipeline(page_type).plan(client, run, request)
 
 
-def is_clean_ingest(pages_failed: int, report: IngestReport) -> bool:
-    """A run is clean when no page failed to parse, no batch was rejected and nothing stopped it."""
-    return not pages_failed and not report.rejected_batches and report.stop is None
+def format_counts(totals: PlanTotals) -> list[str]:
+    """One line per class, relationship type and property owner that changes."""
+    sections = (
+        ("nodes", totals.nodes),
+        ("relationships", totals.relationships),
+        ("properties", totals.properties),
+    )
+    return [
+        f"{section} {name}: {counts.added} added, {counts.changed} changed, "
+        f"{counts.removed} removed"
+        for section, by_name in sections
+        for name, counts in by_name.items()
+    ]
 
 
-def format_rejection(rejection: BatchRejection) -> list[str]:
-    """One line per violation of a rejected batch."""
+def format_rejection(rejection: Rejection) -> list[str]:
+    """One line per violation of a rejected page."""
     lines = []
     for violation in rejection.violations:
         subject = ""
@@ -1115,273 +1164,57 @@ def format_rejection(rejection: BatchRejection) -> list[str]:
             subject = f" {class_name} {violation.node.id}"
         property_name = f" {violation.property_name}" if violation.property_name else ""
         lines.append(
-            f"rejected: {rejection.page_title} ({rejection.ingest_pass}): "
+            f"rejected: page {rejection.page}: "
             f"{violation.rule_id}{subject}{property_name}: {violation.message}"
         )
     return lines
 
 
-def format_ingest_report(
-    page_type: str, report: IngestReport, elapsed_seconds: Mapping[str, float]
-) -> str:
-    """The counters and seconds of each pass, the failed pages, the stop, the census and,
-    for a report with stub ids, the stubs."""
-    status = "stopped" if report.stop is not None else "done"
-    lines = [f"{INGEST_COMMAND} {BULBAPEDIA_SOURCE} {page_type}: {status}"]
-    for totals in report.passes:
-        name = totals.ingest_pass
-        seconds = elapsed_seconds[totals.ingest_pass]
-        lines.append(f"{name}: {totals.batches_written} batches in {seconds:.1f} s")
-        if totals.batches_rejected:
-            lines.append(f"{name}: {totals.batches_rejected} batches rejected")
-        lines.extend(
-            f"{name} {counter.replace('_', ' ')}: {count}"
-            for counter, count in totals.counters.items()
-        )
-    lines.extend(f"failed: {page.page_title}: {page.reason}" for page in report.failed_pages)
-    for rejection in report.rejected_batches:
-        lines.extend(format_rejection(rejection))
-    if report.stop is not None:
-        stop = report.stop
-        lines.append(f"stopped: {stop.page_title} ({stop.ingest_pass}): {stop.error}")
-    if report.census is not None:
-        lines.extend(f"nodes {label}: {count}" for label, count in report.census.labels.items())
-        lines.extend(
-            f"relationships {name}: {count}"
-            for name, count in report.census.relationship_types.items()
-        )
-    stub_ids = report.stub_ids if isinstance(report, StubIngestReport) else None
-    for label, ids in (stub_ids or {}).items():
-        lines.append(f"stubs {label}: {len(ids)}")
-        lines.extend(f"stub {label}: {stub_id}" for stub_id in ids)
-    return "\n".join(lines)
-
-
-def build_plan_label(page_type: str, should_plan: bool) -> str | None:
-    return f"{BULBAPEDIA_SOURCE}-{page_type}" if should_plan else None
-
-
-def format_plan_header(summary: PlanSummary) -> str:
-    """The plan folder, the batches per state, the totals of the changes and the pass note."""
-    header = summary.header
-    lines = [f"plan folder: {summary.plan_dir}"]
-    lines.extend(f"batches {state.value}: {count}" for state, count in header.counts.items())
+def format_plan(header: PlanHeader, plan_dir: Path) -> str:
+    """The plan folder, what apply would change, what other producers lose with it and
+    the rejected pages."""
+    lines = [f"plan folder: {plan_dir}", f"pages replaced: {len(header.replaced)}"]
     lines.extend(
-        f"plan {name.replace('_', ' ')}: {count}"
-        for name, count in header.totals.model_dump().items()
+        f"goes with the deleted nodes, written by {producer}: {loss.properties} properties, "
+        f"{loss.relationships} relationships"
+        for producer, loss in header.losses.items()
     )
-    if summary.has_unapplied_earlier_pass:
-        lines.append(
-            "note: each later pass was planned against the graph without the changes of the "
-            "earlier passes"
-        )
+    lines.extend(format_counts(header.totals) or ["no changes"])
+    lines.append(f"differences: {header.differences}")
+    for rejection in header.rejected:
+        lines.extend(format_rejection(rejection))
     return "\n".join(lines)
 
 
-def print_plan(summary: PlanSummary | None) -> None:
-    if summary is not None:
-        print(format_plan_header(summary))
-
-
-def execute_ingest(settings: Settings, request: ParseRequest, should_plan: bool) -> int:
-    failure_prefix = build_failure_prefix(INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {PARSE_PAGE_TYPE}")
-    started = time.monotonic()
-    try:
-        run = run_parse(request)
-    except SPECIES_PARSE_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        plan_label = build_plan_label(PARSE_PAGE_TYPE, should_plan)
-        ingest_run = asyncio.run(run_ingest(settings, run, request.titles, plan_label))
-    except INGEST_RUN_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-
-    if not should_plan:
-        write_ingest_report(ingest_run.report)
-    print(format_parse_report(run.report, parse_seconds))
-    print(format_ingest_report(PARSE_PAGE_TYPE, ingest_run.report, ingest_run.elapsed_seconds))
-    print_plan(ingest_run.plan)
-    is_clean = is_clean_ingest(run.report.pages_failed, ingest_run.report)
-    return EXIT_SUCCESS if is_clean else EXIT_FAILURE
-
-
-async def run_move_ingest(
-    settings: Settings,
-    run: MoveParseRun,
-    titles: tuple[str, ...],
-    plan_label: str | None = None,
-) -> MoveIngestRun:
-    request = IngestRequest(
-        ontology_dir=settings.ontology.ontology_dir,
-        universes_dir=settings.universes.universes_dir,
-        titles=titles,
-        on_progress=print_progress,
-        plan_label=plan_label,
-    )
-    async with Neo4jGraphClient(settings.neo4j) as client:
-        return await ingest_moves(client, run, request)
-
-
-def execute_move_ingest(settings: Settings, titles: tuple[str, ...], should_plan: bool) -> int:
-    failure_prefix = build_failure_prefix(INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {MOVE_PAGE_TYPE}")
-    started = time.monotonic()
-    try:
-        run = run_move_parse(MoveParseRequest(titles=titles))
-    except MOVE_PARSE_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        plan_label = build_plan_label(MOVE_PAGE_TYPE, should_plan)
-        ingest_run = asyncio.run(run_move_ingest(settings, run, titles, plan_label))
-    except INGEST_RUN_ERRORS as error:
+def execute_ingest(settings: Settings, page_type: str, titles: tuple[str, ...]) -> int:
+    """Parse the pages of `page_type` and write their plan. Nothing is written to the graph."""
+    failure_prefix = build_failure_prefix(INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {page_type}")
+    pipeline = build_ingest_pipeline(page_type)
+    error: Exception | None = None
+    with StageDisplay(STDERR) as display:
+        display.handle_progress(PlanProgress(PARSE_STAGE, 0, None))
+        started = time.monotonic()
+        try:
+            run = pipeline.run_parse(titles)
+        except pipeline.parse_errors as parse_error:
+            display.finish(has_failed=True)
+            error = parse_error
+        else:
+            parse_seconds = time.monotonic() - started
+            try:
+                header = asyncio.run(
+                    run_ingest(settings, page_type, run, titles, display.handle_progress)
+                )
+            except INGEST_RUN_ERRORS as run_error:
+                display.finish(has_failed=True)
+                error = run_error
+    if error is not None:
         print(f"{failure_prefix} {error}", file=sys.stderr)
         return EXIT_FAILURE
 
-    if not should_plan:
-        write_move_ingest_report(ingest_run.report)
-    print(format_move_parse_report(run.report, parse_seconds))
-    print(format_ingest_report(MOVE_PAGE_TYPE, ingest_run.report, ingest_run.elapsed_seconds))
-    print_plan(ingest_run.plan)
-    is_clean = is_clean_ingest(run.report.pages_failed, ingest_run.report)
-    return EXIT_SUCCESS if is_clean else EXIT_FAILURE
-
-
-async def run_ability_ingest(
-    settings: Settings,
-    run: AbilityParseRun,
-    titles: tuple[str, ...],
-    plan_label: str | None = None,
-) -> AbilityIngestRun:
-    request = IngestRequest(
-        ontology_dir=settings.ontology.ontology_dir,
-        universes_dir=settings.universes.universes_dir,
-        titles=titles,
-        on_progress=print_progress,
-        plan_label=plan_label,
-    )
-    async with Neo4jGraphClient(settings.neo4j) as client:
-        return await ingest_abilities(client, run, request)
-
-
-def execute_ability_ingest(settings: Settings, titles: tuple[str, ...], should_plan: bool) -> int:
-    failure_prefix = build_failure_prefix(
-        INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {ABILITY_PAGE_TYPE}"
-    )
-    started = time.monotonic()
-    try:
-        run = run_ability_parse(AbilityParseRequest(titles=titles))
-    except ABILITY_PARSE_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        plan_label = build_plan_label(ABILITY_PAGE_TYPE, should_plan)
-        ingest_run = asyncio.run(run_ability_ingest(settings, run, titles, plan_label))
-    except INGEST_RUN_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-
-    if not should_plan:
-        write_ability_ingest_report(ingest_run.report)
-    print(format_ability_parse_report(run.report, parse_seconds))
-    print(format_ingest_report(ABILITY_PAGE_TYPE, ingest_run.report, ingest_run.elapsed_seconds))
-    print_plan(ingest_run.plan)
-    is_clean = is_clean_ingest(run.report.pages_failed, ingest_run.report)
-    return EXIT_SUCCESS if is_clean else EXIT_FAILURE
-
-
-async def run_item_ingest(
-    settings: Settings,
-    run: ItemParseRun,
-    titles: tuple[str, ...],
-    plan_label: str | None = None,
-) -> ItemIngestRun:
-    request = IngestRequest(
-        ontology_dir=settings.ontology.ontology_dir,
-        universes_dir=settings.universes.universes_dir,
-        titles=titles,
-        on_progress=print_progress,
-        plan_label=plan_label,
-    )
-    async with Neo4jGraphClient(settings.neo4j) as client:
-        return await ingest_items(client, run, request)
-
-
-def execute_item_ingest(settings: Settings, titles: tuple[str, ...], should_plan: bool) -> int:
-    failure_prefix = build_failure_prefix(INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {ITEM_PAGE_TYPE}")
-    started = time.monotonic()
-    try:
-        run = run_item_parse(ItemParseRequest(titles=titles))
-    except ITEM_PARSE_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        plan_label = build_plan_label(ITEM_PAGE_TYPE, should_plan)
-        ingest_run = asyncio.run(run_item_ingest(settings, run, titles, plan_label))
-    except INGEST_RUN_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-
-    if not should_plan:
-        write_item_ingest_report(ingest_run.report)
-    print(format_item_parse_report(run.report, parse_seconds))
-    print(format_ingest_report(ITEM_PAGE_TYPE, ingest_run.report, ingest_run.elapsed_seconds))
-    print_plan(ingest_run.plan)
-    is_clean = is_clean_ingest(run.report.pages_failed, ingest_run.report)
-    return EXIT_SUCCESS if is_clean else EXIT_FAILURE
-
-
-async def run_location_ingest(
-    settings: Settings,
-    run: LocationParseRun,
-    titles: tuple[str, ...],
-    plan_label: str | None = None,
-) -> LocationIngestRun:
-    request = IngestRequest(
-        ontology_dir=settings.ontology.ontology_dir,
-        universes_dir=settings.universes.universes_dir,
-        titles=titles,
-        on_progress=print_progress,
-        plan_label=plan_label,
-    )
-    async with Neo4jGraphClient(settings.neo4j) as client:
-        return await ingest_locations(client, run, request)
-
-
-def execute_location_ingest(settings: Settings, titles: tuple[str, ...], should_plan: bool) -> int:
-    failure_prefix = build_failure_prefix(
-        INGEST_COMMAND, f"{BULBAPEDIA_SOURCE} {LOCATION_PAGE_TYPE}"
-    )
-    started = time.monotonic()
-    try:
-        run = run_location_parse(LocationParseRequest(titles=titles))
-    except LOCATION_PARSE_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-    parse_seconds = time.monotonic() - started
-
-    try:
-        plan_label = build_plan_label(LOCATION_PAGE_TYPE, should_plan)
-        ingest_run = asyncio.run(run_location_ingest(settings, run, titles, plan_label))
-    except INGEST_RUN_ERRORS as error:
-        print(f"{failure_prefix} {error}", file=sys.stderr)
-        return EXIT_FAILURE
-
-    if not should_plan:
-        write_location_ingest_report(ingest_run.report)
-    print(format_location_parse_report(run.report, parse_seconds))
-    print(format_ingest_report(LOCATION_PAGE_TYPE, ingest_run.report, ingest_run.elapsed_seconds))
-    print_plan(ingest_run.plan)
-    is_clean = is_clean_ingest(run.report.pages_failed, ingest_run.report)
+    print(pipeline.format_parse_report(run.report, parse_seconds))
+    print(format_plan(header, build_plan_dir(PLAN_ROOT, header)))
+    is_clean = not run.report.pages_failed and not header.rejected
     return EXIT_SUCCESS if is_clean else EXIT_FAILURE
 
 
@@ -1417,6 +1250,36 @@ def execute_validate(settings: Settings, prefix: str) -> int:
     title = f"{VALIDATE_COMMAND} {prefix}: {status}"
     STDOUT.print(format_validator_report(title, report, report_path))
     return EXIT_FAILURE if report.is_failing else EXIT_SUCCESS
+
+
+async def run_summary(settings: Settings) -> GraphSummary:
+    ontology_dir = settings.ontology.ontology_dir
+    registry = discover_universes(settings.universes.universes_dir, ontology_dir)
+    async with Neo4jGraphClient(settings.neo4j) as client:
+        runners = {
+            prefix: Runner(
+                client,
+                build_plugin_materializer(
+                    load_ontology_model(ontology_dir, prefix), registry.get(prefix).manifest
+                ),
+            )
+            for prefix in registry.list_prefixes()
+        }
+        return await summarize_graph(client, runners)
+
+
+def execute_summary(settings: Settings, has_labels: bool) -> int:
+    try:
+        summary = asyncio.run(run_summary(settings))
+    except (OntologyError, GraphError, UniverseError) as error:
+        print(f"{build_failure_prefix(SUMMARY_COMMAND, SUMMARY_TARGET)} {error}", file=sys.stderr)
+        return EXIT_FAILURE
+
+    STDOUT.print(build_summary_table(summary))
+    if has_labels:
+        for table in build_summary_detail_tables(summary):
+            STDOUT.print(table)
+    return EXIT_SUCCESS
 
 
 def execute_purge(settings: Settings, prefix: str) -> int:
@@ -1709,9 +1572,7 @@ def format_extract_plan(
     lines = [f"no artifact: {key}" for key in missing]
     if header is None:
         return [*lines, "nothing to plan"]
-    lines.append(f"plan folder: {plan_root / header.universe / header.run_id}")
-    lines.extend(f"batches {state.value}: {count}" for state, count in header.counts.items())
-    return lines
+    return [*lines, format_plan(header, build_plan_dir(plan_root, header))]
 
 
 def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarget:
@@ -1895,19 +1756,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{failure_prefix} invalid settings: {error}", file=sys.stderr)
         return EXIT_FAILURE
 
-    if arguments.command == INGEST_COMMAND and arguments.page_type == MOVE_PAGE_TYPE:
-        return execute_move_ingest(settings, tuple(arguments.titles), arguments.should_plan)
-    if arguments.command == INGEST_COMMAND and arguments.page_type == ABILITY_PAGE_TYPE:
-        return execute_ability_ingest(settings, tuple(arguments.titles), arguments.should_plan)
-    if arguments.command == INGEST_COMMAND and arguments.page_type == ITEM_PAGE_TYPE:
-        return execute_item_ingest(settings, tuple(arguments.titles), arguments.should_plan)
-    if arguments.command == INGEST_COMMAND and arguments.page_type == LOCATION_PAGE_TYPE:
-        return execute_location_ingest(settings, tuple(arguments.titles), arguments.should_plan)
     if arguments.command == INGEST_COMMAND:
-        parse_request = ParseRequest(titles=tuple(arguments.titles))
-        return execute_ingest(settings, parse_request, arguments.should_plan)
+        return execute_ingest(settings, arguments.page_type, tuple(arguments.titles))
     if arguments.command == PURGE_COMMAND:
         return execute_purge(settings, arguments.prefix)
+    if arguments.command == SUMMARY_COMMAND:
+        return execute_summary(settings, arguments.has_labels)
     if arguments.command == VALIDATE_COMMAND:
         return execute_validate(settings, arguments.prefix)
     if arguments.command == SCHEMA_COMMAND:

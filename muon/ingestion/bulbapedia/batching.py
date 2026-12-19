@@ -1,8 +1,8 @@
 """pkmn batch building shared by the Bulbapedia page types.
 
 Every page type resolves the names the hand-written A-Box owns through `AboxIndex`, builds
-stubs and edges the same way and claims its edge patterns with `ClaimRule`s. A page type
-owns its scope, its claim tables and its own records; this module owns what they share,
+stubs and edges the same way. A page type
+owns its scope and its own records; this module owns what they share,
 including the machine id, which species stubs and move owners must agree on.
 
 Text chunks are built here too: their id, their record and their `describes`,
@@ -13,14 +13,11 @@ This module knows the pkmn universe, as every ingestion module of a source does.
 """
 
 import hashlib
-from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from muon.ingestion.batch import (
-    ClaimDirection,
-    EdgeClaim,
     EdgeRecord,
     GraphBatch,
     NodeRecord,
@@ -89,26 +86,6 @@ MENTION_NOUNS: Mapping[str, str] = {
 }
 
 SpeciesResolver = Callable[[str], NodeRecord | None]
-
-
-@dataclass(frozen=True)
-class ClaimRule:
-    """An edge pattern that a batch claims at every anchor of a class.
-
-    A prefixed rule claims only the other ends whose id starts with the anchor id and
-    `ENCOUNTER_ID_SEPARATOR`, so that an Encounter id `{anchor id}:...` belongs to the batch
-    of that anchor and no other batch deletes it.
-    """
-
-    property_iri: str
-    direction: ClaimDirection
-    other_class_iri: str | None
-    owns_other_end: bool
-    is_id_prefixed: bool = False
-
-
-OUT = ClaimDirection.OUT
-IN = ClaimDirection.IN
 
 
 class BatchBuildError(Exception):
@@ -246,51 +223,19 @@ def join_parts(parts: Iterable[Parts]) -> Parts:
     )
 
 
-def build_claims(anchors: Iterable[NodeRef], rules: Sequence[ClaimRule]) -> tuple[EdgeClaim, ...]:
-    """Return every rule as a claim at every anchor, anchor by anchor."""
-    return tuple(
-        EdgeClaim(
-            anchor=anchor,
-            property_iri=rule.property_iri,
-            direction=rule.direction,
-            other_class_iri=rule.other_class_iri,
-            owns_other_end=rule.owns_other_end,
-            other_end_id_prefix=(
-                f"{anchor.id}{ENCOUNTER_ID_SEPARATOR}" if rule.is_id_prefixed else None
-            ),
-        )
-        for anchor in anchors
-        for rule in rules
-    )
-
-
-def build_owner_claims(
-    nodes: Iterable[NodeRecord], rules_by_class: Mapping[str, tuple[ClaimRule, ...]]
-) -> tuple[EdgeClaim, ...]:
-    """Claim, at each owner record, the rules of its class. A class with no rules claims nothing."""
-    return tuple(
-        claim
-        for node in nodes
-        for claim in build_claims([node.node_ref], rules_by_class.get(node.class_iri, ()))
-    )
-
-
 def list_owner_records(parts: Parts, scope: frozenset[str]) -> list[NodeRecord]:
     return [node for node in parts.nodes if node.class_iri in scope]
 
 
-def assemble_batch(
-    scope: frozenset[str], parts: Parts, claims: Iterable[EdgeClaim] = ()
-) -> GraphBatch:
+def assemble_batch(scope: frozenset[str], parts: Parts) -> GraphBatch:
     """Build a sorted batch. A node or edge repeated across parts is kept once, and an owner
-    record wins over a stub of the same key. A repeated claim is kept once."""
+    record wins over a stub of the same key."""
     nodes: dict[NodeRef, NodeRecord] = {}
     for node in parts.nodes:
         kept = nodes.get(node.node_ref)
         if kept is None or (node.class_iri in scope and kept.class_iri not in scope):
             nodes[node.node_ref] = node
     edges = {(e.property_iri, e.start, e.end): e for e in reversed(parts.edges)}
-    claims_by_key = {claim.sort_key: claim for claim in reversed(tuple(claims))}
     return GraphBatch(
         universe=UNIVERSE,
         scope=scope,
@@ -307,7 +252,6 @@ def assemble_batch(
                 ),
             )
         ),
-        claims=tuple(claims_by_key[key] for key in sorted(claims_by_key)),
         can_create_stubs=True,
     )
 
@@ -353,26 +297,18 @@ def hash_chunk_text(text: str) -> str:
 
 
 def number_chunks(page_title: str, facts: Sequence[ChunkFact]) -> tuple[tuple[ChunkFact, str], ...]:
-    """Pair each fact with the last segment of its id.
+    """Pair each fact with the last segment of its id, the hash of its text.
 
-    The segment counts per (subject, aspect) from 1 in page order, and for an aspect in
-    `WORK_ASPECTS` it is the hash of the text. Raises `ChunkBuildError` when 2 texts of 1
-    subject and aspect share a hash.
+    A text repeated for 1 (subject, aspect) gives 1 pair, with the first fact. Raises
+    `ChunkBuildError` when 2 texts of 1 subject and aspect share a hash.
     """
-    counts: Counter[tuple[str, ChunkAspect]] = Counter()
-    texts_by_hash: dict[tuple[str, ChunkAspect, str], str] = {}
-    numbered: list[tuple[ChunkFact, str]] = []
+    facts_by_id: dict[tuple[str, ChunkAspect, str], ChunkFact] = {}
     for fact in facts:
-        if fact.aspect in WORK_ASPECTS:
-            digest = hash_chunk_text(fact.text)
-            earlier = texts_by_hash.setdefault((fact.subject_id, fact.aspect, digest), fact.text)
-            if earlier != fact.text:
-                raise ChunkBuildError(page_title, digest, earlier, fact.text)
-            numbered.append((fact, digest))
-            continue
-        counts[(fact.subject_id, fact.aspect)] += 1
-        numbered.append((fact, str(counts[(fact.subject_id, fact.aspect)])))
-    return tuple(numbered)
+        digest = hash_chunk_text(fact.text)
+        first = facts_by_id.setdefault((fact.subject_id, fact.aspect, digest), fact)
+        if first.text != fact.text:
+            raise ChunkBuildError(page_title, digest, first.text, fact.text)
+    return tuple((fact, digest) for (_, _, digest), fact in facts_by_id.items())
 
 
 def build_chunk_record(

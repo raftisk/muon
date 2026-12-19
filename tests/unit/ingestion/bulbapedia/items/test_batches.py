@@ -2,12 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from muon.config import DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import GraphBatch, NodeRecord
 from muon.ingestion.bulbapedia.batching import (
     ALIASES,
     BERRY,
-    DESCRIBES,
     FLAVOR,
     FROM_WORK,
     GENERATION,
@@ -29,7 +27,6 @@ from muon.ingestion.bulbapedia.items.batches import (
     BUY_PRICE,
     CATEGORY,
     FLING_POWER,
-    ITEM_CHUNK_SCOPE,
     ITEM_SCOPE,
     SELL_PRICE,
     ItemChunkInputs,
@@ -39,11 +36,8 @@ from muon.ingestion.bulbapedia.items.batches import (
 from muon.ingestion.bulbapedia.items.chunks import ItemChunkReading
 from muon.ingestion.bulbapedia.items.page import ItemClass, ItemPageExtract
 from muon.ingestion.bulbapedia.pages import build_permalink
-from muon.ingestion.runner import WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import build_plugin_materializer
 from muon.ontology.model import load_ontology_model
-from muon.plugins import discover_universes
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
 FLAVOR_TEXT = "Heals the holder."
@@ -180,15 +174,6 @@ def test_generation_and_flavor_edges(abox: AboxIndex) -> None:
     assert get_node(batch, FLAVOR, "spicy").name == "Spicy"
 
 
-def test_claims_cover_the_generation_and_flavor_edges(abox: AboxIndex) -> None:
-    batch = build_item_batch(build_extract(), abox)
-
-    assert sorted((claim.property_iri, claim.owns_other_end) for claim in batch.claims) == [
-        (HAS_FLAVOR, False),
-        (INTRODUCED_IN, False),
-    ]
-
-
 def test_unknown_generation_fails_the_page(abox: AboxIndex) -> None:
     with pytest.raises(BatchBuildError, match="Generation XI"):
         build_item_batch(build_extract(generation_label="Generation XI"), abox)
@@ -197,23 +182,6 @@ def test_unknown_generation_fails_the_page(abox: AboxIndex) -> None:
 def test_unknown_flavor_fails_the_page(abox: AboxIndex) -> None:
     with pytest.raises(BatchBuildError, match="Salty"):
         build_item_batch(build_extract(flavor_potencies={"Salty": 5}), abox)
-
-
-def test_chunk_batch_has_an_item_stub_and_a_describes_claim(abox: AboxIndex) -> None:
-    batch = build_chunks(abox, build_fact(ChunkAspect.EFFECT, "Restores HP."))
-
-    chunk = get_node(batch, TEXT_CHUNK, "bulbapedia:item:oran-berry:effect:1")
-    assert batch.scope == ITEM_CHUNK_SCOPE
-    assert chunk.properties[SOURCE] == "bulbapedia"
-    assert get_node(batch, ITEM, "oran-berry").name == "Oran Berry"
-    describes = [c for c in batch.claims if c.property_iri == DESCRIBES]
-    assert [(c.anchor.class_iri, c.owns_other_end) for c in describes] == [(ITEM, True)]
-
-
-def test_chunk_batch_with_no_chunk_still_claims_describes(abox: AboxIndex) -> None:
-    batch = build_chunks(abox)
-
-    assert [claim.property_iri for claim in batch.claims] == [DESCRIBES]
 
 
 def test_flavor_chunk_has_a_hash_id_no_source_and_from_work_edges(abox: AboxIndex) -> None:
@@ -241,20 +209,5 @@ def test_a_resolved_mention_links_in(abox: AboxIndex) -> None:
     batch = build_chunks(abox, fact)
 
     assert [(e.start.id, e.end.id) for e in batch.edges if e.property_iri == MENTIONED_IN] == [
-        ("tackle", "bulbapedia:item:oran-berry:effect:1")
+        ("tackle", f"bulbapedia:item:oran-berry:effect:{hash_chunk_text(fact.text)}")
     ]
-
-
-def test_statements_of_a_berry_owner_use_the_item_key_label(abox: AboxIndex) -> None:
-    model = load_ontology_model(ONTOLOGY_DIR, "pkmn")
-    manifest = discover_universes(DEFAULT_UNIVERSES_DIR, ONTOLOGY_DIR).get("pkmn").manifest
-    materializer = build_plugin_materializer(model, manifest)
-    batch = build_chunks(abox, build_fact(ChunkAspect.EFFECT, "Restores HP."))
-
-    statements = build_statements(batch, WriteMode.UPSERT, materializer)
-
-    rows = [row for statement in statements for row in statement.parameters.get("stubs", [])]
-    claim_rows = [row for statement in statements for row in statement.parameters.get("claims", [])]
-    assert [row["key_labels"][0] for row in rows] == ["Item"]
-    describes = [row for row in claim_rows if row["type"] == "DESCRIBES"]
-    assert [row["anchor_label"] for row in describes] == ["Item"]

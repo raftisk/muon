@@ -59,7 +59,6 @@ class ToyJob:
         owner_properties=frozenset({WEIGHT, EXTRACTED_BY}),
         required_owner_properties=frozenset({EXTRACTED_BY}),
         edge_properties=frozenset({HAS_COLOR}),
-        claim_rules=(),
     )
     rule_rows = ""
     stays_in_text_rows: Mapping[str, str] = {}

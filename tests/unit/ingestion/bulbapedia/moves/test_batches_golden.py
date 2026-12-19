@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from muon.ingestion.batch import GraphBatch, NodeRef
+from muon.ingestion.batch import GraphBatch
 from muon.ingestion.bulbapedia.batching import (
     ALIASES,
     HAS_TYPE,
@@ -26,7 +26,6 @@ from muon.ingestion.bulbapedia.moves.batches import (
     IS_PROTECTABLE,
     MACHINE_KIND,
     MACHINE_NUMBER,
-    MOVE_OWNER_CLAIMS,
     MOVE_SCOPE,
     POWER,
     PP,
@@ -38,9 +37,7 @@ from muon.ingestion.bulbapedia.moves.page import MovePageExtract
 from muon.ingestion.bulbapedia.moves.pokeapi import build_pokeapi_index, read_effect_text
 from muon.ingestion.bulbapedia.pages import build_permalink
 from muon.ingestion.pokeapi.snapshot import SnapshotError, SnapshotStore
-from muon.ingestion.runner import MERGE_NODES_UPSERT, WriteMode, build_statements
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
 
 pytestmark = pytest.mark.pages
@@ -153,25 +150,3 @@ def test_the_21_machines(batch: GraphBatch) -> None:
     assert {node.properties[SOURCE_URL] for node in machines.values()} == {
         batch.owner_nodes[0].properties[SOURCE_URL]
     }
-
-
-def test_the_claims(batch: GraphBatch) -> None:
-    anchor = NodeRef(class_iri=MOVE, id="shadow-ball")
-    expected = {
-        (rule.property_iri, rule.direction, rule.other_class_iri, rule.owns_other_end)
-        for rule in MOVE_OWNER_CLAIMS[MOVE]
-    }
-
-    assert {claim.anchor for claim in batch.claims} == {anchor}
-    assert len(batch.claims) == len(expected)
-    assert {
-        (c.property_iri, c.direction, c.other_class_iri, c.owns_other_end) for c in batch.claims
-    } == expected
-
-
-def test_the_batch_compiles(batch: GraphBatch) -> None:
-    model = load_ontology_model(ONTOLOGY_DIR, "pkmn")
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert MERGE_NODES_UPSERT in [statement.query for statement in statements]

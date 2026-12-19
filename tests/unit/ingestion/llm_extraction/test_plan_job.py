@@ -5,11 +5,13 @@ from typing import Any, cast
 
 import pytest
 
+from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction import run
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.run import PreparedJob, plan_job, run_direct
 from muon.ingestion.llm_extraction.store import read_artifact, write_artifact
 from muon.ingestion.plan import PlanContext
+from muon.ingestion.state import Contribution, Unit
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     KEYS,
@@ -35,11 +37,13 @@ def prepared() -> PreparedJob:
 def planned(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     calls: list[Any] = []
 
-    async def record_plan(context: PlanContext, items: Sequence[Any]) -> object:
-        calls.extend(items)
+    async def record_plan(
+        context: PlanContext, contributions: Sequence[Contribution], scope: RunScope
+    ) -> object:
+        calls.extend(contributions)
         return HEADER
 
-    monkeypatch.setattr(run, "plan_batches", record_plan)
+    monkeypatch.setattr(run, "plan_run", record_plan)
     return calls
 
 
@@ -61,8 +65,10 @@ async def test_the_plan_takes_the_answered_batches_with_the_policy(
     assert header is HEADER
     assert missing == ()
     assert len(provider.chat_keys) == calls
-    assert [source for source, _, _ in planned] == [f"feebas_evolution:{key}" for key in KEYS]
-    assert {policy for _, _, policy in planned} == {prepared.job.policy}
+    assert [item.unit for item in planned] == [
+        Unit("extract-feebas_evolution", key) for key in KEYS
+    ]
+    assert {item.policy for item in planned} == {prepared.job.policy}
 
 
 @pytest.mark.parametrize(
@@ -84,7 +90,7 @@ async def test_other_states_are_not_planned(
 
     await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
 
-    assert [source.split(":", 1)[1] for source, _, _ in planned] == list(KEYS[1:])
+    assert [item.unit.page for item in planned] == list(KEYS[1:])
 
 
 async def test_missing_keys_are_listed_and_the_rest_planned(

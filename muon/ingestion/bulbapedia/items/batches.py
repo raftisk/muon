@@ -2,14 +2,12 @@
 
 Pass 1 owns the item (scope {`Item`, `HeldItem`, `Berry`}) with the class of its extract.
 The Generation it was introduced in and the Flavors of a berry are A-Box stubs, resolved by
-label so a missing name fails the page. The batch claims `introducedIn` and `hasFlavor` out
-of the owner, so an upsert prunes a flavor the page no longer lists.
+label so a missing name fails the page.
 
 Pass 2 owns the TextChunks of the page (scope {`TextChunk`}). Every chunk `describes` the
 item, a flavor chunk links `fromWork` to its VersionGroups, and a mention links in through
-`mentionedIn`. The Item stub anchors the `describes` claim, so a page with no chunk left
-still removes the chunks it had. The stub merges on the `Item` key label, so it finds a
-`Berry` or `HeldItem` owner.
+`mentionedIn`. The Item stub merges on the `Item` key label, so it finds a `Berry` or
+`HeldItem` owner.
 
 This module knows the pkmn universe, as every ingestion module of a source does.
 """
@@ -23,36 +21,28 @@ from muon.ingestion.bulbapedia.batching import (
     BERRY,
     DESCRIBES,
     FLAVOR,
-    FROM_WORK,
     GENERATION,
     HAS_FLAVOR,
     HELD_ITEM,
-    IN,
     INTRODUCED_IN,
     ITEM,
-    MENTIONED_IN,
-    OUT,
     PKMN,
     SOURCE_URL,
     TEXT_CHUNK,
     VERSION_GROUP,
     AboxIndex,
     BatchBuildError,
-    ClaimRule,
     MentionContext,
     Parts,
     SpeciesResolver,
     assemble_batch,
     build_chunk_record,
-    build_claims,
     build_edge,
     build_mention_parts,
-    build_owner_claims,
     build_stub,
     build_work_parts,
     drop_none,
     join_parts,
-    list_owner_records,
     number_chunks,
     require_abox,
 )
@@ -80,22 +70,8 @@ ITEM_CLASS_IRIS: Mapping[ItemClass, str] = {
     ItemClass.ITEM: ITEM,
 }
 ITEM_SCOPE = frozenset({ITEM, HELD_ITEM, BERRY})
-ITEM_OWNER_CLAIM_RULES = (
-    ClaimRule(INTRODUCED_IN, OUT, GENERATION, owns_other_end=False),
-    ClaimRule(HAS_FLAVOR, OUT, FLAVOR, owns_other_end=False),
-)
-ITEM_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    class_iri: ITEM_OWNER_CLAIM_RULES for class_iri in ITEM_SCOPE
-}
 
 ITEM_CHUNK_SCOPE = frozenset({TEXT_CHUNK})
-ITEM_CHUNK_ANCHOR_CLAIMS = (ClaimRule(DESCRIBES, IN, TEXT_CHUNK, owns_other_end=True),)
-ITEM_CHUNK_OWNER_CLAIMS: dict[str, tuple[ClaimRule, ...]] = {
-    TEXT_CHUNK: (
-        ClaimRule(FROM_WORK, OUT, VERSION_GROUP, owns_other_end=False),
-        ClaimRule(MENTIONED_IN, IN, None, owns_other_end=False),
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -153,8 +129,7 @@ def build_item_batch(extract: ItemPageExtract, abox: AboxIndex) -> GraphBatch:
             ),
         ),
     )
-    owners = list_owner_records(parts, ITEM_SCOPE)
-    return assemble_batch(ITEM_SCOPE, parts, build_owner_claims(owners, ITEM_OWNER_CLAIMS))
+    return assemble_batch(ITEM_SCOPE, parts)
 
 
 def build_item_chunk_batch(
@@ -169,10 +144,10 @@ def build_item_chunk_batch(
     item = build_stub(ITEM, extract.name)
     source_url = build_permalink(extract.title, extract.revision_id)
     mentions = MentionContext(inputs.abox, inputs.resolver)
-    parts: list[Parts] = [Parts(nodes=(item,))]
+    parts: list[Parts] = []
     for fact, label in number_chunks(extract.title, reading.chunks):
         chunk = build_chunk_record(fact, label, item, source_url)
-        parts.append(Parts((chunk,), (build_edge(DESCRIBES, chunk, item),)))
+        parts.append(Parts((chunk, item), (build_edge(DESCRIBES, chunk, item),)))
         if fact.aspect is ChunkAspect.FLAVOR:
             work_parts, missing = build_work_parts(fact, chunk, inputs.abox, VERSION_GROUP)
             if missing:
@@ -181,8 +156,4 @@ def build_item_chunk_batch(
         mention_parts, _ = build_mention_parts(fact, chunk, item, mentions)
         parts.append(mention_parts)
     joined = join_parts(parts)
-    claims = (
-        *build_claims([item.node_ref], ITEM_CHUNK_ANCHOR_CLAIMS),
-        *build_owner_claims(list_owner_records(joined, ITEM_CHUNK_SCOPE), ITEM_CHUNK_OWNER_CLAIMS),
-    )
-    return assemble_batch(ITEM_CHUNK_SCOPE, joined, claims)
+    return assemble_batch(ITEM_CHUNK_SCOPE, joined)

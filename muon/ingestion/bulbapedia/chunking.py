@@ -45,6 +45,8 @@ BULLET_MARK = "*"
 BULLET_ITEM_DEPTH = 1
 LINE_BREAK = "\n"
 LINE_JOINER = " "
+# Runs of 3 or more arrows are navigation between subsections, not prose.
+ARROW_RUN_PATTERN = re.compile("(?:\\s*[\u2190-\u2199]){3,}\\s*")
 BLANK_LINES_PATTERN = re.compile(r"\n\s*\n")
 # A line that holds only comments is removed with its line break, as MediaWiki does, so a
 # comment between 2 lines of a paragraph does not split it.
@@ -59,6 +61,8 @@ class ChunkAspect(StrEnum):
     TRIVIA = "trivia"
     GEOGRAPHY = "geography"
     POKEDEX = "pokedex"
+    EVOLUTION = "evolution"
+    FORM = "form"
     EFFECT = "effect"
     FLAVOR = "flavor"
 
@@ -215,8 +219,10 @@ def split_blocks(wikitext: str) -> tuple[Block, ...]:
 
 
 def normalize_chunk_text(text: str) -> str:
-    """Remove soft hyphens and turn every run of whitespace, line breaks included, into 1 space."""
-    return LINE_JOINER.join(text.replace(SOFT_HYPHEN, "").split())
+    """Remove soft hyphens and arrow runs and turn every run of whitespace, line breaks
+    included, into 1 space."""
+    plain = ARROW_RUN_PATTERN.sub(LINE_JOINER, text.replace(SOFT_HYPHEN, ""))
+    return LINE_JOINER.join(plain.split())
 
 
 def render_block(block: Block) -> RenderedBlock:

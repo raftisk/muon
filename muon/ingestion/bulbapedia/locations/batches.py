@@ -8,23 +8,16 @@ owns gets `mo:Location`. A page whose title is an A-Box Region (L5) gives a batc
 empty scope and the Region as a reference, so a run never sets a property, label or edge on a
 seed Region.
 
-The owner claims cover `locatedIn`, `adjacentTo`, `appearsIn`, `introducedIn` and `requires`
-out of the Location and `locatedIn` in from its areas, so an upsert prunes whatever the page
-no longer lists.
-
 Pass 3 owns the ItemFinds of the page (scope {`ItemFind`}). A find is at the Location or one of
-its areas in 1 Version, and its Item `hasFind` it. The Location and each area claim their
-finds, so a re-run removes the finds a page no longer lists, and the Location claims the
-`foundIn` shortcut of the Items it holds.
+its areas in 1 Version, and its Item `hasFind` it and is `foundIn` the Location.
 
 Pass 4 owns the Encounters of the page (scope {`Encounter`}). An encounter is at the Location
 or one of its areas in 1 Version, and its species `hasEncounter` it. The id starts with the id
-of the place, so the claims at the Location and at each area filter on the id prefix and a
-species page that owns the coarse Encounters of the same species never loses them.
+of the place, and the id of a coarse Encounter of a species page starts with the species id.
 
 Pass 2 owns the TextChunks of the page (scope {`TextChunk`}). Every chunk `describes` the
 Location, and a mention links in through `mentionedIn`. The Location is a reference of the
-class of its page, so a page with no chunk left still removes the chunks it had.
+class of its page.
 
 This module knows the pkmn universe, as every ingestion module of a source does.
 """
@@ -39,29 +32,23 @@ from muon.ingestion.bulbapedia.batching import (
     DESCRIBES,
     FOUND_IN,
     GENERATION,
-    IN,
     INTRODUCED_IN,
     ITEM,
     LOCATION,
-    MENTIONED_IN,
     MOVE,
-    OUT,
     PKMN,
     REGION,
     SOURCE_URL,
     TEXT_CHUNK,
     AboxIndex,
     BatchBuildError,
-    ClaimRule,
     MentionContext,
     Parts,
     SpeciesResolver,
     assemble_batch,
     build_chunk_record,
-    build_claims,
     build_edge,
     build_mention_parts,
-    build_owner_claims,
     build_stub,
     drop_none,
     join_parts,
@@ -117,18 +104,6 @@ LOCATION_FAMILY = frozenset(CLASS_IRIS.values())
 # Every class a pass 1 batch can own; a batch holds the class of its page and the area class.
 LOCATION_SCOPE = LOCATION_FAMILY | {LOCATION_AREA}
 
-LOCATION_OWNER_RULES = (
-    ClaimRule(LOCATED_IN, OUT, LOCATION, owns_other_end=False),
-    ClaimRule(ADJACENT_TO, OUT, LOCATION, owns_other_end=False),
-    ClaimRule(APPEARS_IN, OUT, VERSION, owns_other_end=False),
-    ClaimRule(INTRODUCED_IN, OUT, GENERATION, owns_other_end=False),
-    ClaimRule(REQUIRES, OUT, None, owns_other_end=False),
-    ClaimRule(LOCATED_IN, IN, LOCATION_AREA, owns_other_end=True),
-)
-LOCATION_OWNER_CLAIMS: Mapping[str, tuple[ClaimRule, ...]] = {
-    class_iri: LOCATION_OWNER_RULES for class_iri in LOCATION_FAMILY
-}
-
 
 ITEM_FIND = PKMN + "ItemFind"
 AT_LOCATION = PKMN + "atLocation"
@@ -150,17 +125,8 @@ CONDITIONS = PKMN + "conditions"
 ENCOUNTER_NAME_TEMPLATE = "{species} at {place} ({details})"
 
 LOCATION_ENCOUNTER_SCOPE = frozenset({ENCOUNTER})
-LOCATION_ENCOUNTER_ANCHOR_CLAIMS = (
-    ClaimRule(AT_LOCATION, IN, ENCOUNTER, owns_other_end=True, is_id_prefixed=True),
-)
 LOCATION_FIND_SCOPE = frozenset({ITEM_FIND})
-LOCATION_FIND_ANCHOR_CLAIMS = (ClaimRule(AT_LOCATION, IN, ITEM_FIND, owns_other_end=True),)
-LOCATION_FIND_SHORTCUT_CLAIMS = (ClaimRule(FOUND_IN, IN, ITEM, owns_other_end=False),)
 LOCATION_CHUNK_SCOPE = frozenset({TEXT_CHUNK})
-LOCATION_CHUNK_ANCHOR_CLAIMS = (ClaimRule(DESCRIBES, IN, TEXT_CHUNK, owns_other_end=True),)
-LOCATION_CHUNK_OWNER_CLAIMS: Mapping[str, tuple[ClaimRule, ...]] = {
-    TEXT_CHUNK: (ClaimRule(MENTIONED_IN, IN, None, owns_other_end=False),),
-}
 
 
 def resolve_no_species(target: str) -> NodeRecord | None:
@@ -286,9 +252,8 @@ def build_location_batch(extract: LocationPageExtract, inputs: LocationBuildInpu
             name=f"{extract.title} {area.name}",
         )
         parts.append(Parts((record,), (build_edge(LOCATED_IN, record, owner),)))
-    claims = build_owner_claims([owner], LOCATION_OWNER_CLAIMS)
     scope = frozenset({owner.class_iri, LOCATION_AREA})
-    return assemble_batch(scope, join_parts(parts), claims)
+    return assemble_batch(scope, join_parts(parts))
 
 
 def build_chunk_subject(extract: LocationPageExtract, inputs: LocationBuildInputs) -> NodeRecord:
@@ -315,21 +280,13 @@ def build_location_chunk_batch(
     subject = build_chunk_subject(extract, inputs)
     source_url = build_permalink(extract.title, extract.revision_id)
     mentions = MentionContext(inputs.abox, inputs.resolver)
-    parts: list[Parts] = [Parts(nodes=(subject,))]
+    parts: list[Parts] = []
     for fact, label in number_chunks(extract.title, reading.chunks):
         chunk = build_chunk_record(fact, label, subject, source_url)
-        parts.append(Parts((chunk,), (build_edge(DESCRIBES, chunk, subject),)))
+        parts.append(Parts((chunk, subject), (build_edge(DESCRIBES, chunk, subject),)))
         mention_parts, _ = build_mention_parts(fact, chunk, subject, mentions)
         parts.append(mention_parts)
-    joined = join_parts(parts)
-    claims = (
-        *build_claims([subject.node_ref], LOCATION_CHUNK_ANCHOR_CLAIMS),
-        *build_owner_claims(
-            [node for node in joined.nodes if node.class_iri in LOCATION_CHUNK_SCOPE],
-            LOCATION_CHUNK_OWNER_CLAIMS,
-        ),
-    )
-    return assemble_batch(LOCATION_CHUNK_SCOPE, joined, claims)
+    return assemble_batch(LOCATION_CHUNK_SCOPE, join_parts(parts))
 
 
 def list_unresolved_mentions(
@@ -380,9 +337,8 @@ def build_place(
     """Return the reference of the place a find or an encounter is at: the page Location or
     one of its areas.
 
-    A heading that names another pinned location gives the page Location. The named location
-    claims every find and encounter at it, so a row of this page there would be deleted by
-    that page's run.
+    A heading that names another pinned location gives the page Location: the page of the
+    named location gives the finds and encounters there.
     """
     if area is None or not area.key:
         return owner
@@ -399,33 +355,17 @@ def build_area_reference(
     )
 
 
-def list_anchors(
-    owner: NodeRecord, extract: LocationPageExtract, places: Sequence[NodeRecord]
-) -> list[NodeRecord]:
-    """Return the Location, every area of the page and every place a row is at, once each:
-    the nodes a pass claims its rows at, so that a place that lost its rows loses them in the
-    graph too."""
-    anchors = {owner.node_ref: owner}
-    for area in extract.areas:
-        reference = build_area_reference(area, owner, extract)
-        anchors[reference.node_ref] = reference
-    for place in places:
-        anchors[place.node_ref] = place
-    return list(anchors.values())
-
-
 def build_find_batch(
     extract: LocationPageExtract, facts: Sequence[FindFact], inputs: LocationBuildInputs
 ) -> FindBuild:
     """Build the pass 3 batch of 1 page. A Version label the A-Box lacks raises
     `BatchBuildError`; facts with the same id give 1 find. An A-Box Region page gives a batch
-    with the Region as its only node and no claim, like its pass 1 batch."""
+    with the Region as its only node, like its pass 1 batch."""
     context = LocationContext(extract.title, inputs.abox)
     owner = build_chunk_subject(extract, inputs)
     if extract.is_abox_region:
         return FindBuild(assemble_batch(frozenset(), Parts(nodes=(owner,))), 0, ())
-    parts: list[Parts] = [Parts(nodes=(owner,))]
-    places: list[NodeRecord] = []
+    parts: list[Parts] = []
     finds: set[str] = set()
     duplicates = 0
     unowned: set[str] = set()
@@ -457,22 +397,14 @@ def build_find_batch(
             ),
             properties=drop_none(properties),
         )
-        places.append(place)
         edges = (
             build_edge(AT_LOCATION, find, place),
             build_edge(IN_VERSION, find, version),
             build_edge(HAS_FIND, item, find),
             build_edge(FOUND_IN, item, owner),
         )
-        parts.append(Parts((find, place, version, item), edges))
-    claims = (
-        *build_claims(
-            [a.node_ref for a in list_anchors(owner, extract, places)], LOCATION_FIND_ANCHOR_CLAIMS
-        ),
-        *build_claims([owner.node_ref], LOCATION_FIND_SHORTCUT_CLAIMS),
-    )
-    anchor_parts = Parts(tuple(list_anchors(owner, extract, places)))
-    batch = assemble_batch(LOCATION_FIND_SCOPE, join_parts([*parts, anchor_parts]), claims)
+        parts.append(Parts((find, place, version, item, owner), edges))
+    batch = assemble_batch(LOCATION_FIND_SCOPE, join_parts(parts))
     return FindBuild(batch, duplicates, tuple(sorted(unowned)))
 
 
@@ -558,7 +490,6 @@ def build_encounter_batch(
     if extract.is_abox_region:
         return EncounterBuild(assemble_batch(frozenset(), Parts(nodes=(owner,))), 0, 0, ())
     kept: dict[str, tuple[EncounterFact, NodeRecord, NodeRecord, NodeRecord]] = {}
-    places: list[NodeRecord] = []
     duplicates = merges = 0
     unresolved: set[str] = set()
     for fact in facts:
@@ -574,13 +505,12 @@ def build_encounter_batch(
         earlier = kept.get(encounter_id)
         if earlier is None:
             kept[encounter_id] = (fact, species, place, version)
-            places.append(place)
         elif earlier[0] == fact:
             duplicates += 1
         else:
             merges += 1
             kept[encounter_id] = (merge_encounter_facts(earlier[0], fact), *earlier[1:])
-    parts: list[Parts] = [Parts(nodes=(owner,))]
+    parts: list[Parts] = []
     for encounter_id, (fact, species, place, version) in kept.items():
         encounter = build_encounter_record(fact, encounter_id, species, place, version)
         edges = (
@@ -589,9 +519,5 @@ def build_encounter_batch(
             build_edge(IN_VERSION, encounter, version),
         )
         parts.append(Parts((encounter, species, place, version), edges))
-    anchors = list_anchors(owner, extract, places)
-    claims = build_claims([a.node_ref for a in anchors], LOCATION_ENCOUNTER_ANCHOR_CLAIMS)
-    batch = assemble_batch(
-        LOCATION_ENCOUNTER_SCOPE, join_parts([*parts, Parts(tuple(anchors))]), claims
-    )
+    batch = assemble_batch(LOCATION_ENCOUNTER_SCOPE, join_parts(parts))
     return EncounterBuild(batch, merges, duplicates, tuple(sorted(unresolved)))

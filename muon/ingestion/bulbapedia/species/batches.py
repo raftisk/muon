@@ -22,15 +22,6 @@ species, location, version and method, with its `atLocation` and `inVersion` edg
 `foundIn` edge per species and location. Locations are stubs the location page run owns;
 versions resolve through the A-Box.
 
-Each batch also claims the edge patterns its page owns, so a re-ingest deletes what the
-page no longer gives. The claim tables below say which patterns each pass claims. The
-edges that a node id fixes (`teachesMove`, `inVersionGroup`, `toSpecies`, `describes`
-of a chunk and the `fromSpecies` of a change) are not claimed, since they cannot go
-stale. Passes 2 and 3 anchor their claims at a stub of every form of the page, and a
-page that gives no evolution or no chunk still gets that batch, with the anchors, their
-claims and no owner record, so a re-ingest deletes what the page gave before. Pass 4
-anchors its claims the same way.
-
 This module knows the pkmn universe, as every ingestion module of a source does.
 """
 
@@ -49,20 +40,15 @@ from muon.ingestion.bulbapedia.batching import (
     ALIASES,
     DESCRIBES,
     FOUND_IN,
-    FROM_WORK,
     GENERATION,
     HAS_TYPE,
     HELD_ITEM,
-    IN,
     IN_VERSION_GROUP,
     INTRODUCED_IN,
     ITEM,
-    LAST_VALID_IN,
     LOCATION,
     MACHINE,
-    MENTIONED_IN,
     MOVE,
-    OUT,
     PKMN,
     SOURCE_URL,
     TEACHES_MOVE,
@@ -71,25 +57,21 @@ from muon.ingestion.bulbapedia.batching import (
     VERSION_GROUP,
     AboxIndex,
     BatchBuildError,
-    ClaimRule,
     MentionContext,
     Parts,
     SpeciesResolver,
     assemble_batch,
     build_chunk_record,
-    build_claims,
     build_edge,
     build_encounter_id,
     build_machine_id,
     build_mention_parts,
-    build_owner_claims,
     build_stub,
     build_work_parts,
     describe_unresolved,
     drop_none,
     format_generation_label,
     join_parts,
-    list_owner_records,
     number_chunks,
     require_abox,
     resolve_abox,
@@ -227,52 +209,6 @@ MECHANIC_FIELD = "generation mechanic"
 INFOBOX_SECTION = INFOBOX_LABEL
 LEARNSET_SECTION = PATH_SEPARATOR.join(LEARNSET_PATH)
 EVOLUTION_SECTION = PATH_SEPARATOR.join(EVOLUTION_PATH)
-
-
-SPECIES_OWNER_CLAIMS: Mapping[str, tuple[ClaimRule, ...]] = {
-    POKEMON_SPECIES: (
-        ClaimRule(CAN_LEARN, OUT, MOVE, False),
-        ClaimRule(HAS_ABILITY, OUT, ABILITY, False),
-        ClaimRule(HAS_TYPE, OUT, TYPE, False),
-        ClaimRule(IN_EGG_GROUP, OUT, EGG_GROUP, False),
-        ClaimRule(INTRODUCED_IN, OUT, GENERATION, False),
-        ClaimRule(YIELDS_EV, OUT, STAT, False),
-        ClaimRule(HAS_LEARNSET_ENTRY, OUT, LEARNSET_ENTRY, True),
-        ClaimRule(HAS_FORM, OUT, POKEMON_SPECIES, True),
-        ClaimRule(FROM_SPECIES, IN, FORM_CHANGE, True),
-    ),
-    LEARNSET_ENTRY: (ClaimRule(VIA_MACHINE, OUT, MACHINE, False),),
-    FORM_CHANGE: (
-        ClaimRule(REQUIRES, OUT, None, False),
-        ClaimRule(INTRODUCED_IN, OUT, GENERATION, False),
-        ClaimRule(LAST_VALID_IN, OUT, GENERATION, False),
-    ),
-}
-EVOLUTION_ANCHOR_CLAIMS: tuple[ClaimRule, ...] = (
-    ClaimRule(EVOLVES_TO, OUT, POKEMON_SPECIES, False),
-    ClaimRule(FROM_SPECIES, IN, EVOLUTION, True),
-)
-EVOLUTION_OWNER_CLAIMS: Mapping[str, tuple[ClaimRule, ...]] = {
-    EVOLUTION: (
-        ClaimRule(REQUIRES, OUT, None, False),
-        ClaimRule(INTRODUCED_IN, OUT, GENERATION, False),
-        ClaimRule(LAST_VALID_IN, OUT, GENERATION, False),
-    ),
-}
-CHUNK_ANCHOR_CLAIMS: tuple[ClaimRule, ...] = (ClaimRule(DESCRIBES, IN, TEXT_CHUNK, True),)
-# `atLocation` and `inVersion` are not claimed: the Encounter id fixes both ends. The
-# `hasEncounter` claim filters on the id prefix `{species id}:`, so the detailed Encounters
-# of the location pages, whose ids start with a place, are never deleted from here.
-ENCOUNTER_ANCHOR_CLAIMS: tuple[ClaimRule, ...] = (
-    ClaimRule(HAS_ENCOUNTER, OUT, ENCOUNTER, True, is_id_prefixed=True),
-    ClaimRule(FOUND_IN, OUT, LOCATION, False),
-)
-CHUNK_OWNER_CLAIMS: Mapping[str, tuple[ClaimRule, ...]] = {
-    TEXT_CHUNK: (
-        ClaimRule(FROM_WORK, OUT, VERSION, False),
-        ClaimRule(MENTIONED_IN, IN, None, False),
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -611,11 +547,7 @@ def build_species_batch(
     parts.extend(
         build_form_change_parts(change, records, debuts, context) for change in extract.form_changes
     )
-    joined = join_parts(parts)
-    owner_claims = build_owner_claims(
-        list_owner_records(joined, SPECIES_SCOPE), SPECIES_OWNER_CLAIMS
-    )
-    return assemble_batch(SPECIES_SCOPE, joined, owner_claims)
+    return assemble_batch(SPECIES_SCOPE, join_parts(parts))
 
 
 def resolve_ends(
@@ -658,11 +590,6 @@ def build_species_stub(context: PageContext, species_id: str) -> NodeRecord:
     return NodeRecord(
         class_iri=POKEMON_SPECIES, id=species_id, name=context.species.names[species_id]
     )
-
-
-def build_page_anchors(extract: SpeciesPageExtract, context: PageContext) -> Parts:
-    """Return a species stub of every form of the page, the anchors of passes 2 and 3."""
-    return Parts(nodes=tuple(build_species_stub(context, form.id) for form in extract.forms))
 
 
 def build_requirement_parts(
@@ -796,13 +723,7 @@ def build_evolution_batch(
         parts.append(built)
         notes.extend(ends[2])
     structured = sum(fact.condition is None for fact in seen.values())
-    anchors = build_page_anchors(extract, context)
-    joined = join_parts([*parts, anchors])
-    claims = (
-        *build_claims([anchor.node_ref for anchor in anchors.nodes], EVOLUTION_ANCHOR_CLAIMS),
-        *build_owner_claims(list_owner_records(joined, EVOLUTION_SCOPE), EVOLUTION_OWNER_CLAIMS),
-    )
-    batch = assemble_batch(EVOLUTION_SCOPE, joined, claims)
+    batch = assemble_batch(EVOLUTION_SCOPE, join_parts(parts))
     return EvolutionBuild(batch=batch, notes=tuple(notes), structured=structured, total=len(seen))
 
 
@@ -815,7 +736,7 @@ class ChunkInputs:
 
 @dataclass(frozen=True)
 class ChunkBuild:
-    """The pass-3 batch of a page (with no owner record when it holds no chunk) and the notes."""
+    """The pass-3 batch of a page (empty when it holds no chunk) and the notes."""
 
     batch: GraphBatch
     notes: tuple[PageNote, ...]
@@ -874,13 +795,7 @@ def build_chunk_batch(extract: SpeciesPageExtract, inputs: ChunkInputs) -> Chunk
         mention_parts, unresolved = build_mention_parts(fact, chunk, subject, mentions)
         notes.extend(build_unresolved_note(mention, fact.section_path) for mention in unresolved)
         parts.extend([*chunk_parts, mention_parts])
-    anchors = build_page_anchors(extract, context)
-    joined = join_parts([*parts, anchors])
-    claims = (
-        *build_claims([anchor.node_ref for anchor in anchors.nodes], CHUNK_ANCHOR_CLAIMS),
-        *build_owner_claims(list_owner_records(joined, CHUNK_SCOPE), CHUNK_OWNER_CLAIMS),
-    )
-    return ChunkBuild(batch=assemble_batch(CHUNK_SCOPE, joined, claims), notes=tuple(notes))
+    return ChunkBuild(batch=assemble_batch(CHUNK_SCOPE, join_parts(parts)), notes=tuple(notes))
 
 
 def build_encounter_name(
@@ -901,7 +816,7 @@ def build_encounter_parts(fact: EncounterFact, species: NodeRecord, abox: AboxIn
         properties=drop_none({ENCOUNTER_KIND: fact.kind, METHOD: fact.method}),
     )
     return Parts(
-        nodes=(encounter, location, version),
+        nodes=(species, encounter, location, version),
         edges=(
             build_edge(HAS_ENCOUNTER, species, encounter),
             build_edge(AT_LOCATION, encounter, location),
@@ -936,7 +851,7 @@ def build_covered_parts(fact: EncounterFact, species: NodeRecord) -> Parts:
     """The `foundIn` shortcut of a covered fact; the detailed Encounters come from the location
     page."""
     location = build_stub(LOCATION, fact.location_title)
-    return Parts(nodes=(location,), edges=(build_edge(FOUND_IN, species, location),))
+    return Parts(nodes=(species, location), edges=(build_edge(FOUND_IN, species, location),))
 
 
 def build_encounter_batch(
@@ -945,23 +860,16 @@ def build_encounter_batch(
     abox: AboxIndex,
     coverage: Coverage | None = None,
 ) -> GraphBatch:
-    """Build the pass 4 batch of a page. A page with no fact gives the anchors and their
-    claims only. Every fact version is an A-Box Version: the run checks the table rows
-    before any page is read. A fact at a place and version that `coverage` holds gives its
-    Location stub and `foundIn` only, no Encounter."""
+    """Build the pass 4 batch of a page, empty for a page with no fact. Every fact version is
+    an A-Box Version: the run checks the table rows before any page is read. A fact at a
+    place and version that `coverage` holds gives its Location stub and `foundIn` only, no
+    Encounter."""
     context = PageContext(extract.title, abox, build_species_index([extract], abox))
-    anchors = build_page_anchors(extract, context)
-    species = {anchor.id: anchor for anchor in anchors.nodes}
+    species = {form.id: build_species_stub(context, form.id) for form in extract.forms}
     joined = join_parts(
-        [
-            *(
-                build_covered_parts(fact, species[fact.species_id])
-                if is_covered_fact(fact, abox, coverage)
-                else build_encounter_parts(fact, species[fact.species_id], abox)
-                for fact in facts
-            ),
-            anchors,
-        ]
+        build_covered_parts(fact, species[fact.species_id])
+        if is_covered_fact(fact, abox, coverage)
+        else build_encounter_parts(fact, species[fact.species_id], abox)
+        for fact in facts
     )
-    claims = build_claims([anchor.node_ref for anchor in anchors.nodes], ENCOUNTER_ANCHOR_CLAIMS)
-    return assemble_batch(ENCOUNTER_SCOPE, joined, claims)
+    return assemble_batch(ENCOUNTER_SCOPE, joined)

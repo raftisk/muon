@@ -416,10 +416,10 @@ def read_hidden_abilities(infobox: Mapping[str, str], forms: FormSet) -> dict[st
         captions = to_plain_text(infobox.get(caption_key, ""))
         named = [i for i in caption_ids([captions], forms.forms) if i in eligible]
         slots.append((name, named))
-    claimed = {form_id for _, named in slots for form_id in named}
+    named_ids = {form_id for _, named in slots for form_id in named}
     hidden: dict[str, list[str]] = defaultdict(list)
     for name, named in slots:
-        for form_id in named or [i for i in eligible if i not in claimed]:
+        for form_id in named or [i for i in eligible if i not in named_ids]:
             hidden[form_id].append(name)
     return hidden
 

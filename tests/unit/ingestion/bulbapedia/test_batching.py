@@ -8,17 +8,14 @@ from muon.ingestion.bulbapedia.batching import (
     FROM_WORK,
     MENTIONED_IN,
     MOVE,
-    OUT,
     SOURCE,
     TYPE,
     VERSION_GROUP,
     AboxIndex,
     ChunkBuildError,
-    ClaimRule,
     MentionContext,
     build_abox_index,
     build_chunk_record,
-    build_claims,
     build_machine_id,
     build_mention_parts,
     build_stub,
@@ -80,7 +77,7 @@ def test_species_machine_stub_and_move_owner_ids_agree() -> None:
     assert build_machine_stub("TM149").id == build_machine_id("TM", "149", "scarlet-violet")
 
 
-def test_number_chunks_counts_effect_chunks_and_hashes_flavor_texts() -> None:
+def test_number_chunks_labels_every_aspect_with_the_hash_of_the_text() -> None:
     facts = [
         build_fact(ChunkAspect.EFFECT, "First."),
         build_fact(ChunkAspect.FLAVOR, "Hurls a blob."),
@@ -89,7 +86,26 @@ def test_number_chunks_counts_effect_chunks_and_hashes_flavor_texts() -> None:
 
     labels = [label for _, label in number_chunks("Shadow Ball (move)", facts)]
 
-    assert labels == ["1", hash_chunk_text("Hurls a blob."), "2"]
+    assert labels == [hash_chunk_text(text) for text in ("First.", "Hurls a blob.", "Second.")]
+
+
+def test_number_chunks_keeps_the_ids_when_a_paragraph_is_inserted_before() -> None:
+    before = [build_fact(ChunkAspect.EFFECT, "First."), build_fact(ChunkAspect.EFFECT, "Second.")]
+    after = [build_fact(ChunkAspect.EFFECT, "New."), *before]
+
+    old_labels = [label for _, label in number_chunks("Shadow Ball (move)", before)]
+    new_labels = [label for _, label in number_chunks("Shadow Ball (move)", after)]
+
+    assert new_labels[1:] == old_labels
+
+
+def test_number_chunks_gives_a_repeated_text_1_pair_with_the_first_fact() -> None:
+    first = build_fact(ChunkAspect.EFFECT, "Same.", MentionRef(template="p", target="Muk"))
+    second = build_fact(ChunkAspect.EFFECT, "Same.")
+
+    numbered = number_chunks("Shadow Ball (move)", [first, second])
+
+    assert numbered == ((first, hash_chunk_text("Same.")),)
 
 
 def test_number_chunks_fails_when_2_flavor_texts_share_a_hash(
@@ -114,12 +130,13 @@ def test_build_chunk_record_gives_a_flavor_chunk_a_hash_id_and_no_source() -> No
     assert SOURCE not in chunk.properties
 
 
-def test_build_chunk_record_gives_an_effect_chunk_an_ordinal_id_and_a_source() -> None:
-    chunk = build_chunk_record(
-        build_fact(ChunkAspect.EFFECT, "Deals damage."), "1", SHADOW_BALL, "url"
-    )
+def test_build_chunk_record_gives_an_effect_chunk_a_hash_id_and_a_source() -> None:
+    fact = build_fact(ChunkAspect.EFFECT, "Deals damage.")
+    digest = hash_chunk_text(fact.text)
 
-    assert chunk.id == "bulbapedia:move:shadow-ball:effect:1"
+    chunk = build_chunk_record(fact, digest, SHADOW_BALL, "url")
+
+    assert chunk.id == f"bulbapedia:move:shadow-ball:effect:{digest}"
     assert chunk.properties[SOURCE] == "bulbapedia"
 
 
@@ -166,23 +183,6 @@ def test_build_work_parts_links_known_version_groups_and_returns_the_rest() -> N
 
     assert [(e.property_iri, e.end.id) for e in parts.edges] == [(FROM_WORK, "scarlet-violet")]
     assert missing == ("Pokopia",)
-
-
-def test_a_prefixed_claim_rule_gives_each_anchor_its_own_id_prefix() -> None:
-    anchors = [build_stub(MOVE, "Shadow Ball"), build_stub(MOVE, "Tackle")]
-    rules = [
-        ClaimRule(MENTIONED_IN, OUT, None, owns_other_end=True, is_id_prefixed=True),
-        ClaimRule(FROM_WORK, OUT, None, owns_other_end=False),
-    ]
-
-    claims = build_claims([anchor.node_ref for anchor in anchors], rules)
-
-    assert [(c.anchor.id, c.property_iri, c.other_end_id_prefix) for c in claims] == [
-        ("shadow-ball", MENTIONED_IN, "shadow-ball:"),
-        ("shadow-ball", FROM_WORK, None),
-        ("tackle", MENTIONED_IN, "tackle:"),
-        ("tackle", FROM_WORK, None),
-    ]
 
 
 def test_abox_index_numbers_the_generations_and_dates_the_mechanics() -> None:

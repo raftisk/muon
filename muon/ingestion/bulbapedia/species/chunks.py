@@ -3,12 +3,13 @@
 Map:
 - Aspect: the path of a section decides whether it is read and as what (`read_aspect`).
 - Prose: Biology, Origin and Trivia sections follow the shared rules of `chunking.py`
-  (`read_species_prose`).
+  (`read_species_prose`). So do
+  Biology > Evolution, Game data > Evolution data and Game data > Form data.
 - Pokédex: each `Dex/Entry` row gives a text with the main-series versions that show it.
   `Dex/Gen/N` returns the subject to the base form and `Dex/Form` switches it. Rows with
   the same subject and text merge into 1 chunk (`read_dex_rows`, `merge_dex_rows`).
 - Subjects: a chunk describes the base form unless an explicit marker names another form
-  of the page (`match_marker`, `pick_biology_subject`). Nothing infers a form from prose.
+  of the page (`match_marker`, `pick_marked_subject`). Nothing infers a form from prose.
 
 The facts hold Bulbapedia terms only. `batches.py` maps them onto ids and IRIs.
 """
@@ -46,7 +47,15 @@ TRIVIA_TITLE = "trivia"
 FORMS_TITLE = "forms"
 POKEDEX_PATH = ("game data", "pokédex entries")
 ORIGIN_PATHS = (("trivia", "origin"), ("trivia", "concept and development"))
-EXCLUDED_PATHS = (("biology", "evolution"), ("trivia", "merchandise"))
+EXCLUDED_PATHS = (("trivia", "merchandise"),)
+# Sections whose subsection titles can name a form, each with the aspect of its chunks. A
+# path takes the first root it starts with, so Biology > Evolution stands before Biology.
+MARKED_ROOTS: Mapping[tuple[str, ...], ChunkAspect] = {
+    ("biology", "evolution"): ChunkAspect.EVOLUTION,
+    ("game data", "evolution data"): ChunkAspect.EVOLUTION,
+    ("game data", "form data"): ChunkAspect.FORM,
+    (BIOLOGY_TITLE,): ChunkAspect.BIOLOGY,
+}
 DEX_ENTRY_TEMPLATES = frozenset({"dex/entry1", "dex/entry2", "dex/entry3"})
 DEX_GEN_PREFIX = "dex/gen/"
 DEX_FORM_TEMPLATE = "dex/form"
@@ -96,8 +105,8 @@ def read_aspect(path: tuple[str, ...]) -> ChunkAspect | None:
     """Return the aspect of the section at `path`, or `None` when it gives no chunk.
 
     Titles compare in lowercase. The lead (empty path) and every section outside Biology,
-    Trivia and the Pokédex entries give nothing, as do Biology > Evolution and
-    Trivia > Merchandise with their subsections.
+    Trivia, the Pokédex entries, Evolution data and Form data give nothing, as does
+    Trivia > Merchandise with its subsections.
     """
     titles = tuple(title.lower() for title in path)
     if any(has_prefix(titles, excluded) for excluded in EXCLUDED_PATHS):
@@ -106,11 +115,14 @@ def read_aspect(path: tuple[str, ...]) -> ChunkAspect | None:
         return ChunkAspect.ORIGIN
     if has_prefix(titles, POKEDEX_PATH):
         return ChunkAspect.POKEDEX
-    if titles[:1] == (BIOLOGY_TITLE,):
-        return ChunkAspect.BIOLOGY
     if titles[:1] == (TRIVIA_TITLE,):
         return ChunkAspect.TRIVIA
-    return None
+    root = find_marked_root(titles)
+    return None if root is None else MARKED_ROOTS[root]
+
+
+def find_marked_root(titles: tuple[str, ...]) -> tuple[str, ...] | None:
+    return next((root for root in MARKED_ROOTS if has_prefix(titles, root)), None)
 
 
 def match_marker(marker: str, forms: Sequence[ResolvedForm]) -> str | None:
@@ -136,16 +148,17 @@ def match_marker(marker: str, forms: Sequence[ResolvedForm]) -> str | None:
     return contained[0] if len(contained) == 1 else None
 
 
-def pick_biology_subject(
-    path: tuple[str, ...], forms: Sequence[ResolvedForm]
+def pick_marked_subject(
+    path: tuple[str, ...], forms: Sequence[ResolvedForm], root_depth: int
 ) -> tuple[str, PageNote | None]:
-    """Return the form id that the Biology section at `path` describes, with a note when a
-    title below Biology looks like a form label and matches none.
+    """Return the form id that the section at `path` describes, with a note when a title
+    below the root looks like a form label and matches none.
 
-    The markers are the titles below Biology, deepest first, without "Forms".
+    The first `root_depth` titles are the root. The markers are the titles below it,
+    deepest first, without "Forms".
     """
     default_id = forms[0].id
-    markers = [title for title in reversed(path[1:]) if title.lower() != FORMS_TITLE]
+    markers = [title for title in reversed(path[root_depth:]) if title.lower() != FORMS_TITLE]
     if not markers:
         return default_id, None
     for marker in markers:
@@ -163,12 +176,13 @@ def pick_biology_subject(
 def read_species_prose(
     section: Section, aspect: ChunkAspect, forms: Sequence[ResolvedForm]
 ) -> tuple[ProseReading, list[PageNote]]:
-    """Read a Biology, Origin or Trivia section, with a note when a Biology subsection
+    """Read a prose section, with a note when a subsection of a `MARKED_ROOTS` section
     names no form."""
     notes: list[PageNote] = []
     subject_id = forms[0].id
-    if aspect is ChunkAspect.BIOLOGY:
-        subject_id, note = pick_biology_subject(section.path, forms)
+    root = find_marked_root(tuple(title.lower() for title in section.path))
+    if root is not None and aspect is MARKED_ROOTS[root]:
+        subject_id, note = pick_marked_subject(section.path, forms, len(root))
         if note is not None:
             notes.append(note)
     return read_prose_section(section, aspect, subject_id), notes

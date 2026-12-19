@@ -4,6 +4,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, LiteralString, NamedTuple, Protocol
 
+# A property whose name starts with this is the engine's own, and no reader of facts shows it.
+BOOKKEEPING_PREFIX = "_"
+
 
 @dataclass(frozen=True)
 class WriteSummary:

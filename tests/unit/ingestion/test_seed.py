@@ -4,7 +4,7 @@ import pytest
 from rdflib import Graph
 
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef, PropertyValue
-from muon.ingestion.runner import MERGE_EDGES_SYNC, MERGE_NODES_SYNC, PRUNE_EDGES, PRUNE_NODES
+from muon.ingestion.runner import CREATE_EDGES, CREATE_NODES
 from muon.ingestion.seed import (
     FIND_MISSING_NODES,
     ABoxError,
@@ -206,20 +206,17 @@ def test_missing_abox_file_names_path(toy_model: OntologyModel, tmp_path: Path) 
     assert str(tmp_path / "individuals" / f"{TOY_UNIVERSE}.ttl") in str(error_info.value)
 
 
-async def test_seed_universe_writes_constraints_then_batch(tmp_path: Path) -> None:
+async def test_seed_universe_creates_marked_nodes_after_the_constraints(tmp_path: Path) -> None:
     ontology_dir = copy_toy_ontology(tmp_path)
     client = RecordingGraphClient()
 
     report = await seed_universe(client, ontology_dir, TOY_UNIVERSE, ())
 
-    assert len(client.writes) == 3
-    assert [statement.query for statement in client.batches[0]] == [
-        PRUNE_NODES,
-        PRUNE_EDGES,
-        MERGE_NODES_SYNC,
-        MERGE_EDGES_SYNC,
-    ]
+    changes = [query for query in client.writes if query in (CREATE_NODES, CREATE_EDGES)]
+    assert changes == [CREATE_NODES, CREATE_EDGES]
+    assert client.writes[-2:] == changes
     assert report.constraints_ensured == 2
+    assert client.batches == []
 
 
 async def test_seed_universe_with_invalid_abox_writes_nothing(tmp_path: Path) -> None:

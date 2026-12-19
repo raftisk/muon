@@ -21,7 +21,7 @@ from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from muon.files import dump_json as dump_json
 from muon.files import write_text_atomically
@@ -66,13 +66,11 @@ class TemplateCount(ReportModel):
 
 
 class BatchCounts(ReportModel):
-    """Counts by class local name (owner nodes and stubs) and property local name (edges
-    and claims)."""
+    """Counts by class local name (owner nodes and stubs) and property local name (edges)."""
 
     owner_nodes: Mapping[str, int]
     stubs: Mapping[str, int]
     edges: Mapping[str, int]
-    claims: Mapping[str, int] = Field(default_factory=dict)
 
 
 def build_result(page: Page, status: PageStatus, reason: str | None = None) -> PageResult:
@@ -109,15 +107,11 @@ def count_batches(batches: Iterable[GraphBatch]) -> BatchCounts:
     owners: Counter[str] = Counter()
     stubs: Counter[str] = Counter()
     edges: Counter[str] = Counter()
-    claims: Counter[str] = Counter()
     for batch in batches:
         owners.update(extract_local_name(node.class_iri) for node in batch.owner_nodes)
         stubs.update(extract_local_name(node.class_iri) for node in batch.stub_nodes)
         edges.update(extract_local_name(edge.property_iri) for edge in batch.edges)
-        claims.update(extract_local_name(claim.property_iri) for claim in batch.claims)
-    return BatchCounts(
-        owner_nodes=dict(owners), stubs=dict(stubs), edges=dict(edges), claims=dict(claims)
-    )
+    return BatchCounts(owner_nodes=dict(owners), stubs=dict(stubs), edges=dict(edges))
 
 
 def rank_templates(counts: Mapping[str, int]) -> tuple[TemplateCount, ...]:

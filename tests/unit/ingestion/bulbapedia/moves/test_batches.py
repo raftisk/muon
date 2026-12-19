@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from muon.ingestion.batch import ClaimDirection, GraphBatch, NodeRef
+from muon.ingestion.batch import GraphBatch
 from muon.ingestion.bulbapedia.batching import (
     GENERATION,
     HAS_TYPE,
@@ -37,17 +37,7 @@ from muon.ingestion.bulbapedia.moves.batches import (
 )
 from muon.ingestion.bulbapedia.moves.page import MachineFact, MachineField, MovePageExtract
 from muon.ingestion.bulbapedia.pages import build_permalink
-from muon.ingestion.runner import (
-    MERGE_EDGES_UPSERT,
-    MERGE_NODES_UPSERT,
-    MERGE_STUBS,
-    PRUNE_CLAIMED_IN,
-    PRUNE_CLAIMED_OUT,
-    WriteMode,
-    build_statements,
-)
 from muon.ingestion.seed import read_abox
-from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import OntologyModel, load_ontology_model
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
@@ -174,23 +164,6 @@ def test_the_move_owner_carries_the_page_permalink(abox: AboxIndex) -> None:
     assert move.properties[SOURCE_URL] == build_permalink("Testmove (move)", 2)
 
 
-def test_claims_are_the_5_move_rules(abox: AboxIndex) -> None:
-    batch = build_move_batch(build_extract(), abox, None)
-
-    anchor = NodeRef(class_iri=MOVE, id="testmove")
-    assert {claim.anchor for claim in batch.claims} == {anchor}
-    assert {
-        (claim.property_iri, claim.direction, claim.other_class_iri, claim.owns_other_end)
-        for claim in batch.claims
-    } == {
-        (HAS_TYPE, ClaimDirection.OUT, TYPE, False),
-        (HAS_DAMAGE_CLASS, ClaimDirection.OUT, MOVE_DAMAGE_CLASS, False),
-        (HAS_FLAG, ClaimDirection.OUT, MOVE_FLAG, False),
-        (INTRODUCED_IN, ClaimDirection.OUT, GENERATION, False),
-        (TEACHES_MOVE, ClaimDirection.IN, MACHINE, True),
-    }
-
-
 @pytest.mark.parametrize(
     "values",
     [
@@ -230,19 +203,3 @@ def test_a_wrong_machine_field_fails(
 
     with pytest.raises(MachineFieldError, match=message):
         check_machine_fields(seed)
-
-
-def test_the_move_batch_compiles_into_upsert_statements(
-    abox: AboxIndex, model: OntologyModel
-) -> None:
-    batch = build_move_batch(build_extract(), abox, EFFECT)
-
-    statements = build_statements(batch, WriteMode.UPSERT, LabelMaterializer(model))
-
-    assert [s.query for s in statements] == [
-        PRUNE_CLAIMED_OUT,
-        PRUNE_CLAIMED_IN,
-        MERGE_NODES_UPSERT,
-        MERGE_STUBS,
-        MERGE_EDGES_UPSERT,
-    ]

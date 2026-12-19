@@ -1,9 +1,7 @@
 """Seed path: a universe's hand-written A-Box, loaded into the graph.
 
-`seed_universe` reads the T-Box and `individuals/<prefix>.ttl`, then writes the
-batch in sync mode, so the graph mirrors the file after every run. Hazard: sync mode
-replaces the properties of every A-Box node, so a property that another producer puts
-on such a node is dropped by the next seed.
+`seed_universe` reads the T-Box and `individuals/<prefix>.ttl`, then writes what
+differs from the graph as producer `seed`. It deletes only what an earlier seed wrote.
 `find_missing_nodes` tells a later run which of a set of nodes the graph lacks, with
 1 read and no write.
 
@@ -14,7 +12,7 @@ every object property value an edge. It collects every problem into one
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import LiteralString
 
@@ -32,12 +30,15 @@ from muon.ingestion.batch import (
     PropertyValue,
     build_node_id,
 )
-from muon.ingestion.runner import Runner, RunReport, WriteMode
+from muon.ingestion.changes import RunScope, compute_changes
+from muon.ingestion.runner import Runner, RunReport
+from muon.ingestion.state import Contribution, Unit, build_desired_state
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import TTL_SUFFIX, TURTLE_FORMAT, OntologyModel, load_ontology_model
 
 INDIVIDUALS_DIR_NAME = "individuals"
 LABEL_LANGUAGE = "en"
+SEED_UNIT = Unit("seed", "abox")
 IGNORED_PREDICATES = frozenset({str(RDFS.comment), str(SKOS.definition)})
 RESERVED_PREDICATES = frozenset({str(RDF.type), str(RDFS.label)})
 # Core properties that hold a list even when the A-Box gives 1 value.
@@ -79,7 +80,7 @@ class Individual:
 async def seed_universe(
     client: GraphClient, ontology_dir: Path, universe: str, key_classes: Collection[str]
 ) -> RunReport:
-    """Load the A-Box of `universe` and write it in sync mode.
+    """Load the A-Box of `universe` and write what differs from the graph.
 
     `key_classes` are the key class names of the universe manifest.
 
@@ -88,7 +89,14 @@ async def seed_universe(
     """
     model = load_ontology_model(ontology_dir, universe)
     batch = read_abox(model, ontology_dir)
-    return await Runner(client, LabelMaterializer(model, key_classes)).write(batch, WriteMode.SYNC)
+    materializer = LabelMaterializer(model, key_classes)
+    runner = Runner(client, materializer)
+    constraints_ensured = await runner.ensure_constraints(batch.scope)
+    scope = RunScope(SEED_UNIT.producer, frozenset({SEED_UNIT.page}))
+    desired = build_desired_state([Contribution(SEED_UNIT, (batch,))], materializer)
+    changes = compute_changes(await runner.read_state(desired, scope), desired, scope)
+    report = await runner.write_changes(changes)
+    return replace(report, constraints_ensured=constraints_ensured)
 
 
 async def find_missing_nodes(
