@@ -70,7 +70,10 @@ def test_a_direct_run_prints_the_counts_and_the_folder(
     assert "inputs partial: 1" in output
     assert "cost: no price set" in output
     assert f"artifact folder: {build_folder(tmp_path)}" in output
+    assert f"run report: {build_folder(tmp_path) / 'runs'}" in output
     assert len(provider.chat_keys) == 1
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+    assert cli.NO_ITEMS_MESSAGE in capsys.readouterr().out
 
 
 def test_a_pending_batch_under_another_prompt_is_warned_about(

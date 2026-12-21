@@ -2,8 +2,8 @@
 
 Map: `prepare_job` resolves a job against the ontology. `run_direct` and `run_batch` call
 the model and end each input in `finish_item`. Both collect a pending batch first, and both
-rewrite the ledger and the report. `plan_job` hands the stored batches to the planner and
-calls no model.
+end in `finish_run`, which writes the run report. `plan_job` hands the stored batches to the
+planner and calls no model.
 """
 
 import asyncio
@@ -11,6 +11,7 @@ import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -39,6 +40,13 @@ from muon.ingestion.llm_extraction.prompt import (
     build_messages,
     compute_prompt_hash,
 )
+from muon.ingestion.llm_extraction.report import (
+    FolderCounts,
+    RunReportInput,
+    RunSummary,
+    summarize_run,
+    write_run_report,
+)
 from muon.ingestion.llm_extraction.slice import (
     SchemaSlice,
     SliceSources,
@@ -51,9 +59,6 @@ from muon.ingestion.llm_extraction.store import (
     CallMode,
     PendingBatch,
     Prices,
-    RunReport,
-    build_ledger,
-    build_report,
     compute_cost,
     delete_pending,
     read_artifact,
@@ -62,9 +67,7 @@ from muon.ingestion.llm_extraction.store import (
     read_prices,
     should_skip,
     write_artifact,
-    write_ledger,
     write_pending,
-    write_report,
 )
 from muon.ingestion.plan import PlanContext, PlanHeader, plan_run
 from muon.ingestion.policy import check_policy
@@ -115,11 +118,23 @@ class PreparedJob:
 
 @dataclass(frozen=True)
 class RunContext:
+    """What 1 run shares. `started_at` is in UTC and names the run report."""
+
     client: AsyncOpenAI
     prepared: PreparedJob
     settings: LLMSettings
     folder: Path
     progress: ProgressSink
+    source: str
+    started_at: datetime
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    """The items a run finished and its report, or no report when it finished none."""
+
+    summary: RunSummary
+    report_path: Path | None
 
 
 @dataclass(frozen=True)
@@ -192,6 +207,7 @@ def finish_item(
     job = prepared.job
     artifact = Artifact(
         key=call.item.key,
+        owner=call.item.owner,
         input_hash=compute_input_hash(call.item),
         job=job.name,
         prompt_hash=prepared.prompt_hash,
@@ -274,25 +290,24 @@ async def run_direct(
     context: RunContext,
     items: Sequence[InputItem],
     poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS,
-) -> RunReport:
+) -> RunOutcome:
     """Call the model once per input, at most `concurrency` at a time."""
-    items = await collect_pending(context, items, poll_interval)
+    collected, items = await collect_pending(context, items, poll_interval)
     for item in items:
         # A template error raises here, outside the task group that would wrap it.
         build_messages(context.prepared.job, context.prepared.slice_text, item)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
-    async def call_and_finish(item: InputItem) -> None:
+    async def call_and_finish(item: InputItem) -> Artifact:
         async with limit:
             outcome = await call_model(context, item)
         call = CallRecord(item, CallMode.DIRECT)
-        finish_item(context, call, outcome)
+        return finish_item(context, call, outcome)
 
     async with asyncio.TaskGroup() as tasks:
-        for item in items:
-            tasks.create_task(call_and_finish(item))
-    return write_summaries(context)
+        calls = [tasks.create_task(call_and_finish(item)) for item in items]
+    return finish_run(context, [*collected, *(call.result() for call in calls)])
 
 
 async def call_model(
@@ -371,19 +386,19 @@ async def run_batch(
     items: Sequence[InputItem],
     confirm: Callable[[str], bool],
     poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS,
-) -> RunReport:
+) -> RunOutcome:
     """Submit the inputs as 1 batch after `confirm` accepts the estimate, and collect it."""
-    items = await collect_pending(context, items, poll_interval)
+    collected, items = await collect_pending(context, items, poll_interval)
     if not items:
-        return write_summaries(context)
+        return finish_run(context, collected)
     estimate = estimate_run(
         context.prepared, items, read_artifacts(context.folder), read_prices(context.settings)
     )
     if not confirm(format_estimate(estimate)):
-        return write_summaries(context)
+        return finish_run(context, collected)
     pending = await submit_items(context, items)
-    await collect_batch(context, pending, poll_interval)
-    return write_summaries(context)
+    answered = await collect_batch(context, pending, poll_interval)
+    return finish_run(context, [*collected, *answered])
 
 
 async def submit_items(context: RunContext, items: Sequence[InputItem]) -> PendingBatch:
@@ -407,20 +422,24 @@ async def submit_items(context: RunContext, items: Sequence[InputItem]) -> Pendi
 
 async def collect_pending(
     context: RunContext, items: Sequence[InputItem], poll_interval: float
-) -> tuple[InputItem, ...]:
-    """Collect a batch an earlier run left, and return the inputs it did not answer.
+) -> tuple[tuple[Artifact, ...], tuple[InputItem, ...]]:
+    """Collect a batch an earlier run left. Return its artifacts and the inputs it did not
+    answer.
 
     An input the batch just failed waits for the next run.
     """
     pending = read_pending(context.folder)
     if pending is None:
-        return tuple(items)
-    await collect_batch(context, pending, poll_interval)
+        return (), tuple(items)
+    artifacts = await collect_batch(context, pending, poll_interval)
     collected = {item.key: compute_input_hash(item) for item in pending.inputs}
-    return tuple(item for item in items if collected.get(item.key) != compute_input_hash(item))
+    remaining = (item for item in items if collected.get(item.key) != compute_input_hash(item))
+    return artifacts, tuple(remaining)
 
 
-async def collect_batch(context: RunContext, pending: PendingBatch, poll_interval: float) -> None:
+async def collect_batch(
+    context: RunContext, pending: PendingBatch, poll_interval: float
+) -> tuple[Artifact, ...]:
     """Wait for the batch, store 1 artifact per input and delete the pending file."""
     context.progress.start(len(pending.inputs))
     batch = await wait_for_batch(context.client, pending.batch_id, poll_interval)
@@ -432,13 +451,15 @@ async def collect_batch(context: RunContext, pending: PendingBatch, poll_interva
     except BatchStateError as error:
         outputs = {}
         missing_reason = f"batch: {error}"
+    artifacts = []
     for item in pending.inputs:
         output = outputs.get(item.key)
         outcome = (
             CallFailure(missing_reason) if output is None else read_batch_output(context, output)
         )
-        finish_item(context, CallRecord(item, CallMode.BATCH), outcome)
+        artifacts.append(finish_item(context, CallRecord(item, CallMode.BATCH), outcome))
     delete_pending(context.folder)
+    return tuple(artifacts)
 
 
 def read_batch_output(
@@ -456,13 +477,41 @@ def read_batch_output(
         return describe_parse_failure(error)
 
 
-def write_summaries(context: RunContext) -> RunReport:
-    """Rewrite the ledger and the report from the artifacts of the folder."""
-    artifacts = read_artifacts(context.folder)
-    write_ledger(context.folder, build_ledger(context.prepared.job.load_items(), artifacts))
-    report = build_report(artifacts, read_prices(context.settings))
-    write_report(context.folder, report)
-    return report
+def count_folder(prepared: PreparedJob, folder: Path) -> FolderCounts:
+    """Count the inputs of the job by what the folder holds for their current text."""
+    items = prepared.job.load_items()
+    answered = failed = 0
+    for item in items:
+        artifact = read_artifact(folder, item.key)
+        input_hash = compute_input_hash(item)
+        if should_skip(artifact, input_hash):
+            answered += 1
+        elif artifact is not None and artifact.input_hash == input_hash:
+            failed += 1
+    return FolderCounts(
+        inputs=len(items),
+        answered=answered,
+        failed=failed,
+        unanswered=len(items) - answered - failed,
+    )
+
+
+def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome:
+    """Sum the artifacts of the run and write its report, unless it finished none."""
+    summary = summarize_run(artifacts, read_prices(context.settings))
+    if not artifacts:
+        return RunOutcome(summary, None)
+    report = RunReportInput(
+        source=context.source,
+        job=context.prepared.job.name,
+        model=context.settings.model,
+        prompt_label=context.prepared.prompt_label,
+        started_at=context.started_at,
+        artifacts=artifacts,
+        summary=summary,
+        folder=count_folder(context.prepared, context.folder),
+    )
+    return RunOutcome(summary, write_run_report(context.folder, report))
 
 
 async def plan_job(

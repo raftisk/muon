@@ -14,8 +14,6 @@ from muon.ingestion.llm_extraction.store import (
     Prices,
     StoreError,
     build_item_path,
-    build_ledger,
-    build_report,
     compute_cost,
     delete_pending,
     find_other_pending,
@@ -26,9 +24,7 @@ from muon.ingestion.llm_extraction.store import (
     resolve_job_folder,
     should_skip,
     write_artifact,
-    write_ledger,
     write_pending,
-    write_report,
 )
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, FeebasJob
 
@@ -47,6 +43,7 @@ def build_artifact(
     job = FeebasJob()
     return Artifact(
         key=key,
+        owner=job.items[0].owner,
         input_hash=compute_input_hash(job.items[0]),
         job=job.name,
         prompt_hash="a" * 64,
@@ -124,40 +121,9 @@ def test_only_an_unchanged_input_with_an_answer_is_skipped() -> None:
     assert not should_skip(None, artifact.input_hash)
 
 
-def test_the_ledger_lists_an_input_with_no_artifact_as_missing(tmp_path: Path) -> None:
-    items = FeebasJob().items
-
-    assert build_ledger(items, ())[0].state == "missing"
-    entries = build_ledger(items, (build_artifact(),))
-    write_ledger(tmp_path, entries)
-
-    assert entries[0].state is ExtractionState.EXTRACTED
-    assert ITEM_KEY in (tmp_path / "ledger.json").read_text(encoding="utf-8")
-
-
 def test_the_batch_discount_lowers_the_cost() -> None:
     assert compute_cost(USAGE, PRICES, CallMode.DIRECT) == pytest.approx(DIRECT_COST)
     assert compute_cost(USAGE, PRICES, CallMode.BATCH) == pytest.approx(DIRECT_COST / 2)
-
-
-def test_the_report_sums_states_tokens_and_cost(tmp_path: Path) -> None:
-    artifacts = (build_artifact("a"), build_artifact("b", mode=CallMode.BATCH))
-
-    report = build_report(artifacts, PRICES)
-    write_report(tmp_path, report)
-
-    assert report.states["extracted"] == 2
-    assert report.states["failed"] == 0
-    assert report.tokens.input_tokens == 2 * USAGE.input_tokens
-    assert report.cost == pytest.approx(DIRECT_COST * 1.5)
-    assert (tmp_path / "report.json").is_file()
-
-
-def test_a_report_with_no_prices_holds_tokens_only() -> None:
-    report = build_report((build_artifact(),), None)
-
-    assert report.cost is None
-    assert not report.has_prices
 
 
 def test_prices_need_all_3_values() -> None:

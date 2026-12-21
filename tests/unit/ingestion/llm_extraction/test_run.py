@@ -11,6 +11,7 @@ from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunError,
+    RunOutcome,
     estimate_run,
     format_estimate,
     run_batch,
@@ -20,7 +21,6 @@ from muon.ingestion.llm_extraction.run import (
 from muon.ingestion.llm_extraction.store import (
     CallMode,
     Prices,
-    RunReport,
     read_artifact,
     read_artifacts,
     read_pending,
@@ -34,6 +34,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     KEYS,
     OUTPUT_TOKENS,
     PROMPT_TOKENS,
+    STARTED_AT,
     FakeProvider,
     build_answer,
     build_client,
@@ -62,7 +63,7 @@ def prepared(base: PreparedJob) -> PreparedJob:
 
 async def run(
     provider: FakeProvider, folder: Path, prepared: PreparedJob, keys: tuple[str, ...] = ()
-) -> RunReport:
+) -> RunOutcome:
     async with build_client(provider) as client:
         context = build_context(client, folder, prepared)
         return await run_direct(context, select_items(prepared, folder, keys), NO_WAIT)
@@ -74,7 +75,7 @@ async def run_as_batch(
     prepared: PreparedJob,
     answers: list[str] | None = None,
     poll_interval: float = NO_WAIT,
-) -> RunReport:
+) -> RunOutcome:
     def accept(estimate: str) -> bool:
         if answers is not None:
             answers.append(estimate)
@@ -97,14 +98,13 @@ def read_files(folder: Path) -> dict[str, bytes]:
 async def test_a_direct_run_calls_once_per_input(tmp_path: Path, prepared: PreparedJob) -> None:
     provider = FakeProvider()
 
-    report = await run(provider, tmp_path, prepared)
+    outcome = await run(provider, tmp_path, prepared)
 
     assert sorted(provider.chat_keys) == list(KEYS)
     assert len(list((tmp_path / "items").iterdir())) == len(KEYS)
-    assert (tmp_path / "ledger.json").is_file()
-    assert report.states["partial"] == len(KEYS)
-    assert report.tokens.input_tokens == len(KEYS) * PROMPT_TOKENS
-    assert report.tokens.cached_input_tokens == len(KEYS) * CACHED_TOKENS
+    assert outcome.summary.states["partial"] == len(KEYS)
+    assert outcome.summary.tokens.input_tokens == len(KEYS) * PROMPT_TOKENS
+    assert outcome.summary.tokens.cached_input_tokens == len(KEYS) * CACHED_TOKENS
     artifact = read_artifact(tmp_path, KEYS[0])
     assert artifact is not None
     assert artifact.batch is not None
@@ -140,14 +140,14 @@ async def test_a_changed_input_is_the_only_one_called(
 async def test_a_failed_call_is_stored_and_retried_alone(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
-    report = await run(FakeProvider(failing_keys={KEYS[1]}), tmp_path, prepared)
+    outcome = await run(FakeProvider(failing_keys={KEYS[1]}), tmp_path, prepared)
 
     artifact = read_artifact(tmp_path, KEYS[1])
     assert artifact is not None
     assert artifact.state is ExtractionState.FAILED
     assert artifact.failure is not None
     assert "boom" in artifact.failure
-    assert report.states["partial"] == len(KEYS) - 1
+    assert outcome.summary.states["partial"] == len(KEYS) - 1
     provider = FakeProvider()
     await run(provider, tmp_path, prepared)
     assert provider.chat_keys == [KEYS[1]]
@@ -225,13 +225,13 @@ async def test_a_batch_that_breaks_the_policy_is_rejected(
     job = UnownedBatchJob()
     job.items = build_items()
 
-    report = await run(FakeProvider(), tmp_path, replace(prepared, job=job), (KEYS[0],))
+    outcome = await run(FakeProvider(), tmp_path, replace(prepared, job=job), (KEYS[0],))
 
     artifact = read_artifact(tmp_path, KEYS[0])
     assert artifact is not None
     assert artifact.state is ExtractionState.REJECTED
     assert [violation.rule_id for violation in artifact.violations] == ["P2"]
-    assert report.states["rejected"] == 1
+    assert outcome.summary.states["rejected"] == 1
 
 
 async def test_a_batch_run_estimates_submits_once_and_stores(
@@ -240,14 +240,14 @@ async def test_a_batch_run_estimates_submits_once_and_stores(
     provider = FakeProvider()
     estimates: list[str] = []
 
-    report = await run_as_batch(provider, tmp_path, prepared, estimates)
+    outcome = await run_as_batch(provider, tmp_path, prepared, estimates)
 
     assert estimates[0].startswith(f"{len(KEYS)} inputs")
     assert provider.submit_count == 1
     assert [line["custom_id"] for line in provider.submitted_lines] == list(KEYS)
     sent = provider.submitted_lines[0]["body"]["response_format"]
     assert sent == build_response_format(prepared.draft_model)
-    assert report.states["partial"] == len(KEYS)
+    assert outcome.summary.states["partial"] == len(KEYS)
     assert {artifact.mode for artifact in read_artifacts(tmp_path)} == {CallMode.BATCH}
     assert read_pending(tmp_path) is None
     assert provider.chat_keys == []
@@ -258,10 +258,12 @@ async def test_a_declined_estimate_submits_nothing(tmp_path: Path, prepared: Pre
     async with build_client(provider) as client:
         context = build_context(client, tmp_path, prepared)
 
-        report = await run_batch(context, build_items(), lambda _: False, NO_WAIT)
+        outcome = await run_batch(context, build_items(), lambda _: False, NO_WAIT)
 
     assert provider.submit_count == 0
-    assert sum(report.states.values()) == 0
+    assert sum(outcome.summary.states.values()) == 0
+    assert outcome.report_path is None
+    assert list_reports(tmp_path) == []
     assert read_pending(tmp_path) is None
 
 
@@ -279,10 +281,10 @@ async def test_a_stopped_batch_run_resumes_with_no_second_submit(
     assert pending.batch_id == BATCH_ID
     assert [item.key for item in pending.inputs] == list(KEYS)
     estimates: list[str] = []
-    report = await run_as_batch(provider, tmp_path, prepared, estimates)
+    outcome = await run_as_batch(provider, tmp_path, prepared, estimates)
     assert provider.submit_count == 1
     assert estimates == []
-    assert report.states["partial"] == len(KEYS)
+    assert outcome.summary.states["partial"] == len(KEYS)
     assert read_pending(tmp_path) is None
 
 
@@ -291,19 +293,74 @@ async def test_a_failed_batch_line_fails_that_input_only(
 ) -> None:
     provider = FakeProvider(failing_keys={KEYS[2]})
 
-    report = await run_as_batch(provider, tmp_path, prepared)
+    outcome = await run_as_batch(provider, tmp_path, prepared)
 
-    assert report.states["failed"] == 1
-    assert report.states["partial"] == len(KEYS) - 1
+    assert outcome.summary.states["failed"] == 1
+    assert outcome.summary.states["partial"] == len(KEYS) - 1
 
 
 async def test_a_failed_batch_fails_every_input_and_clears_the_pending_file(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
-    report = await run_as_batch(FakeProvider(batch_status="failed"), tmp_path, prepared)
+    outcome = await run_as_batch(FakeProvider(batch_status="failed"), tmp_path, prepared)
 
-    assert report.states["failed"] == len(KEYS)
+    assert outcome.summary.states["failed"] == len(KEYS)
     assert read_pending(tmp_path) is None
+
+
+def list_entries(folder: Path) -> set[str]:
+    return {path.name for path in folder.iterdir()}
+
+
+def list_reports(folder: Path) -> list[Path]:
+    return sorted((folder / "runs").glob("*.md"))
+
+
+async def test_a_direct_run_writes_1_report_and_a_run_with_nothing_to_do_writes_none(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    first = await run(FakeProvider(), tmp_path, prepared)
+    report = tmp_path / "runs" / f"{STARTED_AT:%Y%m%d-%H%M%S}.md"
+
+    assert first.report_path == report
+    assert "mode direct." in report.read_text("utf-8")
+    assert f"Inputs {len(KEYS)}, answered {len(KEYS)}" in report.read_text("utf-8")
+    report.unlink()
+    provider = FakeProvider()
+
+    second = await run(provider, tmp_path, prepared)
+
+    assert provider.chat_keys == []
+    assert second.report_path is None
+    assert list_reports(tmp_path) == []
+
+
+@pytest.mark.parametrize("is_batch", [False, True])
+async def test_a_run_writes_no_json_summary(
+    tmp_path: Path, prepared: PreparedJob, is_batch: bool
+) -> None:
+    await (run_as_batch if is_batch else run)(FakeProvider(), tmp_path, prepared)
+
+    assert list_entries(tmp_path) == {"items", "runs"}
+    assert len(list_reports(tmp_path)) == 1
+
+
+async def test_a_pending_batch_and_direct_inputs_give_1_report(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    provider = FakeProvider(pending_polls=1)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(STOP_AFTER_SECONDS):
+            await run_as_batch(provider, tmp_path, prepared, poll_interval=LONG_POLL_SECONDS)
+    assert list_reports(tmp_path) == []
+    prepared.job.items = build_items({KEYS[1]: f"note {KEYS[1]} changed"})
+
+    outcome = await run(provider, tmp_path, prepared)
+
+    assert provider.chat_keys == [KEYS[1]]
+    assert outcome.report_path is not None
+    assert "mode batch, direct." in outcome.report_path.read_text("utf-8")
+    assert list_reports(tmp_path) == [outcome.report_path]
 
 
 def test_the_estimate_uses_the_job_default_with_no_stored_answer(prepared: PreparedJob) -> None:
