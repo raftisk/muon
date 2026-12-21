@@ -1,7 +1,8 @@
 """The gold set of a job: hand-checked correct records for some of its input owners.
 
 Map: `load_gold_set` reads `gold/<job>.toml` of a universe and checks every record against
-the job's slice. The file models (`GoldFile`) mirror the TOML and the resolved types
+the job's slice. A record may list alternative forms of itself, and a draft is right
+when it matches any of them. The file models (`GoldFile`) mirror the TOML and the resolved types
 (`GoldSet`) carry IRIs and nodes. `score_gold` pairs the stored records of each gold owner
 with its gold records and returns a `GoldScore`.
 """
@@ -10,7 +11,7 @@ import math
 import tomllib
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,8 @@ GOLD_DIR_NAME = "gold"
 GOLD_SUFFIX = ".toml"
 CLASS_KEY = "class"
 OPTIONAL_KEY = "optional"
+ALTERNATIVE_KEY = "alternative"
+RECORD_KEYS = frozenset({CLASS_KEY, OPTIONAL_KEY, ALTERNATIVE_KEY})
 TARGET_ID_KEY = "id"
 NUMBER_TOLERANCE = 0.02
 
@@ -88,9 +91,16 @@ class GoldFact:
 
 @dataclass(frozen=True)
 class GoldRecord:
+    """`alternatives` are other forms of the record with the same meaning."""
+
     class_iri: str
     facts: tuple[GoldFact, ...]
     scope_facts: tuple[Fact, ...]
+    alternatives: tuple["GoldRecord", ...] = ()
+
+    @property
+    def forms(self) -> tuple["GoldRecord", ...]:
+        return (self, *self.alternatives)
 
 
 @dataclass(frozen=True)
@@ -266,7 +276,7 @@ def load_gold_set(path: Path, job: Job, slice_: SchemaSlice) -> GoldSet | None:
         for number, raw in enumerate(owner.record, start=1):
             place = RecordPlace(path, owner.id, number)
             reader = RecordReader(job, slice_, gold_file.scope_fields, place)
-            records.append(resolve_record(reader, raw))
+            records.append(resolve_forms(reader, raw))
         owners.append(GoldOwner(owner.id, tuple(records)))
     return GoldSet(scope_terms, gold_file.scope_fields, gold_file.bar, tuple(owners))
 
@@ -299,9 +309,26 @@ def list_terms(class_term: ClassTerm) -> list[PropertyTerm | EdgeTerm]:
     return [*class_term.properties, *class_term.edges]
 
 
+def resolve_forms(reader: RecordReader, raw: Mapping[str, Any]) -> GoldRecord:
+    """Return the record with its alternative forms.
+
+    An alternative is the record with the fields it names replaced. An empty list drops an
+    edge.
+    """
+    main = {name: value for name, value in raw.items() if name != ALTERNATIVE_KEY}
+    changes = raw.get(ALTERNATIVE_KEY, [])
+    if not isinstance(changes, list) or not all(isinstance(change, dict) for change in changes):
+        raise reader.place.build_error(ALTERNATIVE_KEY, f"expected a list of tables: {changes!r}")
+    if any(RECORD_KEYS & change.keys() for change in changes):
+        cause = f"an alternative takes fields only, not {', '.join(sorted(RECORD_KEYS))}"
+        raise reader.place.build_error(ALTERNATIVE_KEY, cause)
+    alternatives = tuple(resolve_record(reader, {**main, **change}) for change in changes)
+    return replace(resolve_record(reader, main), alternatives=alternatives)
+
+
 def resolve_record(reader: RecordReader, raw: Mapping[str, Any]) -> GoldRecord:
     class_term = find_class(reader, raw.get(CLASS_KEY))
-    fields = {name: value for name, value in raw.items() if name not in (CLASS_KEY, OPTIONAL_KEY)}
+    fields = {name: value for name, value in raw.items() if name not in RECORD_KEYS}
     term_names = {term.name for term in list_terms(class_term)}
     scope_names = frozenset(reader.scope_fields) & term_names
     optional = read_optional(reader, raw.get(OPTIONAL_KEY, []), fields, scope_names)
@@ -497,7 +524,9 @@ def score_owner(
         states=tuple((artifact.key, artifact.state) for artifact in artifacts),
         matches=matches,
         missing=tuple(
-            record for record in owner.records if not any(record is done for done in paired_gold)
+            record
+            for record in owner.records
+            if not any(form is done for form in record.forms for done in paired_gold)
         ),
         extra=tuple(record for record in records if record.node not in paired_nodes),
     )
@@ -540,18 +569,28 @@ def pair_records(
     candidates = []
     for gold_index, gold in enumerate(gold_records):
         for drafted_index, drafted in enumerate(drafted_records):
-            if gold.class_iri != drafted.node.class_iri:
-                continue
-            match = match_facts(gold, drafted)
-            if match.found_count:
-                rank = (not match.is_right, -match.found_count, not match.has_right_scope)
-                candidates.append((rank, gold_index, drafted_index, match))
+            match = find_best_match(gold, drafted)
+            if match is not None:
+                candidates.append((rank_match(match), gold_index, drafted_index, match))
     paired: list[tuple[int, int, RecordMatch]] = []
     for _, gold_index, drafted_index, match in sorted(candidates, key=lambda entry: entry[:3]):
         if any(gold_index == used or drafted_index == taken for used, taken, _ in paired):
             continue
         paired.append((gold_index, drafted_index, match))
     return tuple(match for _, _, match in sorted(paired, key=lambda entry: entry[0]))
+
+
+def find_best_match(gold: GoldRecord, drafted: DraftedRecord) -> RecordMatch | None:
+    """Return the match of the closest form, or `None` when no form shares a fact."""
+    if gold.class_iri != drafted.node.class_iri:
+        return None
+    matches = (match_facts(form, drafted) for form in gold.forms)
+    return min((match for match in matches if match.found_count), key=rank_match, default=None)
+
+
+def rank_match(match: RecordMatch) -> tuple[bool, int, bool]:
+    """Return the sort key of a match, the best first."""
+    return (not match.is_right, -match.found_count, not match.has_right_scope)
 
 
 def match_facts(gold: GoldRecord, drafted: DraftedRecord) -> RecordMatch:

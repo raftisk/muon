@@ -347,3 +347,54 @@ def test_free_text_counts_by_presence_and_edge_properties_by_value(
     score = score_gold(gold, items, tmp_path)
 
     assert list_numbers(score)[0] == (int(is_right), 1)
+
+
+ALTERNATIVE_GOLD = (
+    HEADER
+    + """
+[[owner]]
+id = "blaze"
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+trigger = "on_attack"
+triggeredBy = ["fire"]
+
+[[owner.record.alternative]]
+trigger = "passive"
+triggeredBy = []
+"""
+)
+
+
+@pytest.mark.parametrize(
+    ("drafted", "is_right"),
+    [
+        ({"trigger": "on_attack", "triggeredBy": FIRE}, True),
+        ({"trigger": "passive"}, True),
+        ({"trigger": "passive", "triggeredBy": FIRE}, False),
+        ({"trigger": "on_attack"}, False),
+    ],
+)
+def test_a_record_is_right_when_it_matches_1_form(
+    tmp_path: Path, ability_slice: SchemaSlice, drafted: dict[str, object], is_right: bool
+) -> None:
+    items = (build_ability_item("blaze"),)
+    store_answer(tmp_path, items[0], build_effect_batch([{"statMultiplier": 1.5, **drafted}]))
+
+    score = score_gold(load(tmp_path, ALTERNATIVE_GOLD, ability_slice), items, tmp_path)
+
+    assert score.precision.count == int(is_right)
+    assert score.recall.total == 1
+    assert score.owners[0].missing == ()
+
+
+@pytest.mark.parametrize(
+    "line", ['alternative = "passive"', 'alternative = [{ class = "AbilityEffect" }]']
+)
+def test_a_wrong_alternative_is_named(
+    tmp_path: Path, ability_slice: SchemaSlice, line: str
+) -> None:
+    with pytest.raises(GoldError, match="record 2, field 'alternative'"):
+        load(tmp_path, RECORD_HEAD + 'trigger = "passive"\n' + line, ability_slice)
