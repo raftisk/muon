@@ -8,7 +8,7 @@
 
 <https://muon.dev/ns/pkmn> a owl:Ontology ;
     dcterms:title   "muon: Pokémon extension"@en ;
-    owl:versionInfo "0.9.2" ;
+    owl:versionInfo "0.9.3" ;
     owl:imports     <https://muon.dev/ns/core> ;
     skos:definition    "Pokémon-universe extension of the muon core ontology."@en .
 
@@ -24,24 +24,37 @@ pkmn:PokemonSpecies a owl:Class ;
 ## Species datatype properties ##
 pkmn:pokedexNumber a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "pokedexNumber"@en ;
     skos:definition "National Pokédex number. Exactly one per species."@en .
-pkmn:baseHp        a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseHp"@en .
-pkmn:baseAttack    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseAttack"@en .
-pkmn:baseDefense   a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseDefense"@en .
-pkmn:baseSpAttack  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpAttack"@en .
-pkmn:baseSpDefense a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpDefense"@en .
-pkmn:baseSpeed     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpeed"@en .
+pkmn:baseHp        a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseHp"@en ;
+    skos:definition "The base value of the HP stat of a species."@en .
+pkmn:baseAttack    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseAttack"@en ;
+    skos:definition "The base value of the Attack stat of a species."@en .
+pkmn:baseDefense   a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseDefense"@en ;
+    skos:definition "The base value of the Defense stat of a species."@en .
+pkmn:baseSpAttack  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpAttack"@en ;
+    skos:definition "The base value of the Special Attack stat of a species."@en .
+pkmn:baseSpDefense a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpDefense"@en ;
+    skos:definition "The base value of the Special Defense stat of a species."@en .
+pkmn:baseSpeed     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseSpeed"@en ;
+    skos:definition "The base value of the Speed stat of a species."@en .
 pkmn:height        a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:decimal ; rdfs:label "height"@en ; skos:definition "Height in metres."@en .
 pkmn:weight        a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:decimal ; rdfs:label "weight"@en ; skos:definition "Weight in kilograms."@en .
 pkmn:femaleRate    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:decimal ; rdfs:label "femaleRate"@en ;
     skos:definition "Share of females, 0 to 1. Absent when the species is genderless."@en .
 pkmn:isGenderless  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isGenderless"@en ; skos:definition "True when the species has no gender."@en .
-pkmn:catchRate     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "catchRate"@en .
-pkmn:baseExpYield  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseExpYield"@en .
-pkmn:shape         a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:string  ; rdfs:label "shape"@en .
-pkmn:isLegendary   a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isLegendary"@en .
-pkmn:isMythical    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isMythical"@en .
-pkmn:isStarter     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isStarter"@en .
-pkmn:isDefaultForm a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isDefaultForm"@en .
+pkmn:catchRate     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "catchRate"@en ;
+    skos:definition "A number from 0 to 255 that sets how easy the species is to catch, where higher is easier."@en .
+pkmn:baseExpYield  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "baseExpYield"@en ;
+    skos:definition "The base experience a defeated Pokemon of the species gives."@en .
+pkmn:shape         a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:string  ; rdfs:label "shape"@en ;
+    skos:definition "The body shape the species is classified under."@en .
+pkmn:isLegendary   a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isLegendary"@en ;
+    skos:definition "True when the species is a Legendary Pokemon."@en .
+pkmn:isMythical    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isMythical"@en ;
+    skos:definition "True when the species is a Mythical Pokemon."@en .
+pkmn:isStarter     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isStarter"@en ;
+    skos:definition "True when the species is offered to the player as a first partner."@en .
+pkmn:isDefaultForm a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "isDefaultForm"@en ;
+    skos:definition "True when the form is the standard form of its species."@en .
 pkmn:genus          a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:string  ; rdfs:label "genus"@en ;
     skos:definition "Pokédex category without the word Pokémon."@en .
 pkmn:eggCycles      a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "eggCycles"@en ; skos:definition "Egg cycles to hatch."@en .
@@ -87,13 +100,15 @@ pkmn:primaryType a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:hasType ;
     rdfs:domain pkmn:PokemonSpecies ;
     rdfs:range  pkmn:Type ;
-    rdfs:label  "primaryType"@en .
+    rdfs:label  "primaryType"@en ;
+    skos:definition "The first type of a species."@en .
 
 pkmn:secondaryType a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:hasType ;
     rdfs:domain pkmn:PokemonSpecies ;
     rdfs:range  pkmn:Type ;
-    rdfs:label  "secondaryType"@en .
+    rdfs:label  "secondaryType"@en ;
+    skos:definition "The second type of a species with 2 types."@en .
 
 pkmn:effectiveAgainst a owl:ObjectProperty ;
     rdfs:domain pkmn:Type ;
@@ -156,13 +171,15 @@ pkmn:boostsStat a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:affectsStat ;
     rdfs:domain pkmn:Nature ;
     rdfs:range  pkmn:Stat ;
-    rdfs:label  "boostsStat"@en .
+    rdfs:label  "boostsStat"@en ;
+    skos:definition "The stat a nature raises."@en .
 
 pkmn:reducesStat a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:affectsStat ;
     rdfs:domain pkmn:Nature ;
     rdfs:range  pkmn:Stat ;
-    rdfs:label  "reducesStat"@en .
+    rdfs:label  "reducesStat"@en ;
+    skos:definition "The stat a nature lowers."@en .
 
 pkmn:likesFlavor a owl:ObjectProperty ;
     rdfs:domain pkmn:Nature ;
@@ -246,7 +263,8 @@ pkmn:EggGroup a owl:Class ;
 pkmn:inEggGroup a owl:ObjectProperty ;
     rdfs:domain  pkmn:PokemonSpecies ;
     rdfs:range   pkmn:EggGroup ;
-    rdfs:label   "inEggGroup"@en .
+    rdfs:label   "inEggGroup"@en ;
+    skos:definition "An egg group a species belongs to."@en .
 
 # identically-named Type individuals (Bug, Flying, Dragon, Fairy, ...).
 
@@ -274,10 +292,14 @@ pkmn:FieldCondition a owl:Class ;
     rdfs:label "FieldCondition"@en ;
     skos:definition "A field-wide battle condition."@en .
 
-pkmn:Weather     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Weather"@en .
-pkmn:Terrain     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Terrain"@en .
-pkmn:EntryHazard a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "EntryHazard"@en .
-pkmn:FieldEffect a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "FieldEffect"@en .
+pkmn:Weather     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Weather"@en ;
+    skos:definition "A field condition that describes the weather over the whole battlefield, such as rain or sandstorm."@en .
+pkmn:Terrain     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Terrain"@en ;
+    skos:definition "A field condition that covers the ground of the battlefield and affects grounded Pokemon."@en .
+pkmn:EntryHazard a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "EntryHazard"@en ;
+    skos:definition "A field condition set on one side that affects Pokemon as they switch in."@en .
+pkmn:FieldEffect a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "FieldEffect"@en ;
+    skos:definition "A field condition that is not a weather, a terrain or an entry hazard, such as Trick Room."@en .
 
 ## Condition properties ##
 
@@ -339,10 +361,12 @@ pkmn:Item a owl:Class ;
     rdfs:label "Item"@en ;
     skos:definition "An in-game item."@en .
 
-pkmn:Berry    a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Berry"@en .
+pkmn:Berry    a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Berry"@en ;
+    skos:definition "A fruit item that a Pokemon can hold or be given, and that can be grown from itself."@en .
 pkmn:Machine  a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Machine"@en ;
     skos:definition "A TM, HM or TR in 1 version group. The same number in another version group is another node."@en .
-pkmn:HeldItem a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "HeldItem"@en .
+pkmn:HeldItem a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "HeldItem"@en ;
+    skos:definition "An item that has an effect while a Pokemon holds it."@en .
 
 pkmn:Flavor a owl:Class ;
     rdfs:subClassOf mo:Concept ;
@@ -396,14 +420,16 @@ pkmn:restrictedTo a owl:ObjectProperty ;
     rdfs:label  "restrictedTo"@en ;
     skos:definition "The item effect applies only when the holder is this species or form. Several edges mean any of them."@en .
 
-pkmn:category         a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:string  ; rdfs:label "category"@en .
+pkmn:category         a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:string  ; rdfs:label "category"@en ;
+    skos:definition "The item category an item is sorted under."@en .
 pkmn:buyPrice         a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:integer ; rdfs:label "buyPrice"@en ;
     skos:definition "The price in Poké Dollars at which a shop sells the item in Scarlet and Violet. Absent when no shop sells it."@en .
 pkmn:sellPrice        a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:integer ; rdfs:label "sellPrice"@en ;
     skos:definition "The price in Poké Dollars at which a shop buys the item in Scarlet and Violet. Absent when no shop buys it."@en .
 pkmn:flingPower       a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:integer ; rdfs:label "flingPower"@en ;
     skos:definition "The base power of the move Fling when the holder throws the item. Absent when the item cannot be thrown."@en .
-pkmn:isConsumable     a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:boolean ; rdfs:label "isConsumable"@en .
+pkmn:isConsumable     a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:boolean ; rdfs:label "isConsumable"@en ;
+    skos:definition "True when the item is used up by its effect."@en .
 pkmn:machineNumber    a owl:DatatypeProperty ; rdfs:domain pkmn:Machine ; rdfs:range xsd:integer ; rdfs:label "machineNumber"@en ;
     skos:definition "The number in the machine's name: 30 for TM30, 0 for TM00."@en .
 pkmn:machineKind      a owl:DatatypeProperty ; rdfs:domain pkmn:Machine ; rdfs:range xsd:string ; rdfs:label "machineKind"@en ; skos:definition "TM, HM or TR."@en .
@@ -597,10 +623,12 @@ pkmn:formKind a owl:DatatypeProperty ; rdfs:domain pkmn:FormChange ; rdfs:range 
 pkmn:isBattleOnly a owl:DatatypeProperty ; rdfs:domain pkmn:FormChange ; rdfs:range xsd:boolean ; rdfs:label "isBattleOnly"@en ;
     skos:definition "True when the form exists only in battle and reverts at the latest when the battle ends. False only for formKind alternate."@en .
 
-pkmn:evoTrigger a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "evoTrigger"@en ; skos:definition "level, item, trade, friendship, ..."@en .
+pkmn:evoTrigger a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "evoTrigger"@en ; skos:definition "The event that sets off an evolution method: level, item, trade or friendship."@en .
 pkmn:minLevel   a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "minLevel"@en ; skos:definition "Minimum level of an evolution or an encounter."@en .
-pkmn:timeOfDay  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "timeOfDay"@en .
-pkmn:gender     a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "gender"@en .
+pkmn:timeOfDay  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "timeOfDay"@en ;
+    skos:definition "The time of day an evolution method requires: day, night or dusk."@en .
+pkmn:gender     a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "gender"@en ;
+    skos:definition "The gender a Pokemon must have for an evolution method: male or female."@en .
 pkmn:condition  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "condition"@en ; skos:definition "Residual free-text evolution condition."@en .
 
 #################################################################
@@ -609,10 +637,13 @@ pkmn:condition  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range
 
 pkmn:SpeciesGroup a owl:Class ; rdfs:subClassOf mo:Group ; rdfs:label "SpeciesGroup"@en ;
     skos:definition "A thematic grouping of species (legendary duo/trio, starter trio)."@en .
-pkmn:LegendaryGroup a owl:Class ; rdfs:subClassOf pkmn:SpeciesGroup ; rdfs:label "LegendaryGroup"@en .
-pkmn:StarterTrio    a owl:Class ; rdfs:subClassOf pkmn:SpeciesGroup ; rdfs:label "StarterTrio"@en .
+pkmn:LegendaryGroup a owl:Class ; rdfs:subClassOf pkmn:SpeciesGroup ; rdfs:label "LegendaryGroup"@en ;
+    skos:definition "A group of legendary or mythical species that belong together, such as a legendary trio."@en .
+pkmn:StarterTrio    a owl:Class ; rdfs:subClassOf pkmn:SpeciesGroup ; rdfs:label "StarterTrio"@en ;
+    skos:definition "The 3 species a player chooses between as a first partner."@en .
 
-pkmn:inGroup a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:SpeciesGroup ; rdfs:label "inGroup"@en .
+pkmn:inGroup a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:SpeciesGroup ; rdfs:label "inGroup"@en ;
+    skos:definition "A species group a species is a member of."@en .
 
 
 #################################################################
@@ -637,7 +668,8 @@ pkmn:inVersion    a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf
 
 pkmn:conditions a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:string ; rdfs:label "conditions"@en ;
     skos:definition "Encounter condition value (time-night, season-spring, swarm-yes). Repeated; absent when unconditional."@en .
-pkmn:maxLevel   a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:integer ; rdfs:label "maxLevel"@en .
+pkmn:maxLevel   a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:integer ; rdfs:label "maxLevel"@en ;
+    skos:definition "The highest level a Pokemon of an encounter can have."@en .
 pkmn:chance     a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:integer ; rdfs:label "chance"@en ;
     skos:definition "Encounter slot rate in %."@en .
 

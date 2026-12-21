@@ -49,8 +49,8 @@ class DroppedRecordError(Exception):
         self.note = note
 
 
-def format_extracted_by(job_name: str, prompt_version: str, model: str) -> str:
-    return f"{job_name}:{prompt_version}:{model}"
+def format_extracted_by(job_name: str, prompt_label: str, model: str) -> str:
+    return f"{job_name}:{prompt_label}:{model}"
 
 
 def map_draft(draft: BaseModel, slice_: SchemaSlice, job: Job, extracted_by: str) -> MappedDraft:

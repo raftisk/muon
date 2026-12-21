@@ -1,30 +1,28 @@
-"""The files of 1 job folder: an artifact per input, the ledger, the report and a pending batch.
+"""The files of 1 job folder: an artifact per input and a pending batch.
 
-A job folder is `<root>/<universe>/<job>/<prompt version>/<model>/`. Every file is JSON with
-sorted keys and holds no time of its own, so equal inputs and responses give equal files.
+A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`. Every file here is JSON
+with sorted keys and holds no time of its own, so equal inputs and responses give equal files.
 
-Map: `Artifact` and `should_skip` (the item files), `LedgerEntry` (`ledger.json`), `Prices`
-and `RunReport` (`report.json`), `PendingBatch` (`pending-batch.json`).
+Map: `Artifact` and `should_skip` (the item files), `Prices` (the cost of a call),
+`PendingBatch` (`pending-batch.json`). `report.py` writes the run reports.
 """
 
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_serializer
 
 from muon.config import PROJECT_ROOT, LLMSettings
 from muon.files import dump_json, write_text_atomically
-from muon.ingestion.batch import GraphBatch, build_node_id, serialize_batch
+from muon.ingestion.batch import GraphBatch, NodeRef, build_node_id, serialize_batch
 from muon.ingestion.llm_extraction.job import (
     InputItem,
     Job,
     MapNote,
     MappedRecord,
-    compute_input_hash,
 )
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.validation.report import Violation
@@ -33,10 +31,7 @@ ARTIFACT_ROOT = PROJECT_ROOT / "data" / "llm"
 ITEMS_DIR_NAME = "items"
 ITEM_SUFFIX = ".json"
 SAFE_KEY_CHARACTERS = "-_."
-LEDGER_FILE_NAME = "ledger.json"
-REPORT_FILE_NAME = "report.json"
 PENDING_FILE_NAME = "pending-batch.json"
-MISSING_STATE: Literal["missing"] = "missing"
 TOKENS_PER_PRICE = 1_000_000
 
 
@@ -66,10 +61,10 @@ class Artifact(StoreModel):
     """Everything 1 call took and gave. `failure` holds the reason of a `failed` state."""
 
     key: str
+    owner: NodeRef
     input_hash: str
-    slice_hash: str
     job: str
-    prompt_version: str
+    prompt_hash: str
     model: str
     mode: CallMode
     messages: tuple[Mapping[str, Any], ...]
@@ -88,12 +83,6 @@ class Artifact(StoreModel):
         return None if batch is None else serialize_batch(batch)
 
 
-class LedgerEntry(StoreModel):
-    key: str
-    state: ExtractionState | Literal["missing"]
-    input_hash: str
-
-
 class Prices(StoreModel):
     """Prices per 1 million tokens and the fraction the Batch API takes off them."""
 
@@ -103,26 +92,21 @@ class Prices(StoreModel):
     batch_discount: float
 
 
-class RunReport(StoreModel):
-    """The artifacts of 1 job folder. `cost` is `None` when no price is set."""
-
-    states: Mapping[str, int]
-    stale: int
-    tokens: ArtifactUsage
-    cost: float | None
-    has_prices: bool
-
-
 class PendingBatch(StoreModel):
-    """A submitted batch: its id, and the inputs and slice hash its lines were built from."""
+    """A submitted batch: its id and the inputs its lines were built from."""
 
     batch_id: str
-    slice_hash: str
     inputs: tuple[InputItem, ...]
 
 
-def resolve_job_folder(root: Path, job: Job, model: str) -> Path:
-    return root / job.universe / job.name / job.prompt_version / build_node_id(model)
+def resolve_job_folder(root: Path, job: Job, prompt_label: str, model: str) -> Path:
+    return root / job.universe / job.name / prompt_label / build_node_id(model)
+
+
+def find_other_pending(folder: Path) -> tuple[Path, ...]:
+    """Return the pending batch files of the same job and model under other prompts."""
+    paths = folder.parent.parent.glob(f"*/{folder.name}/{PENDING_FILE_NAME}")
+    return tuple(sorted(path for path in paths if path.parent != folder))
 
 
 def build_item_path(folder: Path, key: str) -> Path:
@@ -153,24 +137,6 @@ def should_skip(artifact: Artifact | None, input_hash: str) -> bool:
         and artifact.input_hash == input_hash
         and artifact.state is not ExtractionState.FAILED
     )
-
-
-def build_ledger(
-    items: Sequence[InputItem], artifacts: Sequence[Artifact]
-) -> tuple[LedgerEntry, ...]:
-    states = {artifact.key: artifact.state for artifact in artifacts}
-    return tuple(
-        LedgerEntry(
-            key=item.key,
-            state=states.get(item.key, MISSING_STATE),
-            input_hash=compute_input_hash(item),
-        )
-        for item in sorted(items, key=lambda item: item.key)
-    )
-
-
-def write_ledger(folder: Path, entries: Sequence[LedgerEntry]) -> None:
-    write_json(folder / LEDGER_FILE_NAME, [entry.model_dump(mode="json") for entry in entries])
 
 
 def read_prices(settings: LLMSettings) -> Prices | None:
@@ -206,27 +172,6 @@ def add_usage(usages: Sequence[ArtifactUsage]) -> ArtifactUsage:
             for name in ArtifactUsage.model_fields
         }
     )
-
-
-def build_report(
-    artifacts: Sequence[Artifact], slice_hash: str, prices: Prices | None
-) -> RunReport:
-    """Sum the artifacts. `stale` counts those drafted with another slice."""
-    counts = Counter(artifact.state for artifact in artifacts)
-    cost = None
-    if prices is not None:
-        cost = sum(compute_cost(artifact.usage, prices, artifact.mode) for artifact in artifacts)
-    return RunReport(
-        states={state.value: counts[state] for state in ExtractionState},
-        stale=sum(1 for artifact in artifacts if artifact.slice_hash != slice_hash),
-        tokens=add_usage([artifact.usage for artifact in artifacts]),
-        cost=cost,
-        has_prices=prices is not None,
-    )
-
-
-def write_report(folder: Path, report: RunReport) -> None:
-    write_json(folder / REPORT_FILE_NAME, report.model_dump(mode="json"))
 
 
 def read_pending(folder: Path) -> PendingBatch | None:

@@ -3,6 +3,7 @@
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from tests.unit.llm.fakes import (
 
 KEYS = ("a:evolution:1", "b:evolution:1", "c:evolution:1")
 BATCH_ID = "batch-1"
+STARTED_AT = datetime(2026, 12, 22, 10, 15, tzinfo=UTC)
 INPUT_FILE_ID = "file-input"
 OUTPUT_FILE_ID = "file-output"
 PROMPT_TOKENS = 100
@@ -160,6 +162,8 @@ def build_context(
         settings=build_settings(**settings),
         folder=folder,
         progress=RecordingProgress(),
+        source="bulbapedia",
+        started_at=STARTED_AT,
     )
 
 

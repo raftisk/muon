@@ -14,6 +14,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_client,
     build_settings,
+    prepare_feebas,
 )
 
 COMMAND = ["extract", "bulbapedia", JOB_NAME]
@@ -40,7 +41,8 @@ def provider(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeProvider:
 
 
 def build_folder(root: Path) -> Path:
-    return root / "pkmn" / JOB_NAME / "v1" / "test-model"
+    label = prepare_feebas().prompt_label
+    return root / "pkmn" / JOB_NAME / label / "test-model"
 
 
 def test_an_unknown_job_lists_the_registered_ones(
@@ -68,7 +70,22 @@ def test_a_direct_run_prints_the_counts_and_the_folder(
     assert "inputs partial: 1" in output
     assert "cost: no price set" in output
     assert f"artifact folder: {build_folder(tmp_path)}" in output
+    assert f"run report: {build_folder(tmp_path) / 'runs'}" in output
     assert len(provider.chat_keys) == 1
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+    assert cli.NO_ITEMS_MESSAGE in capsys.readouterr().out
+
+
+def test_a_pending_batch_under_another_prompt_is_warned_about(
+    provider: FakeProvider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = tmp_path / "pkmn" / JOB_NAME / "00000000" / "test-model" / "pending-batch.json"
+    other.parent.mkdir(parents=True)
+    other.write_text("{}", encoding="utf-8")
+
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+
+    assert f"warning: pending batch in {other}" in capsys.readouterr().err.replace("\n", "")
 
 
 def test_an_unknown_input_key_fails(

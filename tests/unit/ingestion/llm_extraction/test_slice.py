@@ -1,5 +1,7 @@
+from dataclasses import replace
+
 import pytest
-from rdflib import URIRef
+from rdflib import Graph, URIRef
 from rdflib.namespace import SKOS
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
@@ -90,12 +92,14 @@ def test_each_term_has_its_definition(sources: SliceSources) -> None:
 
 
 def test_a_term_with_no_definition_stops_the_build(sources: SliceSources) -> None:
+    undefined = Graph() + sources.tbox
+    undefined.remove((URIRef(TIME_OF_DAY), SKOS.definition, None))
     spec = SliceSpec(
         classes=(ClassSlice(class_iri=PKMN + "Evolution", datatype_properties=(TIME_OF_DAY,)),)
     )
 
     with pytest.raises(SliceError, match="timeOfDay"):
-        build_slice(spec, sources)
+        build_slice(spec, replace(sources, tbox=undefined))
 
 
 def test_the_role_enum_holds_every_role_of_the_shapes(sources: SliceSources) -> None:

@@ -155,10 +155,12 @@ from muon.ingestion.bulbapedia.species.run import (
 )
 from muon.ingestion.llm_extraction.draft import DraftSchemaError
 from muon.ingestion.llm_extraction.job import JobContext, JobError, JobFactory
+from muon.ingestion.llm_extraction.report import RunSummary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunContext,
     RunError,
+    RunOutcome,
     plan_job,
     prepare_job,
     run_batch,
@@ -169,12 +171,9 @@ from muon.ingestion.llm_extraction.slice import SliceError, load_slice_sources
 from muon.ingestion.llm_extraction.store import (
     ARTIFACT_ROOT,
     StoreError,
-    build_report,
-    read_artifacts,
-    read_prices,
+    find_other_pending,
     resolve_job_folder,
 )
-from muon.ingestion.llm_extraction.store import RunReport as ExtractReport
 from muon.ingestion.plan import (
     PLAN_ROOT,
     ApplyContext,
@@ -264,6 +263,7 @@ CONFIRM_ANSWERS = frozenset({"y", "yes"})
 SUBMIT_QUESTION = "Submit the batch? [y/N] "
 EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
 NO_PRICE_MESSAGE = "no price set"
+NO_ITEMS_MESSAGE = "0 items called"
 NO_JOBS_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
@@ -1513,7 +1513,7 @@ def ask_confirmation(display: ExtractDisplay, estimate: str) -> bool:
     return answer.strip().lower() in CONFIRM_ANSWERS
 
 
-async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> ExtractReport:
+async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> RunOutcome:
     """Call the model for the selected inputs, directly or through 1 batch."""
     items = select_items(target.prepared, target.folder, arguments.item_keys)
     async with create_client(target.llm_settings) as client:
@@ -1524,6 +1524,8 @@ async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> E
                 settings=target.llm_settings,
                 folder=target.folder,
                 progress=display,
+                source=arguments.source,
+                started_at=datetime.now(UTC),
             )
             if not arguments.is_batch:
                 return await run_direct(context, items)
@@ -1555,13 +1557,12 @@ async def run_extract_plan(
         return await plan_job(target.prepared, target.folder, context, item_keys)
 
 
-def format_extract_report(report: ExtractReport) -> list[str]:
-    lines = [f"inputs {state}: {count}" for state, count in report.states.items()]
-    lines.append(f"stale: {report.stale}")
+def format_extract_report(summary: RunSummary) -> list[str]:
+    lines = [f"inputs {state}: {count}" for state, count in summary.states.items()]
     lines.extend(
-        f"{name.replace('_', ' ')}: {count}" for name, count in report.tokens.model_dump().items()
+        f"{name.replace('_', ' ')}: {count}" for name, count in summary.tokens.model_dump().items()
     )
-    cost = NO_PRICE_MESSAGE if report.cost is None else f"{report.cost:.4f}"
+    cost = NO_PRICE_MESSAGE if summary.cost is None else f"{summary.cost:.4f}"
     lines.append(f"cost: {cost}")
     return lines
 
@@ -1579,10 +1580,11 @@ def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarg
     ontology_dir = settings.ontology.ontology_dir
     job = factory(JobContext(ontology_dir=ontology_dir, data_dir=PROJECT_ROOT / "data"))
     llm_settings = LLMSettings()
+    prepared = prepare_job(job, load_slice_sources(ontology_dir, job.universe))
     return ExtractTarget(
-        prepared=prepare_job(job, load_slice_sources(ontology_dir, job.universe)),
+        prepared=prepared,
         llm_settings=llm_settings,
-        folder=resolve_job_folder(ARTIFACT_ROOT, job, llm_settings.model),
+        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, llm_settings.model),
     )
 
 
@@ -1601,28 +1603,29 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
         return EXIT_FAILURE
     try:
         target = build_extract_target(settings, factory)
+        for path in find_other_pending(target.folder):
+            STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:
             header, missing = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
-            report = build_report(
-                read_artifacts(target.folder),
-                target.prepared.slice_hash,
-                read_prices(target.llm_settings),
-            )
-            extra = format_extract_plan(header, missing, PLAN_ROOT)
+            counts: list[str] = []
+            details = format_extract_plan(header, missing, PLAN_ROOT)
         else:
-            report = asyncio.run(run_extract(target, arguments))
-            extra = []
+            outcome = asyncio.run(run_extract(target, arguments))
+            counts = format_extract_report(outcome.summary)
+            report_line = (
+                NO_ITEMS_MESSAGE
+                if outcome.report_path is None
+                else f"run report: {outcome.report_path}"
+            )
+            details = [report_line]
     except ValidationError as error:
         STDERR.print(f"{failure_prefix} invalid settings or job data: {error}")
         return EXIT_FAILURE
     except EXTRACT_ERRORS as error:
         STDERR.print(f"{failure_prefix} {error}")
         return EXIT_FAILURE
-    lines = [
-        f"{EXTRACT_COMMAND} {describe_target(arguments)}: done",
-        *format_extract_report(report),
-    ]
-    STDOUT.print("\n".join([*lines, f"artifact folder: {target.folder}", *extra]))
+    lines = [f"{EXTRACT_COMMAND} {describe_target(arguments)}: done", *counts]
+    STDOUT.print("\n".join([*lines, f"artifact folder: {target.folder}", *details]))
     return EXIT_SUCCESS
 
 

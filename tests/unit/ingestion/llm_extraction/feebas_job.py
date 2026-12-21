@@ -71,7 +71,6 @@ def build_stub(class_iri: str, name: str) -> NodeRecord:
 class FeebasJob:
     name = JOB_NAME
     universe = "pkmn"
-    prompt_version = "v1"
     slice_spec = SliceSpec(
         classes=(
             ClassSlice(
