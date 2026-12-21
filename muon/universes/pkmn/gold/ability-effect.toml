@@ -1,0 +1,110 @@
+# Hand-checked correct records, compared with what a job's model writes.
+# A record lists every fact the answer must hold, and no other fact is allowed.
+# An `alternative` is the record with some fields replaced, and it is right too.
+# `scope_fields` are scored apart from the rest of a record.
+scope_fields = ["introducedIn", "lastValidIn"]
+
+[[owner]]
+id = "blaze"
+note = "Generations III and IV raise the move's power. From V a stat is raised."
+
+[[owner.record]]
+class = "AbilityEffect"
+powerMultiplier = 1.5
+hpThreshold = 0.3333
+trigger = "on_attack"
+triggeredBy = ["fire"]
+introducedIn = "generation-iii"
+lastValidIn = "generation-iv"
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["attack", "special-attack"]
+hpThreshold = 0.3333
+trigger = "on_attack"
+target = "self"
+triggeredBy = ["fire"]
+introducedIn = "generation-v"
+
+[[owner]]
+id = "intimidate"
+note = "The effect outside of battle is gone from Generation VIII."
+
+[[owner.record]]
+class = "AbilityEffect"
+statStages = -1
+affectsStat = ["attack"]
+target = "foe"
+trigger = "switch_in"
+introducedIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+isOverworld = true
+introducedIn = "generation-iii"
+lastValidIn = "generation-vii"
+
+[[owner]]
+id = "volt-absorb"
+note = "The text carries the rule that only damaging moves are absorbed in Generation III."
+
+[[owner.record]]
+class = "AbilityEffect"
+immuneTo = ["electric"]
+trigger = "passive"
+introducedIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+hpChange = 0.25
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+trigger = "on_hit"
+triggeredBy = ["electric"]
+introducedIn = "generation-iii"
+
+[[owner]]
+id = "hustle"
+note = "Sword and Shield lack the effect outside of battle, inside Generation VIII."
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["attack"]
+trigger = "on_attack"
+target = "self"
+triggeredBy = ["physical"]
+introducedIn = "generation-iii"
+
+# Only physical moves use Attack, so an effect with no filter says the same.
+[[owner.record.alternative]]
+trigger = "passive"
+triggeredBy = []
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 0.8
+affectsStat = ["accuracy"]
+trigger = "on_attack"
+target = "self"
+triggeredBy = ["physical"]
+introducedIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+isOverworld = true
+introducedIn = "generation-iii"
+lastValidIn = "generation-viii"
+
+[[owner]]
+id = "technician"
+note = "No term holds a move power limit, so the limit is in `condition`."
+
+[[owner.record]]
+class = "AbilityEffect"
+powerMultiplier = 1.5
+trigger = "on_attack"
+condition = "The move's power is 60 or less."
+introducedIn = "generation-iv"

@@ -1,0 +1,16 @@
+# Hand-checked correct records, compared with what a job's model writes.
+# A record lists every fact the answer must hold, and no other fact is allowed.
+# `scope_fields` are scored apart from the rest of a record.
+scope_fields = ["introducedIn", "lastValidIn"]
+
+[[owner]]
+id = "grubbin"
+note = "The text also describes Charjabug to Vikavolt. That evolution belongs to Charjabug."
+
+[[owner.record]]
+class = "Evolution"
+fromSpecies = "grubbin"
+toSpecies = "charjabug"
+evoTrigger = "level"
+minLevel = 20
+introducedIn = "generation-vii"
