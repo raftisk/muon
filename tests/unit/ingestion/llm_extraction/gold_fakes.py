@@ -1,16 +1,26 @@
 """A toy ability effect job and the gold text of its 2 owners."""
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
-from muon.ingestion.batch import NodeRef
+from muon.ingestion.batch import (
+    EdgeRecord,
+    GraphBatch,
+    NodeRecord,
+    NodeRef,
+    PropertyValue,
+)
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
     InputItem,
     SliceSpec,
+    compute_input_hash,
 )
+from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.slice import SchemaSlice, build_slice, load_slice_sources
+from muon.ingestion.llm_extraction.store import Artifact, CallMode, write_artifact
 from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob
 
 ABILITY = PKMN + "Ability"
@@ -119,3 +129,67 @@ def write_gold(folder: Path, text: str) -> Path:
     path = folder / "gold.toml"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def build_effect_batch(
+    records: Sequence[Mapping[str, object]], class_iri: str = ABILITY_EFFECT
+) -> GraphBatch:
+    """Return a batch of 1 owned node per record.
+
+    A record maps a local name to a property value, or to a list of targets for an edge. A
+    target is `(class local name, id)` with an optional dict of edge properties.
+    """
+    nodes: list[NodeRecord] = []
+    stubs: dict[NodeRef, NodeRecord] = {}
+    edges: list[EdgeRecord] = []
+    for number, record in enumerate(records, start=1):
+        node_id = f"drafted-{number}"
+        start = NodeRef(class_iri=class_iri, id=node_id)
+        properties: dict[str, PropertyValue] = {EXTRACTED_BY: "stamp"}
+        for name, value in record.items():
+            if not isinstance(value, list):
+                properties[PKMN + name] = value
+                continue
+            for target_class, target_id, *values in value:
+                stub = NodeRecord(class_iri=PKMN + target_class, id=target_id, name=target_id)
+                stubs[stub.node_ref] = stub
+                edges.append(
+                    EdgeRecord(
+                        property_iri=PKMN + name,
+                        start=start,
+                        end=stub.node_ref,
+                        properties=values[0] if values else {},
+                    )
+                )
+        nodes.append(
+            NodeRecord(class_iri=class_iri, id=node_id, name=node_id, properties=properties)
+        )
+    return GraphBatch(
+        universe="pkmn",
+        scope=frozenset({class_iri}),
+        nodes=(*nodes, *stubs.values()),
+        edges=tuple(edges),
+    )
+
+
+def store_answer(
+    folder: Path,
+    item: InputItem,
+    batch: GraphBatch | None,
+    state: ExtractionState = ExtractionState.EXTRACTED,
+) -> None:
+    write_artifact(
+        folder,
+        Artifact(
+            key=item.key,
+            owner=item.owner,
+            input_hash=compute_input_hash(item),
+            job=ABILITY_JOB_NAME,
+            prompt_hash="a" * 64,
+            model="test-model",
+            mode=CallMode.DIRECT,
+            messages=(),
+            batch=batch,
+            state=state,
+        ),
+    )

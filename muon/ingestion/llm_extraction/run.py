@@ -30,6 +30,7 @@ from muon.ingestion.llm_extraction.draft import (
 )
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
+    PLANNED_STATES,
     ExtractionState,
     decide_state,
     format_extracted_by,
@@ -85,7 +86,6 @@ from muon.llm.batch import (
 )
 
 CHARS_PER_TOKEN = 4
-PLANNED_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
 EMPTY_DRAFT_REASON = "empty draft: no record, proposal or stays-in-text entry"
 NO_OUTPUT_REASON = "batch line: the batch returned no output for it"
 

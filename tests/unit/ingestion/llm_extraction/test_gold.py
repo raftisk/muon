@@ -2,16 +2,28 @@ from pathlib import Path
 
 import pytest
 
-from muon.ingestion.llm_extraction.gold import GoldError, GoldSet, load_gold_set
+from muon.ingestion.batch import EdgeRecord, NodeRef
+from muon.ingestion.llm_extraction.gold import (
+    GoldError,
+    GoldScore,
+    GoldSet,
+    load_gold_set,
+    score_gold,
+)
+from muon.ingestion.llm_extraction.job import InputItem
+from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.slice import SchemaSlice
 from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob
 from tests.unit.ingestion.llm_extraction.gold_fakes import (
     BLAZE_GOLD,
     AbilityJob,
+    build_ability_item,
     build_ability_slice,
+    build_effect_batch,
+    store_answer,
     write_gold,
 )
-from tests.unit.ingestion.llm_extraction.run_fakes import prepare_feebas
+from tests.unit.ingestion.llm_extraction.run_fakes import build_items, prepare_feebas
 
 HEADER = 'scope_fields = ["introducedIn", "lastValidIn"]\n'
 RECORD_HEAD = (
@@ -151,3 +163,202 @@ def test_a_broken_file_is_named(
 
 def test_a_missing_file_gives_no_gold_set(tmp_path: Path, ability_slice: SchemaSlice) -> None:
     assert load_gold_set(tmp_path / "none.toml", AbilityJob(), ability_slice) is None
+
+
+FIRE = [("Type", "fire")]
+ATTACK = ("Stat", "attack")
+POWER_RECORD = {
+    "powerMultiplier": 1.5,
+    "hpThreshold": 0.33,
+    "trigger": "on_attack",
+    "triggeredBy": FIRE,
+    "introducedIn": [("Generation", "generation-iii")],
+    "lastValidIn": [("Generation", "generation-iv")],
+}
+ATTACK_RECORD = {
+    "statMultiplier": 1.5,
+    "affectsStat": [ATTACK],
+    "hpThreshold": 0.3333,
+    "trigger": "on_attack",
+    "triggeredBy": FIRE,
+    "introducedIn": [("Generation", "generation-v")],
+}
+STRAY_RECORD = {"damageMultiplier": 1.5, "trigger": "on_attack", "triggeredBy": FIRE}
+BOTH_STATS = [ATTACK, ("Stat", "special-attack")]
+FULL_RECORD = {**ATTACK_RECORD, "affectsStat": BOTH_STATS}
+
+
+def score_blaze(
+    folder: Path,
+    slice_: SchemaSlice,
+    records: list[dict[str, object]],
+    state: ExtractionState = ExtractionState.EXTRACTED,
+) -> GoldScore:
+    items = AbilityJob().load_items()
+    store_answer(folder, items[0], build_effect_batch(records), state)
+    return score_gold(load(folder, BLAZE_GOLD, slice_), items, folder)
+
+
+def list_numbers(score: GoldScore) -> list[tuple[int, int]]:
+    ratios = (score.precision, score.recall, score.coverage, score.scope)
+    return [(ratio.count, ratio.total) for ratio in ratios]
+
+
+def test_the_blaze_example_gives_its_4_numbers(tmp_path: Path, ability_slice: SchemaSlice) -> None:
+    score = score_blaze(tmp_path, ability_slice, [POWER_RECORD, ATTACK_RECORD, STRAY_RECORD])
+
+    assert list_numbers(score) == [(1, 3), (1, 2), (9, 10), (1, 1)]
+    assert score.waiting == ("technician",)
+
+
+@pytest.mark.parametrize(("records", "extra"), [([], 0), ([STRAY_RECORD], 1)])
+def test_an_owner_with_no_gold_record_only_adds_extras(
+    tmp_path: Path, ability_slice: SchemaSlice, records: list[dict[str, object]], extra: int
+) -> None:
+    items = AbilityJob().load_items()
+    store_answer(tmp_path, items[1], build_effect_batch(records))
+
+    score = score_gold(load(tmp_path, BLAZE_GOLD, ability_slice), items, tmp_path)
+
+    assert list_numbers(score) == [(0, extra), (0, 0), (0, 0), (0, 0)]
+    assert score.precision.value == (0 if extra else None)
+
+
+@pytest.mark.parametrize(
+    ("field", "expected", "drafted", "is_right"),
+    [
+        ("hpThreshold", "0.3333", 0.33, True),
+        ("hpThreshold", "0.0625", 0.06, False),
+        ("statStages", "30", 33, False),
+        ("isOverworld", "true", True, True),
+        ("isOverworld", "true", False, False),
+    ],
+)
+def test_numbers_are_compared_by_their_kind(
+    tmp_path: Path,
+    ability_slice: SchemaSlice,
+    field: str,
+    expected: str,
+    drafted: object,
+    is_right: bool,
+) -> None:
+    text = (
+        HEADER + '[[owner]]\nid = "blaze"\n[[owner.record]]\nclass = "AbilityEffect"\n'
+        f'trigger = "passive"\n{field} = {expected}\n'
+    )
+    items = (build_ability_item("blaze"),)
+    store_answer(tmp_path, items[0], build_effect_batch([{"trigger": "passive", field: drafted}]))
+
+    score = score_gold(load(tmp_path, text, ability_slice), items, tmp_path)
+
+    assert score.precision.count == int(is_right)
+
+
+@pytest.mark.parametrize(
+    ("change", "is_right"), [({}, True), ({"target": "self"}, True), ({"target": "foe"}, False)]
+)
+def test_an_optional_field_is_right_when_absent_or_equal(
+    tmp_path: Path, ability_slice: SchemaSlice, change: dict[str, object], is_right: bool
+) -> None:
+    score = score_blaze(tmp_path, ability_slice, [{**FULL_RECORD, **change}])
+
+    assert score.precision.count == int(is_right)
+    assert score.coverage.count == 6
+
+
+def test_records_with_equal_facts_pair_by_scope(tmp_path: Path, ability_slice: SchemaSlice) -> None:
+    text = (
+        HEADER
+        + '[[owner]]\nid = "blaze"\n'
+        + "".join(
+            '[[owner.record]]\nclass = "AbilityEffect"\ntrigger = "passive"\n'
+            f'introducedIn = "generation-{number}"\n'
+            for number in ("iii", "v")
+        )
+    )
+    items = (build_ability_item("blaze"),)
+    drafted = [
+        {"trigger": "passive", "introducedIn": [("Generation", f"generation-{number}")]}
+        for number in ("v", "iv")
+    ]
+    store_answer(tmp_path, items[0], build_effect_batch(drafted))
+
+    score = score_gold(load(tmp_path, text, ability_slice), items, tmp_path)
+
+    assert list_numbers(score) == [(2, 2), (2, 2), (2, 2), (1, 2)]
+
+
+def test_edges_from_other_nodes_are_ignored(tmp_path: Path, ability_slice: SchemaSlice) -> None:
+    batch = build_effect_batch([POWER_RECORD])
+    stub = batch.stub_nodes[0].node_ref
+    incoming = tuple(
+        EdgeRecord(
+            property_iri=PKMN + name,
+            start=stub,
+            end=NodeRef(class_iri=batch.owner_nodes[0].class_iri, id=batch.owner_nodes[0].id),
+        )
+        for name in ("hasEffect", "evolvesTo")
+    )
+    items = AbilityJob().load_items()
+    store_answer(tmp_path, items[0], batch.model_copy(update={"edges": batch.edges + incoming}))
+
+    score = score_gold(load(tmp_path, BLAZE_GOLD, ability_slice), items, tmp_path)
+
+    assert score.precision.value == 1
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        ExtractionState.FAILED,
+        ExtractionState.REJECTED,
+        ExtractionState.GAP,
+        ExtractionState.STAYS_IN_TEXT,
+    ],
+)
+def test_an_unplanned_state_gives_no_record(
+    tmp_path: Path, ability_slice: SchemaSlice, state: ExtractionState
+) -> None:
+    score = score_blaze(tmp_path, ability_slice, [POWER_RECORD], state)
+
+    assert list_numbers(score)[:2] == [(0, 0), (0, 2)]
+    assert score.owners[0].states == (("blaze:effect:1", state),)
+
+
+def test_a_changed_input_waits_and_an_owner_with_no_input_is_listed(
+    tmp_path: Path, ability_slice: SchemaSlice
+) -> None:
+    store_answer(tmp_path, build_ability_item("blaze"), build_effect_batch([POWER_RECORD]))
+    changed: tuple[InputItem, ...] = (build_ability_item("blaze", "new text"),)
+
+    score = score_gold(load(tmp_path, BLAZE_GOLD, ability_slice), changed, tmp_path)
+
+    assert score.owners == ()
+    assert score.waiting == ("blaze",)
+    assert score.without_input == ("technician",)
+
+
+@pytest.mark.parametrize(
+    ("role", "condition", "is_right"),
+    [("hold", "other words", True), ("use", "while holding it", False)],
+)
+def test_free_text_counts_by_presence_and_edge_properties_by_value(
+    tmp_path: Path, role: str, condition: str, is_right: bool
+) -> None:
+    record = {
+        "evoTrigger": "trade",
+        "condition": condition,
+        "fromSpecies": [("PokemonSpecies", "feebas")],
+        "toSpecies": [("PokemonSpecies", "milotic")],
+        "requires": [("Item", "prism-scale", {"role": role})],
+        "introducedIn": [("Generation", "generation-v")],
+    }
+    items = build_items()
+    for item in items:
+        store_answer(tmp_path, item, build_effect_batch([record], PKMN + "Evolution"))
+    gold = load_gold_set(write_gold(tmp_path, FEEBAS_GOLD), FeebasJob(), prepare_feebas().slice_)
+    assert gold is not None
+
+    score = score_gold(gold, items, tmp_path)
+
+    assert list_numbers(score)[0] == (int(is_right), 1)

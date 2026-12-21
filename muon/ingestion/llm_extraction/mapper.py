@@ -41,6 +41,10 @@ class ExtractionState(StrEnum):
     REJECTED = "rejected"
 
 
+# The states whose stored batch holds records to plan and to score.
+PLANNED_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
+
+
 class DroppedRecordError(Exception):
     """A drafted record cannot be mapped. `note` says why."""
 

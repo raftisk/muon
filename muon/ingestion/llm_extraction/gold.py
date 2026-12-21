@@ -2,12 +2,14 @@
 
 Map: `load_gold_set` reads `gold/<job>.toml` of a universe and checks every record against
 the job's slice. The file models (`GoldFile`) mirror the TOML and the resolved types
-(`GoldSet`) carry IRIs and nodes.
+(`GoldSet`) carry IRIs and nodes. `score_gold` pairs the stored records of each gold owner
+with its gold records and returns a `GoldScore`.
 """
 
+import math
 import tomllib
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,9 +17,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from muon.files import TEXT_ENCODING
-from muon.ingestion.batch import NodeRef, PropertyValue
-from muon.ingestion.llm_extraction.job import Job
+from muon.ingestion.batch import GraphBatch, NodeRef, PropertyValue
+from muon.ingestion.llm_extraction.job import InputItem, Job, compute_input_hash
+from muon.ingestion.llm_extraction.mapper import (
+    EXTRACTED_BY,
+    PLANNED_STATES,
+    ExtractionState,
+)
 from muon.ingestion.llm_extraction.slice import ClassTerm, EdgeTerm, PropertyTerm, SchemaSlice
+from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ontology.model import extract_local_name
 
 GOLD_DIR_NAME = "gold"
@@ -25,6 +33,7 @@ GOLD_SUFFIX = ".toml"
 CLASS_KEY = "class"
 OPTIONAL_KEY = "optional"
 TARGET_ID_KEY = "id"
+NUMBER_TOLERANCE = 0.02
 
 
 class GoldError(Exception):
@@ -98,6 +107,115 @@ class GoldSet:
     scope_fields: tuple[str, ...]
     bar: GoldBar | None
     owners: tuple[GoldOwner, ...]
+
+
+@dataclass(frozen=True)
+class DraftedRecord:
+    node: NodeRef
+    facts: tuple[Fact, ...]
+    scope_facts: tuple[Fact, ...]
+
+
+@dataclass(frozen=True)
+class RecordMatch:
+    """A gold record and the drafted record paired with it.
+
+    `missing` holds the gold facts the draft lacks and `extra` the drafted facts the gold
+    record does not allow. Scope facts are counted apart.
+    """
+
+    gold: GoldRecord
+    drafted: DraftedRecord
+    missing: tuple[Fact, ...]
+    extra: tuple[Fact, ...]
+    missing_scope: tuple[Fact, ...]
+    extra_scope: tuple[Fact, ...]
+
+    @property
+    def is_right(self) -> bool:
+        return not self.missing and not self.extra
+
+    @property
+    def has_right_scope(self) -> bool:
+        return not self.missing_scope and not self.extra_scope
+
+    @property
+    def found_count(self) -> int:
+        """Return how many required gold facts the draft holds."""
+        missing = sum(
+            not gold_fact.is_optional and gold_fact.fact in self.missing
+            for gold_fact in self.gold.facts
+        )
+        return count_required(self.gold) - missing
+
+
+@dataclass(frozen=True)
+class OwnerScore:
+    """The records of 1 gold owner. `states` holds each input key with its state."""
+
+    id: str
+    states: tuple[tuple[str, ExtractionState], ...]
+    matches: tuple[RecordMatch, ...]
+    missing: tuple[GoldRecord, ...]
+    extra: tuple[DraftedRecord, ...]
+
+    @property
+    def has_errors(self) -> bool:
+        has_wrong = any(not match.is_right or not match.has_right_scope for match in self.matches)
+        return has_wrong or bool(self.missing or self.extra)
+
+
+@dataclass(frozen=True)
+class Ratio:
+    count: int
+    total: int
+
+    @property
+    def value(self) -> float | None:
+        return self.count / self.total if self.total else None
+
+
+@dataclass(frozen=True)
+class GoldScore:
+    """The counts pooled over the scored owners.
+
+    `waiting` are the owners with an input not answered yet, `without_input` those the job
+    has no input for.
+    """
+
+    scope_fields: tuple[str, ...]
+    bar: GoldBar | None
+    owners: tuple[OwnerScore, ...]
+    waiting: tuple[str, ...]
+    without_input: tuple[str, ...]
+
+    @property
+    def precision(self) -> Ratio:
+        drafted = sum(len(owner.matches) + len(owner.extra) for owner in self.owners)
+        return Ratio(len(self.list_right_matches()), drafted)
+
+    @property
+    def recall(self) -> Ratio:
+        gold = sum(len(owner.matches) + len(owner.missing) for owner in self.owners)
+        return Ratio(len(self.list_right_matches()), gold)
+
+    @property
+    def coverage(self) -> Ratio:
+        found = sum(match.found_count for owner in self.owners for match in owner.matches)
+        total = sum(
+            count_required(record)
+            for owner in self.owners
+            for record in (*(match.gold for match in owner.matches), *owner.missing)
+        )
+        return Ratio(found, total)
+
+    @property
+    def scope(self) -> Ratio:
+        right = self.list_right_matches()
+        return Ratio(sum(match.has_right_scope for match in right), len(right))
+
+    def list_right_matches(self) -> list[RecordMatch]:
+        return [match for owner in self.owners for match in owner.matches if match.is_right]
 
 
 @dataclass(frozen=True)
@@ -320,3 +438,184 @@ def read_edge_values(
         except ValueError as error:
             raise reader.place.build_error(edge.name, f"{name}: {error}") from error
     return values
+
+
+def score_gold(gold: GoldSet, items: Sequence[InputItem], folder: Path) -> GoldScore:
+    """Compare the stored answers of the job folder with the gold set.
+
+    Only the artifacts of gold owners are read. An owner is scored when every input it has
+    is answered for its current text.
+    """
+    owners: list[OwnerScore] = []
+    waiting: list[str] = []
+    without_input: list[str] = []
+    for owner in gold.owners:
+        inputs = [item for item in items if item.owner.id == owner.id]
+        if not inputs:
+            without_input.append(owner.id)
+            continue
+        artifacts = read_current_artifacts(folder, inputs)
+        if artifacts is None:
+            waiting.append(owner.id)
+            continue
+        owners.append(score_owner(owner, artifacts, gold.scope_terms))
+    return GoldScore(
+        scope_fields=gold.scope_fields,
+        bar=gold.bar,
+        owners=tuple(owners),
+        waiting=tuple(waiting),
+        without_input=tuple(without_input),
+    )
+
+
+def read_current_artifacts(folder: Path, items: Sequence[InputItem]) -> list[Artifact] | None:
+    """Return the artifact of every item, or `None` when one is absent or of an older text."""
+    artifacts = []
+    for item in items:
+        artifact = read_artifact(folder, item.key)
+        if artifact is None or artifact.input_hash != compute_input_hash(item):
+            return None
+        artifacts.append(artifact)
+    return artifacts
+
+
+def score_owner(
+    owner: GoldOwner, artifacts: Sequence[Artifact], scope_terms: frozenset[str]
+) -> OwnerScore:
+    drafted = {
+        record.node: record
+        for artifact in artifacts
+        if artifact.state in PLANNED_STATES and artifact.batch is not None
+        for record in read_drafted_records(artifact.batch, scope_terms)
+    }
+    records = tuple(drafted.values())
+    matches = pair_records(owner.records, records)
+    paired_gold = [match.gold for match in matches]
+    paired_nodes = {match.drafted.node for match in matches}
+    return OwnerScore(
+        id=owner.id,
+        states=tuple((artifact.key, artifact.state) for artifact in artifacts),
+        matches=matches,
+        missing=tuple(
+            record for record in owner.records if not any(record is done for done in paired_gold)
+        ),
+        extra=tuple(record for record in records if record.node not in paired_nodes),
+    )
+
+
+def read_drafted_records(
+    batch: GraphBatch, scope_terms: frozenset[str]
+) -> tuple[DraftedRecord, ...]:
+    """Return the owned nodes with their properties and outgoing edges as facts."""
+    records = []
+    for node in batch.owner_nodes:
+        facts = [
+            Fact(property_iri, value=value)
+            for property_iri, value in node.properties.items()
+            if property_iri != EXTRACTED_BY
+        ]
+        facts += [
+            Fact(edge.property_iri, target=edge.end, properties=edge.properties)
+            for edge in batch.edges
+            if edge.start == node.node_ref and edge.property_iri != EXTRACTED_BY
+        ]
+        records.append(
+            DraftedRecord(
+                node=node.node_ref,
+                facts=tuple(fact for fact in facts if fact.term_iri not in scope_terms),
+                scope_facts=tuple(fact for fact in facts if fact.term_iri in scope_terms),
+            )
+        )
+    return tuple(records)
+
+
+def pair_records(
+    gold_records: Sequence[GoldRecord], drafted_records: Sequence[DraftedRecord]
+) -> tuple[RecordMatch, ...]:
+    """Join each record at most once within its class, the best pairs first.
+
+    Right pairs come first, then the pairs with the most shared required facts, then those
+    with equal scope, then file order. Records with no shared fact stay unpaired.
+    """
+    candidates = []
+    for gold_index, gold in enumerate(gold_records):
+        for drafted_index, drafted in enumerate(drafted_records):
+            if gold.class_iri != drafted.node.class_iri:
+                continue
+            match = match_facts(gold, drafted)
+            if match.found_count:
+                rank = (not match.is_right, -match.found_count, not match.has_right_scope)
+                candidates.append((rank, gold_index, drafted_index, match))
+    paired: list[tuple[int, int, RecordMatch]] = []
+    for _, gold_index, drafted_index, match in sorted(candidates, key=lambda entry: entry[:3]):
+        if any(gold_index == used or drafted_index == taken for used, taken, _ in paired):
+            continue
+        paired.append((gold_index, drafted_index, match))
+    return tuple(match for _, _, match in sorted(paired, key=lambda entry: entry[0]))
+
+
+def match_facts(gold: GoldRecord, drafted: DraftedRecord) -> RecordMatch:
+    """Compare the facts of 2 records.
+
+    An optional field may be absent. When the draft holds it, it must hold all of it.
+    """
+    unused = list(drafted.facts)
+    unmatched: list[GoldFact] = []
+    for gold_fact in gold.facts:
+        found = next((fact for fact in unused if is_same_fact(gold_fact, fact)), None)
+        if found is None:
+            unmatched.append(gold_fact)
+        else:
+            unused.remove(found)
+    drafted_terms = {fact.term_iri for fact in drafted.facts}
+    missing = tuple(
+        gold_fact.fact
+        for gold_fact in unmatched
+        if not gold_fact.is_optional or gold_fact.fact.term_iri in drafted_terms
+    )
+    missing_scope, extra_scope = compare_scope(gold.scope_facts, drafted.scope_facts)
+    return RecordMatch(gold, drafted, missing, tuple(unused), missing_scope, extra_scope)
+
+
+def compare_scope(
+    expected: Sequence[Fact], drafted: Sequence[Fact]
+) -> tuple[tuple[Fact, ...], tuple[Fact, ...]]:
+    """Return the scope facts that are missing and those that are extra."""
+    missing = tuple(
+        fact
+        for fact in expected
+        if not any(is_same_fact(GoldFact(fact, False, False), other) for other in drafted)
+    )
+    extra = tuple(
+        other
+        for other in drafted
+        if not any(is_same_fact(GoldFact(fact, False, False), other) for fact in expected)
+    )
+    return missing, extra
+
+
+def is_same_fact(gold_fact: GoldFact, drafted: Fact) -> bool:
+    """Whether a drafted fact states the gold one. Free text is compared by presence."""
+    expected = gold_fact.fact
+    if expected.term_iri != drafted.term_iri or expected.target != drafted.target:
+        return False
+    if expected.target is None:
+        return gold_fact.is_free_text or is_same_value(expected.value, drafted.value)
+    return expected.properties.keys() == drafted.properties.keys() and all(
+        is_same_value(value, drafted.properties[name])
+        for name, value in expected.properties.items()
+    )
+
+
+def is_same_value(expected: PropertyValue | None, drafted: PropertyValue | None) -> bool:
+    """Compare 2 values. Decimals may differ by `NUMBER_TOLERANCE` of the larger one."""
+    if isinstance(expected, bool) or isinstance(drafted, bool):
+        return type(expected) is type(drafted) and expected == drafted
+    if isinstance(expected, int | float) and isinstance(drafted, int | float):
+        if isinstance(expected, float) or isinstance(drafted, float):
+            return math.isclose(expected, drafted, rel_tol=NUMBER_TOLERANCE)
+    return expected == drafted
+
+
+def count_required(record: GoldRecord) -> int:
+    return sum(not gold_fact.is_optional for gold_fact in record.facts)
