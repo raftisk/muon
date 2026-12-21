@@ -24,6 +24,7 @@ from muon.ingestion.llm_extraction.store import (
     read_artifact,
     read_artifacts,
     read_pending,
+    resolve_job_folder,
 )
 from muon.llm.batch import build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
@@ -152,17 +153,22 @@ async def test_a_failed_call_is_stored_and_retried_alone(
     assert provider.chat_keys == [KEYS[1]]
 
 
-async def test_a_slice_change_calls_nothing_and_counts_stale(
+async def test_a_new_prompt_hash_uses_its_own_folder_and_calls_every_input(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
-    await run(FakeProvider(), tmp_path, prepared)
+    edited = replace(prepared, prompt_hash="f" * 64)
+    old_folder, new_folder = (
+        resolve_job_folder(tmp_path, job.job, job.prompt_label, "m") for job in (prepared, edited)
+    )
+    await run(FakeProvider(), old_folder, prepared)
+    first = read_files(old_folder)
     provider = FakeProvider()
 
-    report = await run(provider, tmp_path, replace(prepared, slice_hash="new"))
+    await run(provider, new_folder, edited)
 
-    assert provider.chat_keys == []
-    assert report.stale == len(KEYS)
-    assert all(artifact.slice_hash == prepared.slice_hash for artifact in read_artifacts(tmp_path))
+    assert sorted(provider.chat_keys) == list(KEYS)
+    assert read_files(old_folder) == first
+    assert {artifact.prompt_hash for artifact in read_artifacts(new_folder)} == {"f" * 64}
 
 
 @pytest.mark.parametrize(

@@ -170,6 +170,7 @@ from muon.ingestion.llm_extraction.store import (
     ARTIFACT_ROOT,
     StoreError,
     build_report,
+    find_other_pending,
     read_artifacts,
     read_prices,
     resolve_job_folder,
@@ -1557,7 +1558,6 @@ async def run_extract_plan(
 
 def format_extract_report(report: ExtractReport) -> list[str]:
     lines = [f"inputs {state}: {count}" for state, count in report.states.items()]
-    lines.append(f"stale: {report.stale}")
     lines.extend(
         f"{name.replace('_', ' ')}: {count}" for name, count in report.tokens.model_dump().items()
     )
@@ -1579,10 +1579,11 @@ def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarg
     ontology_dir = settings.ontology.ontology_dir
     job = factory(JobContext(ontology_dir=ontology_dir, data_dir=PROJECT_ROOT / "data"))
     llm_settings = LLMSettings()
+    prepared = prepare_job(job, load_slice_sources(ontology_dir, job.universe))
     return ExtractTarget(
-        prepared=prepare_job(job, load_slice_sources(ontology_dir, job.universe)),
+        prepared=prepared,
         llm_settings=llm_settings,
-        folder=resolve_job_folder(ARTIFACT_ROOT, job, llm_settings.model),
+        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, llm_settings.model),
     )
 
 
@@ -1601,11 +1602,12 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
         return EXIT_FAILURE
     try:
         target = build_extract_target(settings, factory)
+        for path in find_other_pending(target.folder):
+            STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:
             header, missing = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
             report = build_report(
                 read_artifacts(target.folder),
-                target.prepared.slice_hash,
                 read_prices(target.llm_settings),
             )
             extra = format_extract_plan(header, missing, PLAN_ROOT)

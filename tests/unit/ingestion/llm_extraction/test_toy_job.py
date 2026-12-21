@@ -43,7 +43,6 @@ ANSWER = {
 class ToyJob:
     name = "toy_gadgets"
     universe = TOY_UNIVERSE
-    prompt_version = "v1"
     slice_spec = SliceSpec(
         classes=(
             ClassSlice(

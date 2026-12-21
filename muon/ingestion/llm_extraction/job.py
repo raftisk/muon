@@ -116,7 +116,6 @@ class Job(Protocol):
 
     name: str
     universe: str
-    prompt_version: str
     slice_spec: SliceSpec
     policy: WritePolicy
     instructions_path: Path

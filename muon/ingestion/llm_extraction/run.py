@@ -7,7 +7,6 @@ calls no model.
 """
 
 import asyncio
-import hashlib
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
@@ -35,7 +34,11 @@ from muon.ingestion.llm_extraction.mapper import (
     format_extracted_by,
     map_draft,
 )
-from muon.ingestion.llm_extraction.prompt import build_messages
+from muon.ingestion.llm_extraction.prompt import (
+    PROMPT_LABEL_LENGTH,
+    build_messages,
+    compute_prompt_hash,
+)
 from muon.ingestion.llm_extraction.slice import (
     SchemaSlice,
     SliceSources,
@@ -101,9 +104,13 @@ class PreparedJob:
     job: Job
     slice_: SchemaSlice
     slice_text: str
-    slice_hash: str
+    prompt_hash: str
     draft_model: type[BaseModel]
     schema: Mapping[str, Any]
+
+    @property
+    def prompt_label(self) -> str:
+        return self.prompt_hash[:PROMPT_LABEL_LENGTH]
 
 
 @dataclass(frozen=True)
@@ -129,7 +136,6 @@ class CallRecord:
 
     item: InputItem
     mode: CallMode
-    slice_hash: str
 
 
 @dataclass(frozen=True)
@@ -141,18 +147,17 @@ class Estimate:
 
 
 def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
-    """Check the job and build its slice, draft model, schema and slice hash."""
+    """Check the job and build its slice, draft model, schema and prompt hash."""
     check_job(job, sources.model)
     slice_ = build_slice(job.slice_spec, sources)
     slice_text = render_slice_text(slice_, job.rule_rows, job.stays_in_text_rows)
     draft_model = build_draft_model(slice_, tuple(job.stays_in_text_rows))
     schema = build_draft_schema(draft_model)
-    hashed = slice_text + json.dumps(schema, sort_keys=True)
     return PreparedJob(
         job=job,
         slice_=slice_,
         slice_text=slice_text,
-        slice_hash=hashlib.sha256(hashed.encode()).hexdigest(),
+        prompt_hash=compute_prompt_hash(job, slice_text, schema),
         draft_model=draft_model,
         schema=schema,
     )
@@ -188,9 +193,8 @@ def finish_item(
     artifact = Artifact(
         key=call.item.key,
         input_hash=compute_input_hash(call.item),
-        slice_hash=call.slice_hash,
         job=job.name,
-        prompt_version=job.prompt_version,
+        prompt_hash=prepared.prompt_hash,
         model=context.settings.model,
         mode=call.mode,
         messages=tuple(
@@ -244,7 +248,9 @@ def read_answer(
     draft = message.parsed
     if draft is None:
         return {"failure": EMPTY_DRAFT_REASON}
-    extracted_by = format_extracted_by(job.name, job.prompt_version, context.settings.model)
+    extracted_by = format_extracted_by(
+        job.name, context.prepared.prompt_label, context.settings.model
+    )
     mapped = map_draft(draft, context.prepared.slice_, job, extracted_by)
     state = decide_state(
         mapped,
@@ -280,7 +286,7 @@ async def run_direct(
     async def call_and_finish(item: InputItem) -> None:
         async with limit:
             outcome = await call_model(context, item)
-        call = CallRecord(item, CallMode.DIRECT, context.prepared.slice_hash)
+        call = CallRecord(item, CallMode.DIRECT)
         finish_item(context, call, outcome)
 
     async with asyncio.TaskGroup() as tasks:
@@ -394,7 +400,7 @@ async def submit_items(context: RunContext, items: Sequence[InputItem]) -> Pendi
         for item in items
     ]
     batch = await submit_batch(context.client, lines)
-    pending = PendingBatch(batch_id=batch.id, slice_hash=prepared.slice_hash, inputs=tuple(items))
+    pending = PendingBatch(batch_id=batch.id, inputs=tuple(items))
     write_pending(context.folder, pending)
     return pending
 
@@ -431,7 +437,7 @@ async def collect_batch(context: RunContext, pending: PendingBatch, poll_interva
         outcome = (
             CallFailure(missing_reason) if output is None else read_batch_output(context, output)
         )
-        finish_item(context, CallRecord(item, CallMode.BATCH, pending.slice_hash), outcome)
+        finish_item(context, CallRecord(item, CallMode.BATCH), outcome)
     delete_pending(context.folder)
 
 
@@ -454,7 +460,7 @@ def write_summaries(context: RunContext) -> RunReport:
     """Rewrite the ledger and the report from the artifacts of the folder."""
     artifacts = read_artifacts(context.folder)
     write_ledger(context.folder, build_ledger(context.prepared.job.load_items(), artifacts))
-    report = build_report(artifacts, context.prepared.slice_hash, read_prices(context.settings))
+    report = build_report(artifacts, read_prices(context.settings))
     write_report(context.folder, report)
     return report
 

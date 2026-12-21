@@ -1,6 +1,6 @@
 """The files of 1 job folder: an artifact per input, the ledger, the report and a pending batch.
 
-A job folder is `<root>/<universe>/<job>/<prompt version>/<model>/`. Every file is JSON with
+A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`. Every file is JSON with
 sorted keys and holds no time of its own, so equal inputs and responses give equal files.
 
 Map: `Artifact` and `should_skip` (the item files), `LedgerEntry` (`ledger.json`), `Prices`
@@ -67,9 +67,8 @@ class Artifact(StoreModel):
 
     key: str
     input_hash: str
-    slice_hash: str
     job: str
-    prompt_version: str
+    prompt_hash: str
     model: str
     mode: CallMode
     messages: tuple[Mapping[str, Any], ...]
@@ -107,22 +106,26 @@ class RunReport(StoreModel):
     """The artifacts of 1 job folder. `cost` is `None` when no price is set."""
 
     states: Mapping[str, int]
-    stale: int
     tokens: ArtifactUsage
     cost: float | None
     has_prices: bool
 
 
 class PendingBatch(StoreModel):
-    """A submitted batch: its id, and the inputs and slice hash its lines were built from."""
+    """A submitted batch: its id and the inputs its lines were built from."""
 
     batch_id: str
-    slice_hash: str
     inputs: tuple[InputItem, ...]
 
 
-def resolve_job_folder(root: Path, job: Job, model: str) -> Path:
-    return root / job.universe / job.name / job.prompt_version / build_node_id(model)
+def resolve_job_folder(root: Path, job: Job, prompt_label: str, model: str) -> Path:
+    return root / job.universe / job.name / prompt_label / build_node_id(model)
+
+
+def find_other_pending(folder: Path) -> tuple[Path, ...]:
+    """Return the pending batch files of the same job and model under other prompts."""
+    paths = folder.parent.parent.glob(f"*/{folder.name}/{PENDING_FILE_NAME}")
+    return tuple(sorted(path for path in paths if path.parent != folder))
 
 
 def build_item_path(folder: Path, key: str) -> Path:
@@ -208,17 +211,14 @@ def add_usage(usages: Sequence[ArtifactUsage]) -> ArtifactUsage:
     )
 
 
-def build_report(
-    artifacts: Sequence[Artifact], slice_hash: str, prices: Prices | None
-) -> RunReport:
-    """Sum the artifacts. `stale` counts those drafted with another slice."""
+def build_report(artifacts: Sequence[Artifact], prices: Prices | None) -> RunReport:
+    """Sum the states, tokens and cost of the artifacts."""
     counts = Counter(artifact.state for artifact in artifacts)
     cost = None
     if prices is not None:
         cost = sum(compute_cost(artifact.usage, prices, artifact.mode) for artifact in artifacts)
     return RunReport(
         states={state.value: counts[state] for state in ExtractionState},
-        stale=sum(1 for artifact in artifacts if artifact.slice_hash != slice_hash),
         tokens=add_usage([artifact.usage for artifact in artifacts]),
         cost=cost,
         has_prices=prices is not None,
