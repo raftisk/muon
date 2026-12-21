@@ -154,8 +154,14 @@ from muon.ingestion.bulbapedia.species.run import (
     PAGE_TYPE as PARSE_PAGE_TYPE,
 )
 from muon.ingestion.llm_extraction.draft import DraftSchemaError
+from muon.ingestion.llm_extraction.gold import (
+    GoldError,
+    GoldSet,
+    build_gold_path,
+    load_gold_set,
+)
 from muon.ingestion.llm_extraction.job import JobContext, JobError, JobFactory
-from muon.ingestion.llm_extraction.report import RunSummary
+from muon.ingestion.llm_extraction.report import RunSummary, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunContext,
@@ -264,6 +270,7 @@ SUBMIT_QUESTION = "Submit the batch? [y/N] "
 EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
 NO_PRICE_MESSAGE = "no price set"
 NO_ITEMS_MESSAGE = "0 items called"
+NO_GOLD_MESSAGE = "gold: no gold set for this job"
 NO_JOBS_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
@@ -341,6 +348,7 @@ EXTRACT_ERRORS = (
     OntologyError,
     ABoxError,
     UniverseError,
+    GoldError,
 )
 
 
@@ -1513,7 +1521,15 @@ def ask_confirmation(display: ExtractDisplay, estimate: str) -> bool:
     return answer.strip().lower() in CONFIRM_ANSWERS
 
 
-async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> RunOutcome:
+def load_job_gold(settings: Settings, prepared: PreparedJob) -> GoldSet | None:
+    job = prepared.job
+    path = build_gold_path(settings.universes.universes_dir, job.universe, job.name)
+    return load_gold_set(path, job, prepared.slice_)
+
+
+async def run_extract(
+    target: ExtractTarget, arguments: argparse.Namespace, gold: GoldSet | None
+) -> RunOutcome:
     """Call the model for the selected inputs, directly or through 1 batch."""
     items = select_items(target.prepared, target.folder, arguments.item_keys)
     async with create_client(target.llm_settings) as client:
@@ -1526,6 +1542,7 @@ async def run_extract(target: ExtractTarget, arguments: argparse.Namespace) -> R
                 progress=display,
                 source=arguments.source,
                 started_at=datetime.now(UTC),
+                gold=gold,
             )
             if not arguments.is_batch:
                 return await run_direct(context, items)
@@ -1565,6 +1582,17 @@ def format_extract_report(summary: RunSummary) -> list[str]:
     cost = NO_PRICE_MESSAGE if summary.cost is None else f"{summary.cost:.4f}"
     lines.append(f"cost: {cost}")
     return lines
+
+
+def format_extract_score(outcome: RunOutcome) -> list[str]:
+    if outcome.score is None:
+        return [NO_GOLD_MESSAGE]
+    return [*render_score_summary(outcome.score), f"evaluation: {outcome.evaluation_path}"]
+
+
+def warn_unmatched_gold(outcome: RunOutcome) -> None:
+    for owner_id in () if outcome.score is None else outcome.score.without_input:
+        STDERR.print(f"warning: gold owner {owner_id} has no input in this job", soft_wrap=True)
 
 
 def format_extract_plan(
@@ -1610,8 +1638,10 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
             counts: list[str] = []
             details = format_extract_plan(header, missing, PLAN_ROOT)
         else:
-            outcome = asyncio.run(run_extract(target, arguments))
-            counts = format_extract_report(outcome.summary)
+            gold = load_job_gold(settings, target.prepared)
+            outcome = asyncio.run(run_extract(target, arguments, gold))
+            warn_unmatched_gold(outcome)
+            counts = [*format_extract_report(outcome.summary), *format_extract_score(outcome)]
             report_line = (
                 NO_ITEMS_MESSAGE
                 if outcome.report_path is None

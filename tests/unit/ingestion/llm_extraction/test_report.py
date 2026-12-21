@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -6,17 +7,30 @@ from typing import Any
 import pytest
 
 from muon.ingestion.batch import EdgeRecord, NodeRecord, NodeRef
+from muon.ingestion.llm_extraction.gold import GoldBar, GoldScore, load_gold_set, score_gold
 from muon.ingestion.llm_extraction.job import MapNote, MappedRecord
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.report import (
+    EvaluationInput,
     FolderCounts,
     RunReportInput,
+    render_evaluation,
     render_run_report,
+    render_score_summary,
     summarize_run,
     write_run_report,
 )
 from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, CallMode, Prices
 from muon.validation.report import Violation
+from tests.unit.ingestion.llm_extraction.gold_fakes import (
+    BLAZE_GOLD,
+    AbilityJob,
+    build_ability_item,
+    build_ability_slice,
+    build_effect_batch,
+    store_answer,
+    write_gold,
+)
 
 PKMN = "https://muon.dev/ns/pkmn#"
 PRICES = Prices(input=2.0, cached_input=1.0, output=8.0, batch_discount=0.5)
@@ -213,3 +227,124 @@ def test_the_file_is_named_by_the_start_of_the_run(tmp_path: Path) -> None:
 
     assert path == tmp_path / "runs" / "20261222-101500.md"
     assert path.read_text("utf-8") == render_run_report(report)
+
+
+OTHER_OWNERS_GOLD = "".join(
+    f'\n[[owner]]\nid = "{owner_id}"\n[[owner.record]]\nclass = "AbilityEffect"\n'
+    'trigger = "passive"\n'
+    for owner_id in ("intimidate", "hustle", "volt-absorb")
+)
+DRAFTED = [
+    {
+        "powerMultiplier": 1.5,
+        "hpThreshold": 0.33,
+        "trigger": "on_attack",
+        "triggeredBy": [("Type", "fire")],
+        "introducedIn": [("Generation", "generation-iii")],
+        "lastValidIn": [("Generation", "generation-v")],
+    },
+    {
+        "statMultiplier": 1.5,
+        "affectsStat": [("Stat", "attack")],
+        "hpThreshold": 0.3333,
+        "trigger": "on_attack",
+        "target": "foe",
+        "triggeredBy": [("Type", "fire")],
+        "introducedIn": [("Generation", "generation-v")],
+    },
+    {"damageMultiplier": 1.5, "trigger": "on_attack"},
+]
+
+
+def build_score(folder: Path) -> GoldScore:
+    job = AbilityJob()
+    items = tuple(
+        build_ability_item(owner) for owner in ("blaze", "technician", "intimidate", "hustle")
+    )
+    store_answer(folder, items[0], build_effect_batch(DRAFTED))
+    store_answer(folder, items[1], None, ExtractionState.STAYS_IN_TEXT)
+    store_answer(folder, items[2], None, ExtractionState.FAILED)
+    path = write_gold(folder, BLAZE_GOLD + OTHER_OWNERS_GOLD)
+    gold = load_gold_set(path, job, build_ability_slice())
+    assert gold is not None
+    return score_gold(gold, items, folder)
+
+
+def build_evaluation(score: GoldScore) -> EvaluationInput:
+    return EvaluationInput(
+        job="ability-effect", model="test-model", prompt_label="aaaaaaaa", score=score
+    )
+
+
+GOLDEN_EVALUATION = """\
+# Gold evaluation
+
+Job ability-effect, model test-model, prompt aaaaaaaa.
+
+```text
+gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input
+  precision 0.33 (1 of 3 written records are right)
+  recall 0.33 (1 of 3 gold records are found)
+  coverage 0.82 (9 of 11 gold facts are found)
+  scope 0.00 (0 of 1 right records have the right introducedIn, lastValidIn)
+  no bar set
+```
+
+## blaze
+
+Inputs: `blaze:effect:1` extracted.
+
+Right:
+- AbilityEffect `drafted-1`: hpThreshold 0.33, powerMultiplier 1.5, trigger on_attack, \
+triggeredBy Type `fire`, introducedIn Generation `generation-iii`, lastValidIn Generation \
+`generation-v`
+  - lastValidIn: expected Generation `generation-iv`, drafted Generation `generation-v`
+
+Wrong:
+- AbilityEffect `drafted-2`: hpThreshold 0.3333, statMultiplier 1.5, target foe, trigger \
+on_attack, affectsStat Stat `attack`, triggeredBy Type `fire`, introducedIn Generation \
+`generation-v`
+  - affectsStat: missing Stat `special-attack`
+  - target: expected self or nothing, drafted foe
+
+Extra:
+- AbilityEffect `drafted-3`: damageMultiplier 1.5, trigger on_attack
+
+## intimidate
+
+Inputs: `intimidate:effect:1` failed.
+
+Missing:
+- AbilityEffect: trigger passive
+
+## Owners without errors
+
+- technician: `technician:effect:1` stays_in_text, right records 0
+
+## Not scored
+
+No answer yet: hustle.
+No input: volt-absorb.
+"""
+
+
+def test_the_evaluation_shows_every_kind_of_record(tmp_path: Path) -> None:
+    assert render_evaluation(build_evaluation(build_score(tmp_path))) == GOLDEN_EVALUATION
+
+
+def test_the_bar_line_judges_the_numbers_it_sets(tmp_path: Path) -> None:
+    score = build_score(tmp_path)
+    marked = replace(score, bar=GoldBar(precision=0.0, recall=0.8))
+    unscored = replace(score, owners=(), bar=GoldBar(scope=0.9))
+
+    assert render_score_summary(score)[-1] == "  no bar set"
+    assert render_score_summary(marked)[-1] == "  bar: precision pass (0.00), recall fail (0.80)"
+    assert render_score_summary(unscored)[-1] == "  bar: scope n/a (0.90)"
+
+
+def test_a_run_report_with_a_score_has_a_gold_section(tmp_path: Path) -> None:
+    score = build_score(tmp_path)
+    report = replace(build_input(build_artifacts(), None), score=score)
+
+    summary = "\n".join(render_score_summary(score))
+    assert f"## Gold\n\n```text\n{summary}\n```\n\n## Folder" in render_run_report(report)

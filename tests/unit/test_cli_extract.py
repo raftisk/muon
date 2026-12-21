@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Self
@@ -6,10 +7,11 @@ import pytest
 from pydantic import SecretStr
 
 from muon import cli
-from muon.config import Neo4jSettings, Settings
+from muon.config import DEFAULT_UNIVERSES_DIR, Neo4jSettings, Settings, UniverseSettings
 from muon.ingestion.llm_extraction.run import PreparedJob
 from muon.ingestion.plan import PlanContext, PlanHeader, PlanTotals
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, JOB_NAME, FeebasJob
+from tests.unit.ingestion.llm_extraction.gold_fakes import FEEBAS_GOLD
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_client,
@@ -20,12 +22,23 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 COMMAND = ["extract", "bulbapedia", JOB_NAME]
 
 
+@pytest.fixture
+def universes_dir(tmp_path: Path) -> Path:
+    """A copy of the plugin with no gold set, so a test writes its own."""
+    root = tmp_path / "universes"
+    shutil.copytree(
+        DEFAULT_UNIVERSES_DIR / "pkmn", root / "pkmn", ignore=shutil.ignore_patterns("gold")
+    )
+    return root
+
+
 @pytest.fixture(autouse=True)
-def settings(monkeypatch: pytest.MonkeyPatch) -> None:
+def settings(monkeypatch: pytest.MonkeyPatch, universes_dir: Path) -> None:
     loaded = Settings(
         neo4j=Neo4jSettings(
             uri="neo4j://x", username="neo4j", password=SecretStr("secret"), _env_file=None
-        )
+        ),
+        universes=UniverseSettings(universes_dir=universes_dir),
     )
     monkeypatch.setattr(cli, "get_settings", lambda: loaded)
     monkeypatch.setattr(cli, "LLMSettings", build_settings)
@@ -166,3 +179,81 @@ def test_plan_hands_the_job_to_the_planner_with_no_call(
     assert "run-1" in output
     assert "no artifact: gone" in output
     assert provider.chat_keys == []
+
+
+def write_job_gold(universes_dir: Path, text: str = FEEBAS_GOLD) -> None:
+    path = universes_dir / "pkmn" / "gold" / f"{JOB_NAME}.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_a_run_prints_the_gold_score(
+    provider: FakeProvider,
+    universes_dir: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_job_gold(universes_dir, FEEBAS_GOLD + '\n[[owner]]\nid = "nobody"\n')
+
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+
+    captured = capsys.readouterr()
+    assert "gold: 1 of 2 owners scored, 1 with no input" in captured.out
+    assert f"evaluation: {build_folder(tmp_path) / 'evaluation.md'}" in captured.out
+    assert "warning: gold owner nobody has no input in this job" in captured.err
+
+
+def test_a_run_with_no_gold_set_says_so(
+    provider: FakeProvider, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+
+    assert cli.NO_GOLD_MESSAGE in capsys.readouterr().out
+
+
+def test_a_broken_gold_file_stops_the_run_before_any_call(
+    provider: FakeProvider, universes_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_job_gold(universes_dir, FEEBAS_GOLD.replace("condition =", "weather ="))
+
+    assert cli.main(COMMAND) == cli.EXIT_FAILURE
+
+    assert "field 'weather'" in capsys.readouterr().err
+    assert provider.chat_keys == []
+
+
+def test_plan_ignores_a_broken_gold_file(
+    provider: FakeProvider, universes_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def plan_nothing(*args: object) -> tuple[None, tuple[str, ...]]:
+        return None, ()
+
+    write_job_gold(universes_dir, "not toml [")
+    monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
+    monkeypatch.setattr(cli, "plan_job", plan_nothing)
+
+    assert cli.main([*COMMAND, "--plan"]) == cli.EXIT_SUCCESS
+
+
+def test_a_gold_edit_keeps_the_folder_and_a_failed_bar_succeeds(
+    provider: FakeProvider,
+    universes_dir: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_job_gold(universes_dir)
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+    write_job_gold(
+        universes_dir,
+        FEEBAS_GOLD.replace('"trade"', '"level"').replace(
+            "[[owner]]\n", "[bar]\nrecall = 1.0\n\n[[owner]]\n", 1
+        ),
+    )
+    capsys.readouterr()
+
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+
+    output = capsys.readouterr().out
+    assert "bar: recall fail (1.00)" in output
+    assert f"artifact folder: {build_folder(tmp_path)}" in output
+    assert len(provider.chat_keys) == 1

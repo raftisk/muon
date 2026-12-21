@@ -16,6 +16,7 @@ from muon.ingestion.llm_extraction.slice import SchemaSlice
 from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob
 from tests.unit.ingestion.llm_extraction.gold_fakes import (
     BLAZE_GOLD,
+    FEEBAS_GOLD,
     AbilityJob,
     build_ability_item,
     build_ability_slice,
@@ -29,22 +30,6 @@ HEADER = 'scope_fields = ["introducedIn", "lastValidIn"]\n'
 RECORD_HEAD = (
     HEADER + '[[owner]]\nid = "x"\n[[owner.record]]\nclass = "AbilityEffect"\n'
     'trigger = "passive"\n[[owner.record]]\nclass = "AbilityEffect"\n'
-)
-FEEBAS_GOLD = (
-    HEADER
-    + """
-[[owner]]
-id = "feebas"
-
-[[owner.record]]
-class = "Evolution"
-fromSpecies = "feebas"
-toSpecies = "milotic"
-evoTrigger = "trade"
-requires = [{ id = "prism-scale", role = "hold" }]
-condition = "while holding it"
-introducedIn = "generation-v"
-"""
 )
 
 

@@ -1,11 +1,13 @@
-"""The Markdown report of 1 run: what the model drafted and what code made of it.
+"""The Markdown reports of a job folder: 1 per run and the evaluation against the gold set.
 
 Map: `summarize_run` sums the artifacts of a run, `render_run_report` writes the text and
-`write_run_report` stores it under `runs/` in the job folder.
+`write_run_report` stores it under `runs/`. `render_score_summary` gives the lines of a
+`GoldScore`, and `write_evaluation` stores them with each owner's records in `evaluation.md`,
+which holds no time, so equal inputs give equal files.
 """
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +15,16 @@ from pathlib import Path
 from muon.files import write_text_atomically
 from muon.ingestion.batch import EdgeRecord, NodeRef, PropertyValue
 from muon.ingestion.llm_extraction.draft import PROPOSALS_FIELD, STAYS_IN_TEXT_FIELD
+from muon.ingestion.llm_extraction.gold import (
+    DraftedRecord,
+    Fact,
+    GoldBar,
+    GoldRecord,
+    GoldScore,
+    OwnerScore,
+    Ratio,
+    RecordMatch,
+)
 from muon.ingestion.llm_extraction.job import MappedRecord
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.store import (
@@ -38,6 +50,9 @@ STATE_ORDER = (
 RUNS_DIR_NAME = "runs"
 REPORT_SUFFIX = ".md"
 NO_PRICE_MESSAGE = "no price set"
+EVALUATION_FILE_NAME = "evaluation.md"
+NO_VALUE = "n/a"
+NO_BAR_MESSAGE = "no bar set"
 
 
 @dataclass(frozen=True)
@@ -72,6 +87,15 @@ class RunReportInput:
     artifacts: Sequence[Artifact]
     summary: RunSummary
     folder: FolderCounts
+    score: GoldScore | None = None
+
+
+@dataclass(frozen=True)
+class EvaluationInput:
+    job: str
+    model: str
+    prompt_label: str
+    score: GoldScore
 
 
 def summarize_run(artifacts: Sequence[Artifact], prices: Prices | None) -> RunSummary:
@@ -96,6 +120,7 @@ def render_run_report(report: RunReportInput) -> str:
     sections = [
         render_header(report),
         *(render_item(artifact) for artifact in ordered),
+        *([] if report.score is None else [render_gold_section(report.score)]),
         render_footer(report.folder),
     ]
     return "\n\n".join(sections) + "\n"
@@ -200,6 +225,189 @@ def render_footer(counts: FolderCounts) -> str:
         f"## Folder\n\nInputs {counts.inputs}, answered {counts.answered}, "
         f"failed {counts.failed}, no answer {counts.unanswered}."
     )
+
+
+def render_gold_section(score: GoldScore) -> str:
+    return f"## Gold\n\n{render_summary_block(score)}"
+
+
+def render_summary_block(score: GoldScore) -> str:
+    lines = "\n".join(render_score_summary(score))
+    return f"```text\n{lines}\n```"
+
+
+def render_score_summary(score: GoldScore) -> list[str]:
+    """Return the owner counts, the 4 numbers and the bar result."""
+    total = len(score.owners) + len(score.waiting) + len(score.without_input)
+    head = f"gold: {len(score.owners)} of {total} owners scored"
+    if score.waiting:
+        head = f"{head}, {len(score.waiting)} with no answer yet"
+    if score.without_input:
+        head = f"{head}, {len(score.without_input)} with no input"
+    scope_names = ", ".join(score.scope_fields) or "scope fields"
+    numbers = [
+        ("precision", score.precision, "written records are right"),
+        ("recall", score.recall, "gold records are found"),
+        ("coverage", score.coverage, "gold facts are found"),
+        ("scope", score.scope, f"right records have the right {scope_names}"),
+    ]
+    lines = [
+        f"  {name} {format_ratio(ratio)} ({ratio.count} of {ratio.total} {meaning})"
+        for name, ratio, meaning in numbers
+    ]
+    return [head, *lines, f"  {render_bar(score)}"]
+
+
+def format_ratio(ratio: Ratio) -> str:
+    return NO_VALUE if ratio.value is None else f"{ratio.value:.2f}"
+
+
+def render_bar(score: GoldScore) -> str:
+    bar = score.bar or GoldBar()
+    judged = [
+        ("precision", score.precision, bar.precision),
+        ("recall", score.recall, bar.recall),
+        ("scope", score.scope, bar.scope),
+    ]
+    verdicts = [
+        f"{name} {judge_ratio(ratio, mark)} ({mark:.2f})"
+        for name, ratio, mark in judged
+        if mark is not None
+    ]
+    return f"bar: {', '.join(verdicts)}" if verdicts else NO_BAR_MESSAGE
+
+
+def judge_ratio(ratio: Ratio, mark: float) -> str:
+    if ratio.value is None:
+        return NO_VALUE
+    return "pass" if ratio.value >= mark else "fail"
+
+
+def render_evaluation(report: EvaluationInput) -> str:
+    """Return the score, the owners with errors, the others in 1 line each and the unscored."""
+    score = report.score
+    sections = [
+        "# Gold evaluation",
+        f"Job {report.job}, model {report.model}, prompt {report.prompt_label}.",
+        render_summary_block(score),
+        *(render_owner(owner) for owner in score.owners if owner.has_errors),
+    ]
+    clean = [render_clean_owner(owner) for owner in score.owners if not owner.has_errors]
+    if clean:
+        sections.append("## Owners without errors\n\n" + "\n".join(clean))
+    unscored = [
+        f"{title}: {', '.join(owner_ids)}."
+        for title, owner_ids in (
+            ("No answer yet", score.waiting),
+            ("No input", score.without_input),
+        )
+        if owner_ids
+    ]
+    if unscored:
+        sections.append("## Not scored\n\n" + "\n".join(unscored))
+    return "\n\n".join(sections) + "\n"
+
+
+def write_evaluation(folder: Path, report: EvaluationInput) -> Path:
+    path = folder / EVALUATION_FILE_NAME
+    write_text_atomically(path, render_evaluation(report))
+    return path
+
+
+def describe_states(owner: OwnerScore) -> str:
+    return ", ".join(f"`{key}` {state}" for key, state in owner.states)
+
+
+def render_owner(owner: OwnerScore) -> str:
+    """Return the section of 1 owner. A part with nothing to show is left out."""
+    parts = {
+        "Right": [render_match(match) for match in owner.matches if match.is_right],
+        "Wrong": [render_match(match) for match in owner.matches if not match.is_right],
+        "Missing": [render_gold_record(record) for record in owner.missing],
+        "Extra": [render_drafted_record(record) for record in owner.extra],
+    }
+    return "\n\n".join(
+        [
+            f"## {owner.id}",
+            f"Inputs: {describe_states(owner)}.",
+            *(f"{title}:\n" + "\n".join(lines) for title, lines in parts.items() if lines),
+        ]
+    )
+
+
+def render_clean_owner(owner: OwnerScore) -> str:
+    texts = [line for match in owner.matches for line in list_free_texts(match)]
+    line = f"- {owner.id}: {describe_states(owner)}, right records {len(owner.matches)}"
+    return "; ".join([line, *texts])
+
+
+def render_match(match: RecordMatch) -> str:
+    lines = [*list_differences(match), *list_free_texts(match)]
+    return "\n".join([render_drafted_record(match.drafted), *(f"  - {line}" for line in lines)])
+
+
+def render_drafted_record(record: DraftedRecord) -> str:
+    facts = describe_facts((*record.facts, *record.scope_facts))
+    return f"- {describe_node(record.node)}: {facts}"
+
+
+def render_gold_record(record: GoldRecord) -> str:
+    facts = [
+        f"{describe_fact(gold.fact)} (optional)" if gold.is_optional else describe_fact(gold.fact)
+        for gold in record.facts
+    ]
+    facts += [describe_fact(fact) for fact in record.scope_facts]
+    return f"- {extract_local_name(record.class_iri)}: {', '.join(facts)}"
+
+
+def list_differences(match: RecordMatch) -> list[str]:
+    """Return 1 line per field where the draft and the gold record disagree."""
+    expected = (*match.missing, *match.missing_scope)
+    drafted = (*match.extra, *match.extra_scope)
+    optional = {gold.fact.term_iri for gold in match.gold.facts if gold.is_optional}
+    lines = []
+    for term_iri in dict.fromkeys(fact.term_iri for fact in (*expected, *drafted)):
+        wanted = describe_targets(fact for fact in expected if fact.term_iri == term_iri)
+        written = describe_targets(fact for fact in drafted if fact.term_iri == term_iri)
+        if wanted and written:
+            alternative = " or nothing" if term_iri in optional else ""
+            cause = f"expected {wanted}{alternative}, drafted {written}"
+        else:
+            cause = f"missing {wanted}" if wanted else f"extra {written}"
+        lines.append(f"{extract_local_name(term_iri)}: {cause}")
+    return lines
+
+
+def list_free_texts(match: RecordMatch) -> list[str]:
+    """Return both texts of every free text field the 2 records share."""
+    written = {fact.term_iri: fact for fact in match.drafted.facts}
+    return [
+        f"{extract_local_name(gold.fact.term_iri)}: gold "
+        f'"{describe_target(gold.fact)}", drafted "{describe_target(written[gold.fact.term_iri])}"'
+        for gold in match.gold.facts
+        if gold.is_free_text and gold.fact.term_iri in written
+    ]
+
+
+def describe_facts(facts: Iterable[Fact]) -> str:
+    return ", ".join(describe_fact(fact) for fact in facts)
+
+
+def describe_fact(fact: Fact) -> str:
+    return f"{extract_local_name(fact.term_iri)} {describe_target(fact)}"
+
+
+def describe_targets(facts: Iterable[Fact]) -> str:
+    return " and ".join(describe_target(fact) for fact in facts)
+
+
+def describe_target(fact: Fact) -> str:
+    """Return the value of a property fact, or the node and edge values of an edge fact."""
+    if fact.target is None:
+        return join_lines(str(fact.value))
+    values = describe_values(fact.properties)
+    node = describe_node(fact.target)
+    return f"{node} ({values})" if values else node
 
 
 def describe_node(node: NodeRef) -> str:

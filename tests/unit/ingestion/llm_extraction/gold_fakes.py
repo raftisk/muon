@@ -100,6 +100,22 @@ id = "technician"
 note = "No filter for move power 60 or less, so no record is right."
 """
 
+FEEBAS_GOLD = """\
+scope_fields = ["introducedIn", "lastValidIn"]
+
+[[owner]]
+id = "feebas"
+
+[[owner.record]]
+class = "Evolution"
+fromSpecies = "feebas"
+toSpecies = "milotic"
+evoTrigger = "trade"
+requires = [{ id = "prism-scale", role = "hold" }]
+condition = "while holding it"
+introducedIn = "generation-v"
+"""
+
 
 def build_ability_item(owner_id: str, text: str | None = None) -> InputItem:
     return InputItem(

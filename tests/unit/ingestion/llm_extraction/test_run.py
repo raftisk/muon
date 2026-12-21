@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from muon.ingestion.batch import GraphBatch
+from muon.ingestion.llm_extraction.gold import GoldSet, load_gold_set
 from muon.ingestion.llm_extraction.job import InputItem, MappedDraft
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.run import (
@@ -28,6 +29,7 @@ from muon.ingestion.llm_extraction.store import (
 )
 from muon.llm.batch import build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
+from tests.unit.ingestion.llm_extraction.gold_fakes import FEEBAS_GOLD, write_gold
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     BATCH_ID,
     CACHED_TOKENS,
@@ -62,10 +64,14 @@ def prepared(base: PreparedJob) -> PreparedJob:
 
 
 async def run(
-    provider: FakeProvider, folder: Path, prepared: PreparedJob, keys: tuple[str, ...] = ()
+    provider: FakeProvider,
+    folder: Path,
+    prepared: PreparedJob,
+    keys: tuple[str, ...] = (),
+    gold: GoldSet | None = None,
 ) -> RunOutcome:
     async with build_client(provider) as client:
-        context = build_context(client, folder, prepared)
+        context = replace(build_context(client, folder, prepared), gold=gold)
         return await run_direct(context, select_items(prepared, folder, keys), NO_WAIT)
 
 
@@ -75,6 +81,7 @@ async def run_as_batch(
     prepared: PreparedJob,
     answers: list[str] | None = None,
     poll_interval: float = NO_WAIT,
+    gold: GoldSet | None = None,
 ) -> RunOutcome:
     def accept(estimate: str) -> bool:
         if answers is not None:
@@ -82,7 +89,7 @@ async def run_as_batch(
         return True
 
     async with build_client(provider) as client:
-        context = build_context(client, folder, prepared)
+        context = replace(build_context(client, folder, prepared), gold=gold)
         items = select_items(prepared, folder, ())
         return await run_batch(context, items, accept, poll_interval)
 
@@ -385,3 +392,48 @@ async def test_the_estimate_uses_the_mean_of_the_stored_answers(
     assert estimate.output_tokens == 2 * OUTPUT_TOKENS
     assert estimate.cost is None
     assert format_estimate(estimate).endswith("no price set")
+
+
+def load_feebas_gold(folder: Path, prepared: PreparedJob, text: str = FEEBAS_GOLD) -> GoldSet:
+    gold = load_gold_set(write_gold(folder, text), prepared.job, prepared.slice_)
+    assert gold is not None
+    return gold
+
+
+@pytest.mark.parametrize("is_batch", [False, True])
+async def test_a_run_with_a_gold_set_returns_and_writes_its_score(
+    tmp_path: Path, prepared: PreparedJob, is_batch: bool
+) -> None:
+    folder = tmp_path / "job"
+    gold = load_feebas_gold(tmp_path, prepared)
+
+    if is_batch:
+        outcome = await run_as_batch(FakeProvider(), folder, prepared, gold=gold)
+    else:
+        outcome = await run(FakeProvider(), folder, prepared, gold=gold)
+
+    assert outcome.score is not None
+    assert outcome.score.precision.total == 1
+    assert outcome.evaluation_path == folder / "evaluation.md"
+    assert "precision" in outcome.evaluation_path.read_text("utf-8")
+    assert outcome.report_path is not None
+    assert "## Gold" in outcome.report_path.read_text("utf-8")
+
+
+async def test_a_second_run_rescores_an_edited_gold_set_with_no_call(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    folder = tmp_path / "job"
+    gold = load_feebas_gold(tmp_path, prepared)
+    await run(FakeProvider(), folder, prepared, gold=gold)
+    first = read_files(folder)
+    provider = FakeProvider()
+
+    await run(provider, folder, prepared, gold=gold)
+
+    assert read_files(folder) == first
+    edited = load_feebas_gold(tmp_path, prepared, FEEBAS_GOLD.replace('"trade"', '"level"'))
+    outcome = await run(provider, folder, prepared, gold=edited)
+    assert provider.chat_keys == []
+    assert outcome.report_path is None
+    assert read_files(folder)["evaluation.md"] != first["evaluation.md"]
