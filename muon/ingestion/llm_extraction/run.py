@@ -2,8 +2,8 @@
 
 Map: `prepare_job` resolves a job against the ontology. `run_direct` and `run_batch` call
 the model and end each input in `finish_item`. Both collect a pending batch first, and both
-end in `finish_run`, which writes the run report. `plan_job` hands the stored batches to the
-planner and calls no model.
+end in `finish_run`, which scores the folder against the gold set and writes the run report.
+`plan_job` hands the stored batches to the planner and calls no model.
 """
 
 import asyncio
@@ -28,8 +28,10 @@ from muon.ingestion.llm_extraction.draft import (
     build_draft_model,
     build_draft_schema,
 )
+from muon.ingestion.llm_extraction.gold import GoldScore, GoldSet, score_gold
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
+    PLANNED_STATES,
     ExtractionState,
     decide_state,
     format_extracted_by,
@@ -41,10 +43,12 @@ from muon.ingestion.llm_extraction.prompt import (
     compute_prompt_hash,
 )
 from muon.ingestion.llm_extraction.report import (
+    EvaluationInput,
     FolderCounts,
     RunReportInput,
     RunSummary,
     summarize_run,
+    write_evaluation,
     write_run_report,
 )
 from muon.ingestion.llm_extraction.slice import (
@@ -85,7 +89,6 @@ from muon.llm.batch import (
 )
 
 CHARS_PER_TOKEN = 4
-PLANNED_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
 EMPTY_DRAFT_REASON = "empty draft: no record, proposal or stays-in-text entry"
 NO_OUTPUT_REASON = "batch line: the batch returned no output for it"
 
@@ -127,14 +130,20 @@ class RunContext:
     progress: ProgressSink
     source: str
     started_at: datetime
+    gold: GoldSet | None = None
 
 
 @dataclass(frozen=True)
 class RunOutcome:
-    """The items a run finished and its report, or no report when it finished none."""
+    """The items a run finished and its report, or no report when it finished none.
+
+    `score` and `evaluation_path` are set when the job has a gold set.
+    """
 
     summary: RunSummary
     report_path: Path | None
+    score: GoldScore | None = None
+    evaluation_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -497,10 +506,14 @@ def count_folder(prepared: PreparedJob, folder: Path) -> FolderCounts:
 
 
 def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome:
-    """Sum the artifacts of the run and write its report, unless it finished none."""
+    """Sum the artifacts of the run, score the folder and write the reports.
+
+    A run that finished nothing writes no run report, but still writes the evaluation.
+    """
     summary = summarize_run(artifacts, read_prices(context.settings))
+    score, evaluation_path = evaluate_folder(context)
     if not artifacts:
-        return RunOutcome(summary, None)
+        return RunOutcome(summary, None, score, evaluation_path)
     report = RunReportInput(
         source=context.source,
         job=context.prepared.job.name,
@@ -510,8 +523,25 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
         artifacts=artifacts,
         summary=summary,
         folder=count_folder(context.prepared, context.folder),
+        score=score,
     )
-    return RunOutcome(summary, write_run_report(context.folder, report))
+    report_path = write_run_report(context.folder, report)
+    return RunOutcome(summary, report_path, score, evaluation_path)
+
+
+def evaluate_folder(context: RunContext) -> tuple[GoldScore | None, Path | None]:
+    """Score the stored answers and write `evaluation.md`, when the job has a gold set."""
+    if context.gold is None:
+        return None, None
+    job = context.prepared.job
+    score = score_gold(context.gold, job.load_items(), context.folder)
+    report = EvaluationInput(
+        job=job.name,
+        model=context.settings.model,
+        prompt_label=context.prepared.prompt_label,
+        score=score,
+    )
+    return score, write_evaluation(context.folder, report)
 
 
 async def plan_job(

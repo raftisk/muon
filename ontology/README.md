@@ -157,6 +157,8 @@ Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `
 
 `isProtectable` on an `AbilityEffect` gives the value for the moves that pass the effect's filters: Unseen Fist has `isProtectable` false, `triggeredBy` contact and `trigger` on_attack.
 
+`condition` is free text on an `Evolution` or an effect node for the part no other term holds, such as a move power limit of 60 or less (Technician). A magnitude with a `condition` does not hold without it.
+
 `target` names the recipient (self, ally, foe, field, move). `trigger` names the moment an ability effect, item effect or form change fires: switch_in, switch_out, on_attack, on_hit, on_knock_out, low_hp, end_of_turn, passive.
 
 Weather and terrain individuals point at types with `amplifiesType` and `dampensType`, both sub-properties of `modifiesType`. The A-Box holds 7 `amplifiesType` and 3 `dampensType` edges for type-based damage changes only. Weather damage, Strong Winds and the rules that make a move fail stay in text.

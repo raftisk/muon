@@ -629,7 +629,9 @@ pkmn:timeOfDay  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range
     skos:definition "The time of day an evolution method requires: day, night or dusk."@en .
 pkmn:gender     a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "gender"@en ;
     skos:definition "The gender a Pokemon must have for an evolution method: male or female."@en .
-pkmn:condition  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "condition"@en ; skos:definition "Residual free-text evolution condition."@en .
+pkmn:condition  a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "condition"@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
+    skos:definition "Residual free-text condition of an evolution or an effect: the part no other term holds (a move's power of 60 or less)."@en .
 
 #################################################################
 #  Species groups
