@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -75,8 +74,13 @@ def build_record() -> MappedRecord:
     return MappedRecord(node=node, edges=(edge,), quote="Halves Fire\ndamage.")
 
 
-def build_entry(**fields: str) -> Mapping[str, str]:
-    return {"reason": "No term holds it.", "quote": "a quote", **fields}
+UNMODELLED = {"quote": "a quote", "missing": "No term holds it."}
+PROPOSAL = {
+    "quote": "a quote",
+    "change": "new_field",
+    "name": "halves",
+    "reason": "It would hold the factor.",
+}
 
 
 def build_artifacts() -> tuple[Artifact, ...]:
@@ -85,7 +89,7 @@ def build_artifacts() -> tuple[Artifact, ...]:
         build_artifact(
             "levitate",
             ExtractionState.STAYS_IN_TEXT,
-            draft={"proposals": [], "stays_in_text": [build_entry(row="F4")]},
+            draft={"unmodelled": [UNMODELLED], "proposals": []},
         ),
         build_artifact(
             "thick-fat",
@@ -96,10 +100,7 @@ def build_artifacts() -> tuple[Artifact, ...]:
                     class_name="AbilityEffect", field="affectsType", value="Fir", cause="unknown"
                 ),
             ),
-            draft={
-                "proposals": [build_entry(kind="object_property", name="halves")],
-                "stays_in_text": [],
-            },
+            draft={"unmodelled": [UNMODELLED], "proposals": [PROPOSAL]},
         ),
         build_artifact("sturdy", ExtractionState.GAP),
         build_artifact(
@@ -174,15 +175,18 @@ Records:
 Dropped:
 - AbilityEffect.affectsType "Fir": unknown
 
+Unmodelled:
+- No term holds it. Quote: "a quote"
+
 Proposals:
-- object_property `halves`: No term holds it. Quote: "a quote"
+- new_field `halves`: It would hold the factor. Quote: "a quote"
 
 ## stays_in_text: levitate
 
 Owner: Ability `levitate`.
 
-Stays in text:
-- F4: No term holds it. Quote: "a quote"
+Unmodelled:
+- No term holds it. Quote: "a quote"
 
 ## extracted: blaze
 

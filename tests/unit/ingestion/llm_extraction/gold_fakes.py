@@ -21,7 +21,7 @@ from muon.ingestion.llm_extraction.job import (
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.slice import SchemaSlice, build_slice, load_slice_sources
 from muon.ingestion.llm_extraction.store import Artifact, CallMode, write_artifact
-from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob
+from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob, build_text_item
 
 ABILITY = PKMN + "Ability"
 ABILITY_EFFECT = PKMN + "AbilityEffect"
@@ -119,11 +119,8 @@ introducedIn = "generation-v"
 
 
 def build_ability_item(owner_id: str, text: str | None = None) -> InputItem:
-    return InputItem(
-        key=f"{owner_id}:effect:1",
-        owner=NodeRef(class_iri=ABILITY, id=owner_id),
-        fields={"pokemon": owner_id, "text": text or f"note {owner_id}"},
-    )
+    owner = NodeRef(class_iri=ABILITY, id=owner_id)
+    return build_text_item(f"{owner_id}:effect:1", owner, text or f"note {owner_id}")
 
 
 class AbilityJob(FeebasJob):

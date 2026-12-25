@@ -185,16 +185,6 @@ async def test_a_new_prompt_hash_uses_its_own_folder_and_calls_every_input(
         ({"finish_reason": "content_filter"}, "content filter"),
         ({"message": {"role": "assistant", "content": None, "refusal": "no"}}, "refusal"),
         ({"message": {"role": "assistant", "content": "{}", "refusal": None}}, "invalid draft"),
-        (
-            {
-                "message": {
-                    "role": "assistant",
-                    "content": json.dumps({"Evolution": [], "proposals": [], "stays_in_text": []}),
-                    "refusal": None,
-                }
-            },
-            "empty draft",
-        ),
     ],
 )
 async def test_an_unusable_answer_is_failed_with_its_reason(
@@ -210,6 +200,23 @@ async def test_an_unusable_answer_is_failed_with_its_reason(
     assert artifact.state is ExtractionState.FAILED
     assert artifact.failure is not None
     assert artifact.failure.startswith(reason)
+
+
+async def test_an_empty_answer_stays_in_text_and_is_not_called_again(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    empty = json.dumps({"Evolution": [], "unmodelled": [], "proposals": []})
+    await run(FakeProvider(answers={KEYS[0]: build_answer(empty)}), tmp_path, prepared, KEYS[:1])
+    provider = FakeProvider()
+
+    await run(provider, tmp_path, prepared, KEYS[:1])
+
+    artifact = read_artifact(tmp_path, KEYS[0])
+    assert artifact is not None
+    assert artifact.state is ExtractionState.STAYS_IN_TEXT
+    assert artifact.failure is None
+    assert artifact.batch is None
+    assert provider.chat_keys == []
 
 
 async def test_an_unknown_key_is_named(tmp_path: Path, prepared: PreparedJob) -> None:

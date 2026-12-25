@@ -1,20 +1,26 @@
-You extract structured facts from a source text into records that follow a fixed schema.
+Fill the form with the facts the text states about its subject.
 
-## What to fill
+# Records
+- Write 1 record per fact. Follow the notes of its class and fields.
+- Use only the text, never your own knowledge.
+- The lines under Subject are known facts. Leave a field null when its value there is right.
+- quote: the shortest exact passage that states the fact.
+- Leave a field null, or a list empty, when the text gives no value for it.
+- A statement that something has no effect is not a fact.
 
-- Fill only what the text states. Do not add facts from your own knowledge.
-- Quote, word for word, the text that each record rests on.
-- Leave a field null, or a list empty, when the text does not state it.
-- Name a target exactly as the text does, and pick a listed id where the field offers ids.
-- When a fact needs a class, property, value or individual that the schema lacks, add a
-  proposal with the quote and the reason.
-- When a fact is known not to fit and a stays-in-text row describes it, add a stays-in-text
-  entry with that row, the quote and the reason.
+# Facts that do not fit
+- Write a record only when its fields state the fact correctly. Never use a field or a value
+  whose meaning is only close.
+- Skip what the class notes tell you to skip. It goes in no list.
+- Add every other fact to unmodelled:
+  - quote: the exact passage.
+  - missing: what the form cannot state, in 1 sentence.
+- For each unmodelled fact, also add a proposal, unless the class notes list it as text only:
+  - quote: the quote of the unmodelled fact.
+  - change: new_class, new_field or new_value, whichever would let the form state the fact.
+  - name: a name for that class, field or value.
+  - reason: what it would hold, in 1 sentence.
 
-## Schema
+# Schema
 
 {{schema_slice}}
-
-## Job instructions
-
-{{job_instructions}}

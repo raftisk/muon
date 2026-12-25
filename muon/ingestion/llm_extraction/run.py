@@ -24,7 +24,6 @@ from muon.config import LLMSettings
 from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
-    STAYS_IN_TEXT_FIELD,
     build_draft_model,
     build_draft_schema,
 )
@@ -89,7 +88,7 @@ from muon.llm.batch import (
 )
 
 CHARS_PER_TOKEN = 4
-EMPTY_DRAFT_REASON = "empty draft: no record, proposal or stays-in-text entry"
+NO_DRAFT_REASON = "no draft: the response holds no parsed answer"
 NO_OUTPUT_REASON = "batch line: the batch returned no output for it"
 
 
@@ -175,13 +174,13 @@ def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
     check_job(job, sources.model)
     slice_ = build_slice(job.slice_spec, sources)
     slice_text = render_slice_text(slice_)
-    draft_model = build_draft_model(slice_, tuple(job.stays_in_text_rows))
+    draft_model = build_draft_model(slice_)
     schema = build_draft_schema(draft_model)
     return PreparedJob(
         job=job,
         slice_=slice_,
         slice_text=slice_text,
-        prompt_hash=compute_prompt_hash(job, slice_text, schema),
+        prompt_hash=compute_prompt_hash(slice_text, schema),
         draft_model=draft_model,
         schema=schema,
     )
@@ -222,9 +221,7 @@ def finish_item(
         prompt_hash=prepared.prompt_hash,
         model=context.settings.model,
         mode=call.mode,
-        messages=tuple(
-            dict(message) for message in build_messages(job, prepared.slice_text, call.item)
-        ),
+        messages=tuple(dict(message) for message in build_messages(prepared.slice_text, call.item)),
         state=ExtractionState.FAILED,
     )
     if isinstance(outcome, CallFailure):
@@ -272,16 +269,12 @@ def read_answer(
         return {"failure": f"refusal: {message.refusal}"}
     draft = message.parsed
     if draft is None:
-        return {"failure": EMPTY_DRAFT_REASON}
+        return {"failure": NO_DRAFT_REASON}
     extracted_by = format_extracted_by(
         job.name, context.prepared.prompt_label, context.settings.model
     )
     mapped = map_draft(draft, context.prepared.slice_, job, extracted_by)
-    state = decide_state(
-        mapped,
-        len(getattr(draft, PROPOSALS_FIELD)),
-        len(getattr(draft, STAYS_IN_TEXT_FIELD)),
-    )
+    state = decide_state(mapped, len(getattr(draft, PROPOSALS_FIELD)))
     batch = job.build_batch(item, mapped)
     violations = () if batch is None else check_policy(batch, job.policy)
     return {
@@ -291,7 +284,6 @@ def read_answer(
         "batch": batch,
         "violations": violations,
         "state": ExtractionState.REJECTED if violations else state,
-        "failure": EMPTY_DRAFT_REASON if state is ExtractionState.FAILED else None,
     }
 
 
@@ -304,7 +296,7 @@ async def run_direct(
     collected, items = await collect_pending(context, items, poll_interval)
     for item in items:
         # A template error raises here, outside the task group that would wrap it.
-        build_messages(context.prepared.job, context.prepared.slice_text, item)
+        build_messages(context.prepared.slice_text, item)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
@@ -326,7 +318,7 @@ async def call_model(
     try:
         return await context.client.chat.completions.parse(
             model=context.settings.model,
-            messages=build_messages(prepared.job, prepared.slice_text, item),
+            messages=build_messages(prepared.slice_text, item),
             response_format=prepared.draft_model,
         )
     except openai.APIError as error:
@@ -361,7 +353,7 @@ def estimate_run(
         schema_length
         + sum(
             len(str(message.get("content", "")))
-            for message in build_messages(prepared.job, prepared.slice_text, item)
+            for message in build_messages(prepared.slice_text, item)
         )
         for item in items
     )
@@ -417,7 +409,7 @@ async def submit_items(context: RunContext, items: Sequence[InputItem]) -> Pendi
             item.key,
             {
                 "model": context.settings.model,
-                "messages": build_messages(prepared.job, prepared.slice_text, item),
+                "messages": build_messages(prepared.slice_text, item),
             },
             prepared.draft_model,
         )

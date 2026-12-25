@@ -25,7 +25,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
 
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
-ENVELOPE_FIELDS = {"Evolution", "proposals", "stays_in_text"}
+ENVELOPE_FIELDS = {"Evolution", "unmodelled", "proposals"}
 RECORD_FIELDS = {
     "quote",
     "evoTrigger",
@@ -52,15 +52,20 @@ WORKED_EXAMPLE = {
             "lastValidIn": None,
         }
     ],
-    "proposals": [
+    "unmodelled": [
         {
-            "kind": "datatype_property",
-            "name": "contestCondition",
             "quote": "Feebas evolves into Milotic when leveled up with high Beauty.",
-            "reason": "No term holds a contest condition or its threshold.",
+            "missing": "The form cannot state a contest condition.",
         }
     ],
-    "stays_in_text": [],
+    "proposals": [
+        {
+            "quote": "Feebas evolves into Milotic when leveled up with high Beauty.",
+            "change": "new_field",
+            "name": "contestCondition",
+            "reason": "It holds a contest condition and its threshold.",
+        }
+    ],
 }
 
 
@@ -72,7 +77,7 @@ def feebas_slice() -> SchemaSlice:
 
 @pytest.fixture(scope="module")
 def draft_model(feebas_slice: SchemaSlice) -> type[BaseModel]:
-    return build_draft_model(feebas_slice, tuple(FeebasJob.stays_in_text_rows))
+    return build_draft_model(feebas_slice)
 
 
 @pytest.fixture(scope="module")
@@ -135,14 +140,19 @@ def test_a_mixed_target_is_a_choice_of_both(schema: Mapping[str, Any]) -> None:
     assert [set(choice["properties"]) for choice in choices] == [{"abox_id"}, {"name"}]
 
 
-def test_each_field_is_described_by_its_definition(
-    feebas_slice: SchemaSlice, schema: Mapping[str, Any]
-) -> None:
-    class_term = feebas_slice.classes[0]
-    fields = read_record_schema(schema)["properties"]
+def list_keys(node: object) -> set[str]:
+    if isinstance(node, Mapping):
+        return set(node) | {key for child in node.values() for key in list_keys(child)}
+    if isinstance(node, list):
+        return {key for child in node for key in list_keys(child)}
+    return set()
 
-    for term in (*class_term.properties, *class_term.edges):
-        assert fields[term.name]["description"] == term.note
+
+def test_the_schema_has_no_description_at_any_depth(schema: Mapping[str, Any]) -> None:
+    keys = list_keys(schema)
+
+    assert "properties" in keys
+    assert "description" not in keys
 
 
 def test_the_worked_example_validates(draft_model: type[BaseModel]) -> None:
@@ -162,4 +172,4 @@ def test_too_many_enum_values_stop_the_build() -> None:
     slice_ = SchemaSlice(universe="x", classes=(class_term,), abox_nodes=())
 
     with pytest.raises(DraftSchemaError, match=f"enum values limit: .* over {MAX_ENUM_VALUES}"):
-        build_draft_schema(build_draft_model(slice_, ()))
+        build_draft_schema(build_draft_model(slice_))

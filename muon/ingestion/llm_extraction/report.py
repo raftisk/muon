@@ -14,7 +14,7 @@ from pathlib import Path
 
 from muon.files import write_text_atomically
 from muon.ingestion.batch import EdgeRecord, NodeRef, PropertyValue
-from muon.ingestion.llm_extraction.draft import PROPOSALS_FIELD, STAYS_IN_TEXT_FIELD
+from muon.ingestion.llm_extraction.draft import PROPOSALS_FIELD, UNMODELLED_FIELD
 from muon.ingestion.llm_extraction.gold import (
     DraftedRecord,
     Fact,
@@ -163,13 +163,11 @@ def render_item(artifact: Artifact) -> str:
             f'- {note.class_name}.{note.field} "{join_lines(note.value)}": {note.cause}'
             for note in artifact.notes
         ],
-        "Proposals": [
-            render_quoted(f"{entry['kind']} `{entry['name']}`", entry)
-            for entry in draft.get(PROPOSALS_FIELD, ())
+        "Unmodelled": [
+            render_quoted(entry["missing"], entry["quote"])
+            for entry in draft.get(UNMODELLED_FIELD, ())
         ],
-        "Stays in text": [
-            render_quoted(entry["row"], entry) for entry in draft.get(STAYS_IN_TEXT_FIELD, ())
-        ],
+        "Proposals": [render_proposal(entry) for entry in draft.get(PROPOSALS_FIELD, ())],
         "Violations": [render_violation(violation) for violation in artifact.violations],
     }
     return "\n\n".join(
@@ -206,9 +204,12 @@ def render_edge(edge: EdgeRecord) -> str:
     return f"{line} ({values})" if values else line
 
 
-def render_quoted(subject: str, entry: Mapping[str, str]) -> str:
-    reason = join_lines(entry["reason"]).removesuffix(".")
-    return f'- {subject}: {reason}. Quote: "{join_lines(entry["quote"])}"'
+def render_proposal(entry: Mapping[str, str]) -> str:
+    return render_quoted(f"{entry['change']} `{entry['name']}`: {entry['reason']}", entry["quote"])
+
+
+def render_quoted(text: str, quote: str) -> str:
+    return f'- {join_lines(text).removesuffix(".")}. Quote: "{join_lines(quote)}"'
 
 
 def render_violation(violation: Violation) -> str:

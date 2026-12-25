@@ -1,7 +1,6 @@
 """A test job over the pkmn ontology: the Feebas evolution residue."""
 
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from collections.abc import Sequence
 
 from muon.config import DEFAULT_ONTOLOGY_DIR, PROJECT_ROOT
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef, build_node_id
@@ -13,6 +12,7 @@ from muon.ingestion.llm_extraction.job import (
     MappedDraft,
     ResolvedRecord,
     SliceSpec,
+    TextSection,
 )
 from muon.ingestion.policy import WritePolicy
 
@@ -32,7 +32,6 @@ INTRODUCED_IN = PKMN + "introducedIn"
 LAST_VALID_IN = PKMN + "lastValidIn"
 EXTRACTED_BY = CORE + "extractedBy"
 
-PROMPTS_DIR = Path(__file__).parent / "prompts"
 JOB_NAME = "feebas_evolution"
 ITEM_KEY = "2610:evolution:1"
 PAIR_FIRST_GENERATION_ID = "generation-iii"
@@ -68,6 +67,14 @@ def build_stub(class_iri: str, name: str) -> NodeRecord:
     return NodeRecord(class_iri=class_iri, id=build_node_id(name), name=name)
 
 
+def build_text_item(key: str, owner: NodeRef, text: str) -> InputItem:
+    """Return an input with 1 section and no inherited fact."""
+    section = TextSection(path=("Evolution",), text=text)
+    return InputItem(
+        key=key, owner=owner, name=owner.id.capitalize(), inherited=(), sections=(section,)
+    )
+
+
 class FeebasJob:
     name = JOB_NAME
     universe = "pkmn"
@@ -95,12 +102,6 @@ class FeebasJob:
             {FROM_SPECIES, TO_SPECIES, REQUIRES, INTRODUCED_IN, LAST_VALID_IN}
         ),
     )
-    instructions_path = PROMPTS_DIR / "instructions.md"
-    item_template_path = PROMPTS_DIR / "item.md"
-    rule_rows = "R1: 1 record per evolution method."
-    stays_in_text_rows: Mapping[str, str] = {
-        "F1": "A condition that no term holds and that no other species shares."
-    }
     expected_output_tokens = 500
 
     def __init__(self, context: JobContext | None = None) -> None:
@@ -115,11 +116,7 @@ class FeebasJob:
             )
         )
         self.items = (
-            InputItem(
-                key=ITEM_KEY,
-                owner=NodeRef(class_iri=SPECIES, id="feebas"),
-                fields={"pokemon": "Feebas", "text": RESIDUE_TEXT},
-            ),
+            build_text_item(ITEM_KEY, NodeRef(class_iri=SPECIES, id="feebas"), RESIDUE_TEXT),
         )
 
     def load_items(self) -> tuple[InputItem, ...]:

@@ -17,7 +17,7 @@ from muon.ingestion.llm_extraction.job import InputItem
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.run import PreparedJob, RunContext, prepare_job
 from muon.ingestion.llm_extraction.slice import load_slice_sources
-from tests.unit.ingestion.llm_extraction.feebas_job import SPECIES, FeebasJob
+from tests.unit.ingestion.llm_extraction.feebas_job import SPECIES, FeebasJob, build_text_item
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
 from tests.unit.llm.fakes import (
     MOCK_BASE_URL,
@@ -30,6 +30,7 @@ from tests.unit.llm.fakes import (
     output_line,
 )
 
+FEEBAS = NodeRef(class_iri=SPECIES, id="feebas")
 KEYS = ("a:evolution:1", "b:evolution:1", "c:evolution:1")
 BATCH_ID = "batch-1"
 STARTED_AT = datetime(2026, 12, 22, 10, 15, tzinfo=UTC)
@@ -39,17 +40,12 @@ PROMPT_TOKENS = 100
 CACHED_TOKENS = 40
 OUTPUT_TOKENS = 20
 SERVER_ERROR = 500
-KEY_PATTERN = re.compile(r"Note: note (\S+)")
+KEY_PATTERN = re.compile(r"^note (\S+)", re.MULTILINE)
 
 
 def build_items(texts: dict[str, str] | None = None) -> tuple[InputItem, ...]:
     return tuple(
-        InputItem(
-            key=key,
-            owner=NodeRef(class_iri=SPECIES, id="feebas"),
-            fields={"pokemon": "Feebas", "text": (texts or {}).get(key, f"note {key}")},
-        )
-        for key in KEYS
+        build_text_item(key, FEEBAS, (texts or {}).get(key, f"note {key}")) for key in KEYS
     )
 
 

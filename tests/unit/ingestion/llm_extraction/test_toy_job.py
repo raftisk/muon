@@ -1,7 +1,6 @@
 """A job over a toy universe gives a batch its policy allows."""
 
 import json
-from collections.abc import Mapping
 from pathlib import Path
 
 from muon.ingestion.batch import GraphBatch, NodeRecord
@@ -19,7 +18,7 @@ from muon.ingestion.llm_extraction.slice import load_slice_sources
 from muon.ingestion.llm_extraction.store import read_artifact
 from muon.ingestion.policy import WritePolicy, check_policy
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
-from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex
+from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex, build_text_item
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_answer,
@@ -35,8 +34,8 @@ KEY = "delta"
 EMPTY_SHAPES = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
 ANSWER = {
     "ToyGadget": [{"quote": "Delta is red.", "weight": 2.5, "hasColor": ["red"]}],
+    "unmodelled": [],
     "proposals": [],
-    "stays_in_text": [],
 }
 
 
@@ -59,20 +58,14 @@ class ToyJob:
         required_owner_properties=frozenset({EXTRACTED_BY}),
         edge_properties=frozenset({HAS_COLOR}),
     )
-    rule_rows = ""
-    stays_in_text_rows: Mapping[str, str] = {}
     expected_output_tokens = 100
 
-    def __init__(self, prompts_dir: Path) -> None:
-        self.instructions_path = prompts_dir / "instructions.md"
-        self.item_template_path = prompts_dir / "item.md"
-        self.instructions_path.write_text("Add 1 record per gadget.", encoding="utf-8")
-        self.item_template_path.write_text("Note: {{text}}", encoding="utf-8")
+    def __init__(self) -> None:
         self.reference_index = DictReferenceIndex(())
 
     def load_items(self) -> tuple[InputItem, ...]:
         owner = NodeRecord(class_iri=GADGET, id=KEY, name="Delta").node_ref
-        return (InputItem(key=KEY, owner=owner, fields={"text": "Delta is red."}),)
+        return (build_text_item(KEY, owner, "Delta is red."),)
 
     def build_id(self, record: ResolvedRecord) -> str:
         return KEY
@@ -91,7 +84,7 @@ async def test_a_toy_job_gives_a_batch_its_policy_allows(tmp_path: Path) -> None
     shapes_dir = ontology_dir / "shapes"
     shapes_dir.mkdir()
     (shapes_dir / f"{TOY_UNIVERSE}.shacl.ttl").write_text(EMPTY_SHAPES, encoding="utf-8")
-    job = ToyJob(tmp_path)
+    job = ToyJob()
     prepared = prepare_job(job, load_slice_sources(ontology_dir, TOY_UNIVERSE))
     provider = FakeProvider(answers={"": build_answer(json.dumps(ANSWER))})
     folder = tmp_path / "llm"

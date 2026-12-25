@@ -40,7 +40,7 @@ def feebas_slice() -> SchemaSlice:
 
 @pytest.fixture(scope="module")
 def draft_model(feebas_slice: SchemaSlice) -> type[BaseModel]:
-    return build_draft_model(feebas_slice, tuple(FeebasJob.stays_in_text_rows))
+    return build_draft_model(feebas_slice)
 
 
 def run_mapper(
@@ -87,7 +87,7 @@ def test_the_worked_example_maps_to_1_record(
         "generation-v",
     }
     assert all(not stub.properties for stub in mapped.stubs)
-    assert decide_state(mapped, 1, 0) is ExtractionState.PARTIAL
+    assert decide_state(mapped, 1) is ExtractionState.PARTIAL
 
 
 def test_an_abox_id_resolves_in_a_mixed_range(
@@ -127,7 +127,7 @@ def test_an_ambiguous_name_drops_the_record_and_lists_both(
     assert mapped.stubs == ()
     assert "Item prism-scale" in mapped.notes[0].cause
     assert "Berry prism-scale" in mapped.notes[0].cause
-    assert decide_state(mapped, 0, 0) is ExtractionState.GAP
+    assert decide_state(mapped, 0) is ExtractionState.GAP
 
 
 def test_an_invalid_id_drops_the_record(
@@ -155,14 +155,12 @@ def test_a_second_record_with_the_same_id_is_dropped(
 
 
 @pytest.mark.parametrize(
-    ("records", "proposals", "stays", "state"),
+    ("records", "proposals", "state"),
     [
-        (True, 0, 0, ExtractionState.EXTRACTED),
-        (True, 0, 1, ExtractionState.EXTRACTED),
-        (True, 1, 0, ExtractionState.PARTIAL),
-        (False, 1, 1, ExtractionState.GAP),
-        (False, 0, 1, ExtractionState.STAYS_IN_TEXT),
-        (False, 0, 0, ExtractionState.FAILED),
+        (True, 0, ExtractionState.EXTRACTED),
+        (True, 1, ExtractionState.PARTIAL),
+        (False, 1, ExtractionState.GAP),
+        (False, 0, ExtractionState.STAYS_IN_TEXT),
     ],
 )
 def test_the_state_follows_what_was_mapped(
@@ -170,12 +168,28 @@ def test_the_state_follows_what_was_mapped(
     feebas_slice: SchemaSlice,
     records: bool,
     proposals: int,
-    stays: int,
     state: ExtractionState,
 ) -> None:
     answer = WORKED_EXAMPLE if records else {**WORKED_EXAMPLE, "Evolution": []}
     mapped = run_mapper(draft_model, feebas_slice, answer)
 
-    assert decide_state(mapped, proposals, stays) is state
-    if state is ExtractionState.STAYS_IN_TEXT:
-        assert FeebasJob().build_batch(FeebasJob().items[0], mapped) is None
+    assert decide_state(mapped, proposals) is state
+
+
+@pytest.mark.parametrize(
+    ("records", "state"), [(True, ExtractionState.PARTIAL), (False, ExtractionState.GAP)]
+)
+def test_a_dropped_record_counts_as_a_gap(
+    draft_model: type[BaseModel],
+    feebas_slice: SchemaSlice,
+    records: bool,
+    state: ExtractionState,
+) -> None:
+    answer = build_two_methods("Moon Pearl")
+    if not records:
+        del answer["Evolution"][0]
+
+    mapped = run_mapper(draft_model, feebas_slice, answer)
+
+    assert len(mapped.notes) == 1
+    assert decide_state(mapped, 0) is state

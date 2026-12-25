@@ -192,11 +192,10 @@ def build_drop(class_name: str, field: str, value: str, cause: str) -> DroppedRe
     return DroppedRecordError(MapNote(class_name=class_name, field=field, value=value, cause=cause))
 
 
-def decide_state(mapped: MappedDraft, proposal_count: int, stays_count: int) -> ExtractionState:
-    """Return the state of a mapped draft. An empty draft is `failed`."""
+def decide_state(mapped: MappedDraft, proposal_count: int) -> ExtractionState:
+    """Return the state of a mapped draft. A dropped record counts as a gap, and an answer
+    with nothing in it means that the text states no fact."""
     has_gap = proposal_count > 0 or bool(mapped.notes)
     if mapped.records:
         return ExtractionState.PARTIAL if has_gap else ExtractionState.EXTRACTED
-    if has_gap:
-        return ExtractionState.GAP
-    return ExtractionState.STAYS_IN_TEXT if stays_count else ExtractionState.FAILED
+    return ExtractionState.GAP if has_gap else ExtractionState.STAYS_IN_TEXT

@@ -41,12 +41,29 @@ class SliceSpec(JobModel):
     classes: tuple[ClassSlice, ...]
 
 
+class TextSection(JobModel):
+    """1 text of a page with the titles of the sections it stands under, the top one first."""
+
+    path: tuple[str, ...]
+    text: str
+
+
+class SubjectFact(JobModel):
+    """1 known fact of a subject: a property `value`, or the `target` of an edge."""
+
+    property_iri: str
+    value: PropertyValue | None = None
+    target: NodeRecord | None = None
+
+
 class InputItem(JobModel):
-    """1 unit of work. `fields` are the values of the markers of the job's item template."""
+    """1 unit of work: a subject, its text and the known facts a record takes over."""
 
     key: str
     owner: NodeRef
-    fields: Mapping[str, str]
+    name: str
+    inherited: tuple[SubjectFact, ...]
+    sections: tuple[TextSection, ...]
 
 
 def compute_input_hash(item: InputItem) -> str:
@@ -106,21 +123,12 @@ class ReferenceIndex(Protocol):
 
 
 class Job(Protocol):
-    """1 extraction task of 1 source.
-
-    `rule_rows` is text for the prompt and `stays_in_text_rows` maps each row id to its
-    text. `instructions_path` is a template without markers, and the markers of
-    `item_template_path` are the keys of `InputItem.fields`.
-    """
+    """1 extraction task."""
 
     name: str
     universe: str
     slice_spec: SliceSpec
     policy: WritePolicy
-    instructions_path: Path
-    item_template_path: Path
-    rule_rows: str
-    stays_in_text_rows: Mapping[str, str]
     expected_output_tokens: int
     reference_index: ReferenceIndex
 
