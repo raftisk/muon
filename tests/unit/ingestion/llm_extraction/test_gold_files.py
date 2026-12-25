@@ -93,7 +93,6 @@ def build_class_slice(
             EdgeSlice(
                 property_iri=iri,
                 edge_properties=tuple(namespace + key for key in sorted(edge_names)),
-                is_list=isinstance(value, list),
             )
         )
     return ClassSlice(

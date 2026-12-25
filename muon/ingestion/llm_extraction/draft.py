@@ -67,7 +67,7 @@ def build_draft_model(slice_: SchemaSlice, stays_in_text_rows: Sequence[str]) ->
     fields: FieldDefinitions = {
         class_term.name: (
             list[build_record_model(class_term)],  # type: ignore[misc]
-            Field(description=class_term.definition),
+            Field(description=class_term.note),
         )
         for class_term in slice_.classes
     }
@@ -104,7 +104,7 @@ def build_record_model(class_term: ClassTerm) -> type[BaseModel]:
 
 def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:
     value_type: Any = term.value_type if term.enum is None else Literal[term.enum]
-    return value_type | None, Field(description=term.definition)
+    return value_type | None, Field(description=term.note)
 
 
 def build_edge_field(class_name: str, edge: EdgeTerm) -> tuple[Any, Any]:
@@ -112,12 +112,12 @@ def build_edge_field(class_name: str, edge: EdgeTerm) -> tuple[Any, Any]:
     prefix = f"{class_name}{edge.name[:1].upper()}{edge.name[1:]}"
     link_type: Any = build_target_type(prefix, edge)
     if edge.edge_properties:
-        fields: FieldDefinitions = {TARGET_FIELD: (link_type, Field(description=edge.definition))}
+        fields: FieldDefinitions = {TARGET_FIELD: (link_type, Field(description=edge.note))}
         for term in edge.edge_properties:
             fields[term.name] = build_property_field(term)
         link_type = build_closed_model(f"{prefix}Link", fields)
     field_type: Any = list[link_type] if edge.is_list else link_type | None
-    return field_type, Field(description=edge.definition)
+    return field_type, Field(description=edge.note)
 
 
 def build_target_type(prefix: str, edge: EdgeTerm) -> Any:

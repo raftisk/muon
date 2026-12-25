@@ -34,7 +34,7 @@ HAS_COLOR = TOY + "hasColor"
 KEY = "delta"
 EMPTY_SHAPES = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
 ANSWER = {
-    "ToyGadget": [{"quote": "Delta is red.", "weight": 2.5, "hasColor": "red"}],
+    "ToyGadget": [{"quote": "Delta is red.", "weight": 2.5, "hasColor": ["red"]}],
     "proposals": [],
     "stays_in_text": [],
 }

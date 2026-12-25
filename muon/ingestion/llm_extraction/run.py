@@ -174,7 +174,7 @@ def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
     """Check the job and build its slice, draft model, schema and prompt hash."""
     check_job(job, sources.model)
     slice_ = build_slice(job.slice_spec, sources)
-    slice_text = render_slice_text(slice_, job.rule_rows, job.stays_in_text_rows)
+    slice_text = render_slice_text(slice_)
     draft_model = build_draft_model(slice_, tuple(job.stays_in_text_rows))
     schema = build_draft_schema(draft_model)
     return PreparedJob(

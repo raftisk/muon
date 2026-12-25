@@ -79,7 +79,7 @@ class FeebasJob:
                 edges=(
                     EdgeSlice(property_iri=FROM_SPECIES),
                     EdgeSlice(property_iri=TO_SPECIES),
-                    EdgeSlice(property_iri=REQUIRES, edge_properties=(ROLE,), is_list=True),
+                    EdgeSlice(property_iri=REQUIRES, edge_properties=(ROLE,)),
                     EdgeSlice(property_iri=INTRODUCED_IN),
                     EdgeSlice(property_iri=LAST_VALID_IN),
                 ),

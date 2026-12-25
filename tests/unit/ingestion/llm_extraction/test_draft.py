@@ -142,7 +142,7 @@ def test_each_field_is_described_by_its_definition(
     fields = read_record_schema(schema)["properties"]
 
     for term in (*class_term.properties, *class_term.edges):
-        assert fields[term.name]["description"] == term.definition
+        assert fields[term.name]["description"] == term.note
 
 
 def test_the_worked_example_validates(draft_model: type[BaseModel]) -> None:
@@ -157,8 +157,8 @@ def test_the_response_format_is_strict(draft_model: type[BaseModel]) -> None:
 
 def test_too_many_enum_values_stop_the_build() -> None:
     values = tuple(f"v{number}" for number in range(MAX_ENUM_VALUES + 1))
-    term = PropertyTerm(iri="x:p", name="p", definition="d", value_type=str, enum=values)
-    class_term = ClassTerm(iri="x:C", name="C", definition="d", properties=(term,), edges=())
+    term = PropertyTerm(iri="x:p", name="p", note="d", value_type=str, enum=values)
+    class_term = ClassTerm(iri="x:C", name="C", note="d", properties=(term,), edges=())
     slice_ = SchemaSlice(universe="x", classes=(class_term,), abox_nodes=())
 
     with pytest.raises(DraftSchemaError, match=f"enum values limit: .* over {MAX_ENUM_VALUES}"):

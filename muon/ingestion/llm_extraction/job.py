@@ -27,7 +27,6 @@ class EdgeSlice(JobModel):
 
     property_iri: str
     edge_properties: tuple[str, ...] = ()
-    is_list: bool = False
 
 
 class ClassSlice(JobModel):

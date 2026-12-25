@@ -15,21 +15,23 @@ from muon.ingestion.llm_extraction.job import (
 from muon.ingestion.llm_extraction.slice import (
     ClassTerm,
     EdgeTerm,
+    PropertyTerm,
     SliceError,
     SliceSources,
     TargetKind,
     build_slice,
     load_slice_sources,
+    read_class_shapes,
     render_slice_text,
 )
 from tests.unit.ingestion.llm_extraction.feebas_job import (
-    CONDITION,
     FROM_SPECIES,
     INTRODUCED_IN,
     PKMN,
     REQUIRES,
     FeebasJob,
 )
+from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_EFFECT, ABILITY_SLICE_SPEC
 
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
@@ -43,6 +45,11 @@ def sources() -> SliceSources:
 
 def read_class_term(sources: SliceSources) -> ClassTerm:
     return build_slice(FeebasJob.slice_spec, sources).classes[0]
+
+
+def read_effect_term(sources: SliceSources, name: str) -> PropertyTerm | EdgeTerm:
+    class_term = build_slice(ABILITY_SLICE_SPEC, sources).classes[0]
+    return next(term for term in (*class_term.properties, *class_term.edges) if term.name == name)
 
 
 def read_edge_term(sources: SliceSources, iri: str) -> EdgeTerm:
@@ -83,12 +90,68 @@ def test_an_undeclared_edge_property_is_named(sources: SliceSources) -> None:
         check_job(job, sources.model)
 
 
-def test_each_term_has_its_definition(sources: SliceSources) -> None:
-    class_term = read_class_term(sources)
+def test_a_property_shows_its_scope_note_or_else_its_definition(sources: SliceSources) -> None:
+    term = read_effect_term(sources, "probability")
+    plain = read_effect_term(sources, "statStages")
 
-    expected = str(sources.tbox.value(URIRef(CONDITION), SKOS.definition))
-    condition = next(term for term in class_term.properties if term.iri == CONDITION)
-    assert condition.definition == expected
+    assert term.note == str(sources.tbox.value(URIRef(term.iri), SKOS.scopeNote))
+    assert plain.note == str(sources.tbox.value(URIRef(plain.iri), SKOS.definition))
+
+
+def test_a_class_shows_its_definition_then_its_scope_note(sources: SliceSources) -> None:
+    class_iri = URIRef(ABILITY_EFFECT)
+    note = build_slice(ABILITY_SLICE_SPEC, sources).classes[0].note
+
+    definition, scope_note = (
+        str(sources.tbox.value(class_iri, annotation))
+        for annotation in (SKOS.definition, SKOS.scopeNote)
+    )
+    assert note == f"{definition}\n{scope_note}"
+
+
+def test_the_values_of_a_property_come_from_the_shapes_of_its_class(
+    sources: SliceSources,
+) -> None:
+    target = read_effect_term(sources, "target")
+
+    assert isinstance(target, PropertyTerm)
+    assert target.enum == ("ally", "field", "foe", "move", "self")
+
+
+def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
+    immune_to = read_effect_term(sources, "immuneTo")
+
+    assert isinstance(immune_to, EdgeTerm)
+    assert immune_to.range_classes == {PKMN + "Type", PKMN + "MoveFlag"}
+    assert "burn" not in immune_to.abox_ids
+
+
+def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> None:
+    triggered_by = read_effect_term(sources, "triggeredBy")
+
+    assert isinstance(triggered_by, EdgeTerm)
+    assert PKMN + "Ability" not in triggered_by.range_classes
+    assert PKMN + "Weather" in triggered_by.range_classes
+    assert triggered_by.target_kind is TargetKind.ABOX
+
+
+@pytest.mark.parametrize(
+    ("name", "is_list"), [("introducedIn", False), ("affectsStat", True), ("triggeredBy", True)]
+)
+def test_a_max_count_of_1_gives_a_single_target(
+    sources: SliceSources, name: str, is_list: bool
+) -> None:
+    edge = read_effect_term(sources, name)
+
+    assert isinstance(edge, EdgeTerm)
+    assert edge.is_list is is_list
+
+
+def test_a_count_inside_an_or_of_the_node_shape_states_no_limit(sources: SliceSources) -> None:
+    class_shapes = read_class_shapes(sources.shapes, ABILITY_EFFECT, sources.model)
+
+    assert PKMN + "affectsStat" not in class_shapes
+    assert [shape.max_count for shape in class_shapes[PKMN + "statMultiplier"]] == [1]
 
 
 def test_a_term_with_no_definition_stops_the_build(sources: SliceSources) -> None:
@@ -133,15 +196,21 @@ def test_a_range_with_both_kinds_of_leaf_takes_either(sources: SliceSources) -> 
     assert PKMN + "Berry" in edge.range_classes
 
 
-def test_the_slice_text_holds_terms_enums_and_rows(sources: SliceSources) -> None:
-    job = FeebasJob()
-    text = render_slice_text(
-        build_slice(job.slice_spec, sources), job.rule_rows, job.stays_in_text_rows
-    )
+def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: SliceSources) -> None:
+    text = render_slice_text(build_slice(FeebasJob.slice_spec, sources))
 
     assert "## Evolution" in text
-    assert "- minLevel (integer):" in text
-    assert "generation-v" in text
-    assert "tradedFor" in text
-    assert job.rule_rows in text
-    assert "- F1: " in text
+    assert "- minLevel (integer): " in text
+    assert "- evoTrigger (choice): " in text
+    assert "- introducedIn (choice): " in text
+    assert "- requires (list, each a choice, or a name of: " in text
+    assert "generation-v" not in text
+    assert "tradedFor" not in text
+
+
+def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
+    text = render_slice_text(build_slice(ABILITY_SLICE_SPEC, sources))
+
+    assert "- immuneTo (list of choices): " in text
+    assert "- powerMultiplier (number): " in text
+    assert "- isOverworld (boolean): " in text

@@ -61,10 +61,8 @@ ABILITY_SLICE_SPEC = SliceSpec(
             class_iri=ABILITY_EFFECT,
             datatype_properties=tuple(PKMN + name for name in EFFECT_PROPERTIES),
             edges=(
-                *(EdgeSlice(property_iri=PKMN + name, is_list=True) for name in EFFECT_LIST_EDGES),
-                EdgeSlice(
-                    property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",), is_list=True
-                ),
+                *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_LIST_EDGES),
+                EdgeSlice(property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",)),
                 *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_SINGLE_EDGES),
             ),
         ),

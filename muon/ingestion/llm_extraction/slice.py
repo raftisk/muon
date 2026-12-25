@@ -1,6 +1,12 @@
-"""The schema slice of a job: its spec resolved against the T-Box, the shapes and the A-Box."""
+"""The schema slice of a job: its spec resolved against the T-Box, the shapes and the A-Box.
 
-from collections.abc import Mapping
+Map: `build_slice` resolves every term. A term shows its note, which is the
+`skos:scopeNote` or else the `skos:definition`. `read_class_shapes` gives the property
+shapes of a class, which limit the values, the range and the number of targets of a term.
+`render_slice_text` writes the slice for the prompt, without the allowed values.
+"""
+
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -8,6 +14,7 @@ from pathlib import Path
 from rdflib import Graph, Literal, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import SH, SKOS, XSD
+from rdflib.term import Node
 
 from muon.ingestion.batch import GraphBatch, NodeRecord
 from muon.ingestion.llm_extraction.job import ClassSlice, EdgeSlice, SliceSpec
@@ -20,8 +27,9 @@ from muon.ontology.model import (
 )
 from muon.validation.shapes import load_shapes
 
-DEFINITION_LANGUAGE = "en"
-VALUE_SEPARATOR = ", "
+NOTE_LANGUAGE = "en"
+NAME_SEPARATOR = ", "
+CHOICE_TYPE_NAME = "choice"
 VALUE_TYPES: Mapping[str, type[str | int | float | bool]] = {
     str(XSD.string): str,
     str(XSD.anyURI): str,
@@ -49,10 +57,27 @@ class TargetKind(StrEnum):
 
 
 @dataclass(frozen=True)
+class PropertyShape:
+    """1 `sh:property` of a node shape.
+
+    A target must be in 1 class of each set of `class_choices` and in none of
+    `excluded_classes`.
+    """
+
+    allowed_values: frozenset[str] | None
+    class_choices: tuple[frozenset[str], ...]
+    excluded_classes: frozenset[str]
+    max_count: int | None
+
+
+ClassShapes = Mapping[str, tuple[PropertyShape, ...]]
+
+
+@dataclass(frozen=True)
 class PropertyTerm:
     iri: str
     name: str
-    definition: str
+    note: str
     value_type: type[str | int | float | bool]
     enum: tuple[str, ...] | None
 
@@ -63,7 +88,7 @@ class EdgeTerm:
 
     iri: str
     name: str
-    definition: str
+    note: str
     target_kind: TargetKind
     range_classes: frozenset[str]
     abox_ids: tuple[str, ...]
@@ -75,7 +100,7 @@ class EdgeTerm:
 class ClassTerm:
     iri: str
     name: str
-    definition: str
+    note: str
     properties: tuple[PropertyTerm, ...]
     edges: tuple[EdgeTerm, ...]
 
@@ -121,72 +146,168 @@ def build_slice(spec: SliceSpec, sources: SliceSources) -> SchemaSlice:
 def build_class_term(
     class_slice: ClassSlice, sources: SliceSources, enums: Mapping[str, tuple[str, ...]]
 ) -> ClassTerm:
+    """`enums` holds the values of the edge properties, which no class owns."""
+    class_shapes = read_class_shapes(sources.shapes, class_slice.class_iri, sources.model)
     return ClassTerm(
         iri=class_slice.class_iri,
         name=extract_local_name(class_slice.class_iri),
-        definition=read_definition(sources.tbox, class_slice.class_iri),
+        note=read_class_note(sources.tbox, class_slice.class_iri),
         properties=tuple(
-            build_property_term(property_iri, sources, enums)
+            build_property_term(
+                property_iri, sources, read_allowed_values(class_shapes.get(property_iri, ()))
+            )
             for property_iri in class_slice.datatype_properties
         ),
-        edges=tuple(build_edge_term(edge, sources, enums) for edge in class_slice.edges),
+        edges=tuple(
+            build_edge_term(edge, sources, class_shapes.get(edge.property_iri, ()), enums)
+            for edge in class_slice.edges
+        ),
     )
 
 
 def build_property_term(
-    property_iri: str, sources: SliceSources, enums: Mapping[str, tuple[str, ...]]
+    property_iri: str, sources: SliceSources, enum: tuple[str, ...] | None
 ) -> PropertyTerm:
-    definition = read_definition(sources.tbox, property_iri)
+    note = read_note(sources.tbox, property_iri)
     range_iri = sources.model.datatype_ranges.get(property_iri)
     value_type = VALUE_TYPES.get(range_iri or "")
     if value_type is None:
         raise SliceError(f"Property {property_iri} has no supported xsd range: {range_iri}")
-    enum = enums.get(property_iri)
     if enum is not None and value_type is not str:
         raise SliceError(f"Property {property_iri} has an sh:in list but is not a string: {enum}")
     return PropertyTerm(
         iri=property_iri,
         name=extract_local_name(property_iri),
-        definition=definition,
+        note=note,
         value_type=value_type,
         enum=enum,
     )
 
 
 def build_edge_term(
-    edge: EdgeSlice, sources: SliceSources, enums: Mapping[str, tuple[str, ...]]
+    edge: EdgeSlice,
+    sources: SliceSources,
+    property_shapes: Sequence[PropertyShape],
+    enums: Mapping[str, tuple[str, ...]],
 ) -> EdgeTerm:
-    definition = read_definition(sources.tbox, edge.property_iri)
+    note = read_note(sources.tbox, edge.property_iri)
     declared = sources.model.ranges.get(edge.property_iri)
     if not declared:
         raise SliceError(f"Edge {edge.property_iri} has no rdfs:range")
-    range_classes = expand_subclasses(declared, sources.model)
+    range_classes = limit_range(declared, property_shapes, sources.model)
+    if not range_classes:
+        raise SliceError(f"Edge {edge.property_iri} has no target class that its shapes allow")
     target_kind, abox_ids = classify_target(range_classes, sources)
     return EdgeTerm(
         iri=edge.property_iri,
         name=extract_local_name(edge.property_iri),
-        definition=definition,
+        note=note,
         target_kind=target_kind,
         range_classes=range_classes,
         abox_ids=abox_ids,
         edge_properties=tuple(
-            build_property_term(property_iri, sources, enums)
+            build_property_term(property_iri, sources, enums.get(property_iri))
             for property_iri in edge.edge_properties
         ),
-        is_list=edge.is_list,
+        is_list=not is_single(property_shapes),
     )
+
+
+def read_class_note(tbox: Graph, iri: str) -> str:
+    """Return the definition of a class, followed by its scope note when it has one."""
+    scope_note = read_annotation(tbox, iri, SKOS.scopeNote)
+    definition = read_definition(tbox, iri)
+    return definition if scope_note is None else f"{definition}\n{scope_note}"
+
+
+def read_note(tbox: Graph, iri: str) -> str:
+    """Return the scope note of a property, or its definition when it has none."""
+    scope_note = read_annotation(tbox, iri, SKOS.scopeNote)
+    return read_definition(tbox, iri) if scope_note is None else scope_note
+
+
+def read_annotation(tbox: Graph, iri: str, annotation: URIRef) -> str | None:
+    """Return the English value of an annotation, the first in sort order, or `None`."""
+    values = (
+        str(value)
+        for value in tbox.objects(URIRef(iri), annotation)
+        if isinstance(value, Literal) and value.language == NOTE_LANGUAGE
+    )
+    return min(values, default=None)
 
 
 def read_definition(tbox: Graph, iri: str) -> str:
     """Return the English `skos:definition` of a term. Raises `SliceError` when it has none."""
-    definitions = sorted(
-        str(value)
-        for value in tbox.objects(URIRef(iri), SKOS.definition)
-        if isinstance(value, Literal) and value.language == DEFINITION_LANGUAGE
+    definition = read_annotation(tbox, iri, SKOS.definition)
+    if definition is None:
+        raise SliceError(f"Term {iri} has no skos:definition@{NOTE_LANGUAGE}")
+    return definition
+
+
+def read_class_shapes(shapes: Graph, class_iri: str, model: OntologyModel) -> ClassShapes:
+    """Return the property shapes of a class by the IRI of their `sh:path`.
+
+    They are those a node shape that targets the class or a superclass lists directly. A
+    property shape inside an `sh:or` of the node shape states no limit by itself.
+    """
+    found: dict[str, list[PropertyShape]] = {}
+    for target in sorted({class_iri} | model.ancestors.get(class_iri, frozenset())):
+        for node_shape in shapes.subjects(SH.targetClass, URIRef(target)):
+            for property_shape in shapes.objects(node_shape, SH.property):
+                path = shapes.value(property_shape, SH.path)
+                if isinstance(path, URIRef):
+                    found.setdefault(str(path), []).append(
+                        read_property_shape(shapes, property_shape)
+                    )
+    return {path: tuple(property_shapes) for path, property_shapes in found.items()}
+
+
+def read_property_shape(shapes: Graph, shape: Node) -> PropertyShape:
+    allowed = [read_list(shapes, list_node) for list_node in shapes.objects(shape, SH["in"])]
+    choices = [frozenset({str(class_iri)}) for class_iri in shapes.objects(shape, SH["class"])]
+    for list_node in shapes.objects(shape, SH["or"]):
+        branches = [shapes.value(branch, SH["class"]) for branch in Collection(shapes, list_node)]
+        # A branch with no class allows any target, so the sh:or limits nothing.
+        if None not in branches:
+            choices.append(frozenset(str(class_iri) for class_iri in branches))
+    excluded = {
+        str(class_iri)
+        for negated in shapes.objects(shape, SH["not"])
+        for class_iri in shapes.objects(negated, SH["class"])
+    }
+    max_count = shapes.value(shape, SH.maxCount)
+    return PropertyShape(
+        allowed_values=frozenset.intersection(*allowed) if allowed else None,
+        class_choices=tuple(choices),
+        excluded_classes=frozenset(excluded),
+        max_count=int(max_count) if isinstance(max_count, Literal) else None,
     )
-    if not definitions:
-        raise SliceError(f"Term {iri} has no skos:definition@{DEFINITION_LANGUAGE}")
-    return definitions[0]
+
+
+def read_list(shapes: Graph, list_node: Node) -> frozenset[str]:
+    return frozenset(str(member) for member in Collection(shapes, list_node))
+
+
+def read_allowed_values(property_shapes: Sequence[PropertyShape]) -> tuple[str, ...] | None:
+    """Return the sorted values that every `sh:in` list holds, or `None` with no list."""
+    lists = [shape.allowed_values for shape in property_shapes if shape.allowed_values is not None]
+    return tuple(sorted(frozenset.intersection(*lists))) if lists else None
+
+
+def limit_range(
+    declared: frozenset[str], property_shapes: Sequence[PropertyShape], model: OntologyModel
+) -> frozenset[str]:
+    """Return the classes of a declared range that the shapes allow, subclasses included."""
+    allowed = expand_subclasses(declared, model)
+    for shape in property_shapes:
+        for choice in shape.class_choices:
+            allowed &= expand_subclasses(choice, model)
+        allowed -= expand_subclasses(shape.excluded_classes, model)
+    return allowed
+
+
+def is_single(property_shapes: Sequence[PropertyShape]) -> bool:
+    return any(shape.max_count == 1 for shape in property_shapes)
 
 
 def read_enum_values(shapes: Graph) -> Mapping[str, tuple[str, ...]]:
@@ -229,47 +350,35 @@ def classify_target(
     return kind, tuple(ids)
 
 
-def render_slice_text(
-    slice_: SchemaSlice, rule_rows: str, stays_in_text_rows: Mapping[str, str]
-) -> str:
-    """Return the slice as the prompt shows it, followed by the job's rows."""
-    sections = [render_class(class_term) for class_term in slice_.classes]
-    if rule_rows:
-        sections.append(f"## Rules\n\n{rule_rows.strip()}")
-    if stays_in_text_rows:
-        rows = "\n".join(f"- {row}: {text}" for row, text in stays_in_text_rows.items())
-        sections.append(f"## Stays-in-text rows\n\n{rows}")
-    return "\n\n".join(sections)
+def render_slice_text(slice_: SchemaSlice) -> str:
+    """Return the classes and fields with their notes, as the prompt shows them.
+
+    The allowed values are left out: the JSON schema holds them.
+    """
+    return "\n\n".join(render_class(class_term) for class_term in slice_.classes)
 
 
 def render_class(class_term: ClassTerm) -> str:
-    lines = [f"## {class_term.name}", "", class_term.definition]
-    if class_term.properties:
-        lines += ["", "Properties:"]
-        lines += [render_property(term) for term in class_term.properties]
-    if class_term.edges:
-        lines += ["", "Edges:"]
-        for edge in class_term.edges:
-            lines.append(f"- {edge.name} ({describe_target(edge)}): {edge.definition}")
-            lines += [f"  {render_property(term)}" for term in edge.edge_properties]
+    lines = [f"## {class_term.name}", "", class_term.note]
+    if class_term.properties or class_term.edges:
+        lines += ["", "Fields:"]
+    lines += [render_property(term) for term in class_term.properties]
+    for edge in class_term.edges:
+        lines.append(f"- {edge.name} ({describe_target(edge)}): {edge.note}")
+        lines += [f"  {render_property(term)}" for term in edge.edge_properties]
     return "\n".join(lines)
 
 
 def render_property(term: PropertyTerm) -> str:
-    value = TYPE_NAMES[term.value_type]
-    if term.enum is not None:
-        value = f"one of: {VALUE_SEPARATOR.join(term.enum)}"
-    return f"- {term.name} ({value}): {term.definition}"
+    value = TYPE_NAMES[term.value_type] if term.enum is None else CHOICE_TYPE_NAME
+    return f"- {term.name} ({value}): {term.note}"
 
 
 def describe_target(edge: EdgeTerm) -> str:
-    names = VALUE_SEPARATOR.join(sorted(extract_local_name(iri) for iri in edge.range_classes))
-    ids = VALUE_SEPARATOR.join(edge.abox_ids)
-    match edge.target_kind:
-        case TargetKind.ABOX:
-            target = f"one of: {ids}"
-        case TargetKind.NAME:
-            target = f"a name of: {names}"
-        case TargetKind.MIXED:
-            target = f"one of: {ids}; or a name of: {names}"
+    if edge.target_kind is TargetKind.ABOX:
+        return "list of choices" if edge.is_list else CHOICE_TYPE_NAME
+    names = NAME_SEPARATOR.join(sorted(extract_local_name(iri) for iri in edge.range_classes))
+    target = f"a name of: {names}"
+    if edge.target_kind is TargetKind.MIXED:
+        target = f"a {CHOICE_TYPE_NAME}, or {target}"
     return f"list, each {target}" if edge.is_list else target
