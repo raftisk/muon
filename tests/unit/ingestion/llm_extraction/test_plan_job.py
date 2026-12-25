@@ -83,7 +83,7 @@ async def test_the_plan_takes_the_answered_batches_with_the_policy(
     assert missing == ()
     assert len(provider.chat_keys) == calls
     assert [item.unit for item in planned.contributions] == [
-        Unit("extract-feebas_evolution", key) for key in KEYS
+        Unit("extract-feebas-evolution", key) for key in KEYS
     ]
     assert {item.policy for item in planned.contributions} == {prepared.job.policy}
 

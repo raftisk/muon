@@ -68,7 +68,7 @@ def build_settings(**prices: float) -> LLMSettings:
 def test_the_folder_names_the_universe_job_prompt_and_model(tmp_path: Path) -> None:
     folder = resolve_job_folder(tmp_path, FeebasJob(), "3fa9c2d1", "Qwen3.8 Flash")
 
-    assert folder == tmp_path / "pkmn" / "feebas_evolution" / "3fa9c2d1" / "qwen3-8-flash"
+    assert folder == tmp_path / "pkmn" / "feebas-evolution" / "3fa9c2d1" / "qwen3-8-flash"
 
 
 def test_a_pending_batch_of_another_prompt_is_found(tmp_path: Path) -> None:

@@ -3,7 +3,6 @@
 import hashlib
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -125,12 +124,23 @@ class ReferenceIndex(Protocol):
 class Job(Protocol):
     """1 extraction task."""
 
-    name: str
-    universe: str
-    slice_spec: SliceSpec
-    policy: WritePolicy
-    expected_output_tokens: int
-    reference_index: ReferenceIndex
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def universe(self) -> str: ...
+
+    @property
+    def slice_spec(self) -> SliceSpec: ...
+
+    @property
+    def policy(self) -> WritePolicy: ...
+
+    @property
+    def expected_output_tokens(self) -> int: ...
+
+    @property
+    def reference_index(self) -> ReferenceIndex: ...
 
     def load_items(self) -> tuple[InputItem, ...]: ...
 
@@ -143,15 +153,16 @@ class Job(Protocol):
         ...
 
 
-@dataclass(frozen=True)
-class JobContext:
-    """What a source needs to build a job."""
+class SubjectText(JobModel):
+    """1 subject of a page with its known facts and its texts, in page order."""
 
-    ontology_dir: Path
-    data_dir: Path
+    subject: NodeRecord
+    facts: tuple[SubjectFact, ...]
+    sections: tuple[TextSection, ...]
 
 
-JobFactory = Callable[[JobContext], Job]
+# Reads the parsed pages of 1 page type under the data folder.
+TextReader = Callable[[Path, str], tuple[SubjectText, ...]]
 
 
 def check_job(job: Job, model: OntologyModel) -> None:

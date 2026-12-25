@@ -30,7 +30,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
 from tests.unit.ingestion.llm_extraction.run_fakes import prepare_feebas
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
 
-STAMP = format_extracted_by("feebas_evolution", "v1", "test-model")
+STAMP = format_extracted_by("feebas-evolution", "v1", "test-model")
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +74,7 @@ def test_the_worked_example_maps_to_1_record(
     assert record.node.id == "feebas:milotic:gen5"
     assert record.node.properties == {
         PKMN + "evoTrigger": "trade",
-        EXTRACTED_BY: "feebas_evolution:v1:test-model",
+        EXTRACTED_BY: "feebas-evolution:v1:test-model",
     }
     ends = {edge.property_iri: edge.end for edge in record.edges}
     assert ends[FROM_SPECIES] == NodeRef(class_iri=SPECIES, id="feebas")

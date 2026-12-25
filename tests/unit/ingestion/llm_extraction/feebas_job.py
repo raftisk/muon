@@ -2,13 +2,11 @@
 
 from collections.abc import Sequence
 
-from muon.config import DEFAULT_ONTOLOGY_DIR, PROJECT_ROOT
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef, build_node_id
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
     InputItem,
-    JobContext,
     MappedDraft,
     ResolvedRecord,
     SliceSpec,
@@ -32,7 +30,7 @@ INTRODUCED_IN = PKMN + "introducedIn"
 LAST_VALID_IN = PKMN + "lastValidIn"
 EXTRACTED_BY = CORE + "extractedBy"
 
-JOB_NAME = "feebas_evolution"
+JOB_NAME = "feebas-evolution"
 ITEM_KEY = "2610:evolution:1"
 PAIR_FIRST_GENERATION_ID = "generation-iii"
 GENERATION_NUMBERS = {
@@ -104,10 +102,7 @@ class FeebasJob:
     )
     expected_output_tokens = 500
 
-    def __init__(self, context: JobContext | None = None) -> None:
-        self.context = context or JobContext(
-            ontology_dir=DEFAULT_ONTOLOGY_DIR, data_dir=PROJECT_ROOT / "data"
-        )
+    def __init__(self) -> None:
         self.reference_index = DictReferenceIndex(
             (
                 build_stub(SPECIES, "Feebas"),

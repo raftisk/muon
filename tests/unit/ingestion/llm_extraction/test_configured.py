@@ -1,0 +1,287 @@
+"""A job built from an entry of a universe manifest, with no code of its own."""
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
+from muon.ingestion.batch import NodeRecord
+from muon.ingestion.llm_extraction.configured import ConfiguredJob, build_job
+from muon.ingestion.llm_extraction.gold import load_gold_set
+from muon.ingestion.llm_extraction.job import JobError, SubjectFact, SubjectText, TextSection
+from muon.ingestion.llm_extraction.mapper import ExtractionState
+from muon.ingestion.llm_extraction.prompt import build_system_message
+from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job, run_direct
+from muon.ingestion.llm_extraction.slice import SliceSources, load_slice_sources
+from muon.ingestion.llm_extraction.store import Artifact, read_artifact
+from muon.ingestion.policy import check_policy
+from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
+from muon.validation.projection import build_projection_rules, project_batch
+from muon.validation.shapes import run_shapes, select_shapes
+from tests.unit.ingestion.llm_extraction.run_fakes import (
+    FakeProvider,
+    build_answer,
+    build_client,
+    build_context,
+)
+
+UNIVERSE = "runes"
+NS = "https://muon.dev/ns/runes#"
+SHAPES_NS = "https://muon.dev/ns/runes-shapes#"
+MAX_PROMPT_CHARS = 21_821  # the size of the prompt and schema this design replaced
+PREFIXES = f"""\
+@prefix r: <{NS}> .
+@prefix rs: <{SHAPES_NS}> .
+@prefix mo: <https://muon.dev/ns/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+"""
+TBOX = (
+    PREFIXES
+    + """
+<https://muon.dev/ns/runes> a owl:Ontology ; owl:imports <https://muon.dev/ns/core> .
+r:Rune a owl:Class ; rdfs:subClassOf mo:Object ;
+    rdfs:label "Rune"@en ; skos:definition "A carved stone."@en .
+r:Boon a owl:Class ; rdfs:subClassOf mo:Concept ;
+    rdfs:label "Boon"@en ; skos:definition "A good a rune does."@en .
+r:Curse a owl:Class ; rdfs:subClassOf mo:Concept ;
+    rdfs:label "Curse"@en ; skos:definition "A harm a rune does."@en .
+r:Age a owl:Class ; rdfs:subClassOf mo:Concept ;
+    rdfs:label "Age"@en ; skos:definition "A period."@en .
+r:grants a owl:ObjectProperty ; rdfs:domain r:Rune ;
+    rdfs:range [ a owl:Class ; owl:unionOf ( r:Boon r:Curse ) ] ;
+    rdfs:label "grants"@en ; skos:definition "What a rune does."@en .
+r:knownSince a owl:ObjectProperty ; rdfs:range r:Age ;
+    rdfs:label "known since"@en ; skos:definition "The first age."@en .
+r:luck a owl:DatatypeProperty ; rdfs:domain r:Boon ; rdfs:range xsd:integer ;
+    rdfs:label "luck"@en ; skos:definition "Luck gained."@en ;
+    skos:scopeNote "Points, not percent."@en .
+r:pain a owl:DatatypeProperty ; rdfs:domain r:Curse ; rdfs:range xsd:integer ;
+    rdfs:label "pain"@en ; skos:definition "Pain caused."@en .
+r:weight a owl:DatatypeProperty ; rdfs:domain r:Rune ; rdfs:range xsd:integer ;
+    rdfs:label "weight"@en ; skos:definition "Weight in grams."@en ;
+    skos:scopeNote "Without the box."@en .
+r:pairsWith a owl:ObjectProperty ; rdfs:domain r:Boon ; rdfs:range r:Rune ;
+    rdfs:label "pairs with"@en ; skos:definition "A second rune."@en .
+"""
+)
+ABOX = (
+    PREFIXES
+    + """
+r:first-age a r:Age ; rdfs:label "First Age"@en .
+r:second-age a r:Age ; rdfs:label "Second Age"@en .
+"""
+)
+SHAPES = (
+    PREFIXES
+    + """
+rs:B1_Luck a sh:NodeShape ; sh:name "B1" ; sh:severity sh:Violation ;
+    sh:message "A boon has 1 luck from 1 to 9."@en ;
+    rs:scope r:Boon ; sh:targetClass r:Boon ;
+    sh:property [ sh:path r:luck ; sh:name "B1" ; sh:severity sh:Violation ;
+        sh:message "A boon has 1 luck from 1 to 9."@en ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 9 ] .
+rs:B2_Since a sh:NodeShape ; sh:name "B2" ; sh:severity sh:Violation ;
+    sh:message "A boon or a curse has 1 knownSince."@en ;
+    rs:scope r:Boon , r:Curse ; sh:targetClass r:Boon , r:Curse ;
+    sh:property [ sh:path r:knownSince ; sh:name "B2" ; sh:severity sh:Violation ;
+        sh:message "A boon or a curse has 1 knownSince."@en ;
+        sh:minCount 1 ; sh:maxCount 1 ] .
+"""
+)
+ENTRY = ExtractionEntry(
+    name="rune-power",
+    source="wiki",
+    pages="rune",
+    sections=("Powers",),
+    skip_sections=("Rumours",),
+    link="grants",
+    inherit=("knownSince",),
+    classes={"Boon": ("luck", "knownSince"), "Curse": ("pain", "knownSince")},
+)
+MANIFEST = UniverseManifest(
+    prefix=UNIVERSE,
+    name="Runes",
+    notes="notes.md",
+    namespace=NS,
+    shapes_namespace=SHAPES_NS,
+    extraction=(ENTRY,),
+)
+FIRST_AGE = NodeRecord(class_iri=NS + "Age", id="first-age", name="First Age")
+ANSWER = {
+    "Boon": [
+        {"quote": "It gives 3 luck.", "luck": 3, "knownSince": None},
+        {"quote": "It gives 50 luck.", "luck": 50, "knownSince": None},
+    ],
+    "Curse": [{"quote": "It hurts since the Second Age.", "pain": 2, "knownSince": "second-age"}],
+    "unmodelled": [],
+    "proposals": [],
+}
+
+
+def build_text(rune_id: str = "fehu", *paths: tuple[str, ...]) -> SubjectText:
+    return SubjectText(
+        subject=NodeRecord(class_iri=NS + "Rune", id=rune_id, name=rune_id.title()),
+        facts=(
+            SubjectFact(property_iri=NS + "weight", value=12),
+            SubjectFact(property_iri=NS + "knownSince", target=FIRST_AGE),
+        ),
+        sections=tuple(
+            TextSection(path=path, text=f"text of {path[-1]}")
+            for path in paths
+            or (("Powers",), ("Powers", "Rumours"), ("History",), ("Powers", "Luck"))
+        ),
+    )
+
+
+def write_ontology(root: Path, tbox: str = TBOX) -> Path:
+    shutil.copytree(DEFAULT_ONTOLOGY_DIR / "core", root / "core")
+    for folder, name, text in (
+        ("universes", f"{UNIVERSE}.ttl", tbox),
+        ("individuals", f"{UNIVERSE}.ttl", ABOX),
+        ("shapes", f"{UNIVERSE}.shacl.ttl", SHAPES),
+    ):
+        (root / folder).mkdir()
+        (root / folder / name).write_text(text, encoding="utf-8")
+    return root
+
+
+@pytest.fixture(scope="module")
+def sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
+    return load_slice_sources(write_ontology(tmp_path_factory.mktemp("runes")), UNIVERSE)
+
+
+def build_rune_job(sources: SliceSources, *texts: SubjectText, **changes: Any) -> ConfiguredJob:
+    entry = ENTRY.model_copy(update=changes)
+    return build_job(entry, MANIFEST, sources, texts or (build_text(),))
+
+
+async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob, Artifact]:
+    job = build_rune_job(sources)
+    prepared = prepare_job(job, sources, MANIFEST)
+    provider = FakeProvider(answers={"": build_answer(json.dumps(ANSWER))})
+    async with build_client(provider) as client:
+        await run_direct(build_context(client, folder, prepared), job.load_items())
+    artifact = read_artifact(folder, "fehu")
+    assert artifact is not None
+    return prepared, artifact
+
+
+def test_an_input_holds_the_wanted_sections_and_inherited_facts(sources: SliceSources) -> None:
+    (item,) = build_rune_job(sources).load_items()
+
+    assert [section.path for section in item.sections] == [("Powers",), ("Powers", "Luck")]
+    assert [fact.property_iri for fact in item.inherited] == [NS + "knownSince"]
+
+
+def test_a_subject_with_no_wanted_text_gives_no_input(sources: SliceSources) -> None:
+    job = build_rune_job(sources, build_text(), build_text("uruz", ("History",)))
+
+    assert [item.key for item in job.load_items()] == ["fehu"]
+
+
+async def test_an_entry_gives_a_valid_batch(sources: SliceSources, tmp_path: Path) -> None:
+    prepared, artifact = await run_rune_job(sources, tmp_path)
+
+    assert artifact.state is ExtractionState.PARTIAL
+    assert [note.field for note in artifact.notes] == ["B1"]
+    batch = artifact.batch
+    assert batch is not None
+    assert check_policy(batch, prepared.job.policy) == ()
+    shapes = select_shapes(sources.shapes, batch.scope, sources.model, SHAPES_NS)
+    rules = build_projection_rules(MANIFEST, sources.abox)
+    projected = project_batch(batch, sources.model, rules)
+    assert run_shapes(projected, shapes, sources.tbox) == ()
+
+    boon, curse = batch.owner_nodes
+    ends = {(edge.start.id, edge.property_iri): edge.end.id for edge in batch.edges}
+    assert ends[(boon.id, NS + "knownSince")] == "first-age"
+    assert ends[(curse.id, NS + "knownSince")] == "second-age"
+    links = [edge for edge in batch.edges if edge.property_iri == NS + "grants"]
+    assert [(edge.start.id, edge.end.id) for edge in links] == [
+        ("fehu", boon.id),
+        ("fehu", curse.id),
+    ]
+
+
+async def test_a_record_id_is_stable(sources: SliceSources, tmp_path: Path) -> None:
+    _, first = await run_rune_job(sources, tmp_path / "first")
+    _, second = await run_rune_job(sources, tmp_path / "second")
+
+    assert first.batch is not None
+    assert first.batch == second.batch
+    for node in first.batch.owner_nodes:
+        subject_id, _, digest = node.id.partition(":")
+        assert subject_id == "fehu"
+        assert len(digest) == 8
+
+
+@pytest.mark.parametrize(
+    ("changes", "cause"),
+    [
+        ({"link": "nope"}, "no term 'nope'"),
+        ({"link": "luck"}, "link 'luck' is not an edge"),
+        ({"classes": {"Boom": ("luck",)}}, "no term 'Boom'"),
+        ({"classes": {"Boon": ("lack",)}}, "no term 'lack'"),
+        ({"classes": {"Boon": ("pairsWith", "knownSince")}}, "'pairsWith' takes names"),
+        ({"inherit": ("weight",)}, "'weight' is a field of no class"),
+        ({"sections": ("Power",)}, "top section 'Power'"),
+        ({"skip_sections": ("Rumors",)}, "skipped section 'Rumors'"),
+    ],
+)
+def test_a_broken_entry_raises(sources: SliceSources, changes: dict[str, Any], cause: str) -> None:
+    with pytest.raises(JobError, match=cause) as caught:
+        build_rune_job(sources, **changes)
+
+    assert "'rune-power'" in str(caught.value)
+
+
+def test_2_subjects_with_1_id_raise(sources: SliceSources) -> None:
+    with pytest.raises(JobError, match="2 subjects have the id 'fehu'"):
+        build_rune_job(sources, build_text(), build_text())
+
+
+@pytest.mark.parametrize(
+    ("note", "is_changed"), [("Points, not percent.", True), ("Without the box.", False)]
+)
+def test_only_a_note_of_an_entry_term_changes_the_prompt(
+    sources: SliceSources, tmp_path: Path, note: str, is_changed: bool
+) -> None:
+    changed = load_slice_sources(
+        write_ontology(tmp_path / "ontology", TBOX.replace(note, "Another note.")), UNIVERSE
+    )
+
+    before, after = (
+        prepare_job(build_rune_job(each), each, MANIFEST).prompt_label
+        for each in (sources, changed)
+    )
+
+    assert (before != after) is is_changed
+
+
+def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+    folder = DEFAULT_UNIVERSES_DIR / "pkmn"
+    manifest = read_manifest(folder)
+    (entry,) = manifest.extraction
+    pkmn = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
+    subject = NodeRecord(class_iri=manifest.namespace + "Ability", id="static", name="Static")
+    paths = (("Effect",), *(("Effect", title) for title in entry.skip_sections))
+    text = SubjectText(
+        subject=subject,
+        facts=(),
+        sections=tuple(TextSection(path=path, text="text") for path in paths),
+    )
+
+    job = build_job(entry, manifest, pkmn, (text,))
+    prepared = prepare_job(job, pkmn, manifest)
+
+    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", job, prepared.slice_) is not None
+    system_message = build_system_message(prepared.slice_text)
+    schema_text = json.dumps(prepared.schema, ensure_ascii=False)
+    assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
