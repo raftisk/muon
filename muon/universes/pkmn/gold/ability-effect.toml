@@ -167,28 +167,24 @@ introducedIn = "generation-iv"
 
 [[owner]]
 id = "aerilate"
-note = "The type change and the power boost are 2 facts, and only the boost changes."
+note = "Only the moves whose type changes get the boost, so both facts are in 1 record."
 
 [[owner.record]]
 class = "AbilityEffect"
 setsType = ["flying"]
-trigger = "on_attack"
-target = "move"
-triggeredBy = ["normal"]
-introducedIn = "generation-vi"
-
-[[owner.record]]
-class = "AbilityEffect"
 powerMultiplier = 1.3
 trigger = "on_attack"
+target = "move"
 triggeredBy = ["normal"]
 introducedIn = "generation-vi"
 lastValidIn = "generation-vi"
 
 [[owner.record]]
 class = "AbilityEffect"
+setsType = ["flying"]
 powerMultiplier = 1.2
 trigger = "on_attack"
+target = "move"
 triggeredBy = ["normal"]
 introducedIn = "generation-vii"
 
