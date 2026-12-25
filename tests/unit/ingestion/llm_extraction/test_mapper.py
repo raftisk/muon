@@ -6,7 +6,13 @@ import pytest
 from pydantic import BaseModel
 
 from muon.ingestion.batch import NodeRecord, NodeRef
-from muon.ingestion.llm_extraction.job import InputItem, MapNote, MappedDraft, SubjectFact
+from muon.ingestion.llm_extraction.job import (
+    InputItem,
+    MapNote,
+    MappedDraft,
+    SubjectFact,
+    VersionRange,
+)
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
     ExtractionState,
@@ -248,3 +254,24 @@ def test_a_record_that_breaks_a_shape_is_dropped_and_the_next_is_kept(
     (note,) = mapped.notes
     assert (note.field, note.value) == ("G3", "feebas:milotic:gen5")
     assert "before it starts" in note.cause
+
+
+def test_equal_facts_with_touching_generations_give_1_record(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    answer = build_two_methods("Prism Scale")
+    first, second = answer["Evolution"]
+    answer["Evolution"] = [first, {**copy.deepcopy(first), "introducedIn": second["introducedIn"]}]
+    answer["Evolution"][0]["lastValidIn"] = "generation-v"
+    job = FeebasJob()
+    job.version_range = VersionRange(first=INTRODUCED_IN, last=PKMN + "lastValidIn")
+
+    split = run_mapper(draft_model, prepared, answer)
+    joined = run_mapper(draft_model, prepared, answer, job=job)
+
+    assert len(split.records) == 2
+    (record,) = joined.records
+    ends = {edge.property_iri: edge.end.id for edge in record.edges}
+    assert ends[INTRODUCED_IN] == "generation-v"
+    assert PKMN + "lastValidIn" not in ends
+    assert joined.notes == ()

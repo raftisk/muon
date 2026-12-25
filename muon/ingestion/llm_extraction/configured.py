@@ -23,6 +23,7 @@ from muon.ingestion.llm_extraction.job import (
     SliceSpec,
     SubjectText,
     TextSection,
+    VersionRange,
 )
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY
 from muon.ingestion.llm_extraction.slice import SliceSources, TargetKind, build_slice
@@ -51,6 +52,7 @@ class ConfiguredJob:
     policy: WritePolicy
     link_iri: str
     items: tuple[InputItem, ...]
+    version_range: VersionRange | None = None
     expected_output_tokens: int = EXPECTED_OUTPUT_TOKENS
     reference_index: ReferenceIndex = NoReferenceIndex()
 
@@ -116,6 +118,7 @@ def build_job(
         policy=build_policy(entry, spec, link_iri),
         link_iri=link_iri,
         items=build_items(entry, texts, inherited_iris),
+        version_range=build_version_range(entry, sources, namespace),
     )
 
 
@@ -175,6 +178,18 @@ def check_inherited(entry: ExtractionEntry, inherited_iris: Sequence[str], spec:
         if iri not in fields:
             cause = f"inherited fact {extract_local_name(iri)!r} is a field of no class"
             raise build_entry_error(entry, cause)
+
+
+def build_version_range(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str
+) -> VersionRange | None:
+    if entry.version_range is None:
+        return None
+    first, last = (resolve_term(name, entry, sources, namespace) for name in entry.version_range)
+    for iri, name in zip((first, last), entry.version_range, strict=True):
+        if iri not in sources.model.object_properties:
+            raise build_entry_error(entry, f"version field {name!r} is not an edge")
+    return VersionRange(first=first, last=last)
 
 
 def build_policy(entry: ExtractionEntry, spec: SliceSpec, link_iri: str) -> WritePolicy:

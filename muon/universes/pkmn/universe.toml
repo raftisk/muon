@@ -30,6 +30,7 @@ sections = ["Effect"]
 skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
 inherit = ["introducedIn"]
+version_range = ["introducedIn", "lastValidIn"]
 
 [extraction.classes]
 AbilityEffect = [

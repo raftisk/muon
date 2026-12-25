@@ -1,9 +1,10 @@
 """Turns a filled draft into records, stubs and notes, with no graph read.
 
-Map: `map_draft` takes each drafted record through 4 steps. It resolves the targets
-through the A-Box and the job's reference index, fills in the inherited facts, asks the job
-for the `id` and checks the record against the shapes (`ShapeChecker`). The id comes after
-the inherited facts, so a null field and its inherited value give 1 id. A record that fails
+Map: `map_draft` resolves the targets of each drafted record through the A-Box and the
+job's reference index and fills in the inherited facts. It joins the records that differ
+only in their versions (`merge_versions`), asks the job for each `id` and checks each record
+against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
+a null field and its inherited value give 1 id. A record that fails
 a step is dropped with a note. `decide_state` names the outcome.
 """
 
@@ -44,6 +45,7 @@ from muon.ingestion.llm_extraction.slice import (
     SchemaSlice,
     SliceSources,
 )
+from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
 from muon.ontology.model import CORE_NAMESPACE
 from muon.plugins import UniverseManifest
 from muon.validation.projection import ProjectionRules, build_projection_rules, project_batch
@@ -132,9 +134,15 @@ def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft
     stubs: dict[NodeRef, NodeRecord] = {}
     notes: list[MapNote] = []
     for class_term in tools.slice_.classes:
+        resolved_records = []
         for drafted in getattr(draft, class_term.name):
             try:
-                record, targets = mapper.map_record(class_term, drafted)
+                resolved_records.append(mapper.resolve_record(class_term, drafted))
+            except DroppedRecordError as error:
+                notes.extend(error.notes)
+        for resolved in mapper.join_versions(resolved_records):
+            try:
+                record, targets = mapper.finish_record(class_term.name, resolved)
             except DroppedRecordError as error:
                 notes.extend(error.notes)
                 continue
@@ -165,13 +173,11 @@ class RecordMapper:
         self.job = tools.job
         self.checker = tools.checker
         self.extracted_by = tools.extracted_by
+        self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
-    def map_record(
-        self, class_term: ClassTerm, drafted: BaseModel
-    ) -> tuple[MappedRecord, tuple[NodeRecord, ...]]:
-        """Return the record and the nodes its edges end at."""
+    def resolve_record(self, class_term: ClassTerm, drafted: BaseModel) -> ResolvedRecord:
+        """Return the record with its targets and inherited facts."""
         links: list[ResolvedLink] = []
-        nodes = {fact.target.node_ref: fact.target for fact in self.item.inherited if fact.target}
         for edge in class_term.edges:
             for entry in list_entries(drafted, edge):
                 link, target = self.resolve_link(class_term.name, edge, entry)
@@ -179,22 +185,33 @@ class RecordMapper:
                     cause = "the record lists this target twice"
                     raise build_drop(class_term.name, edge.name, target.id, cause)
                 links.append(link)
-                nodes[target.node_ref] = target
+                self.nodes[target.node_ref] = target
         resolved = ResolvedRecord(
             class_iri=class_term.iri,
             properties=read_values(drafted, class_term.properties, by_iri=True),
             links=tuple(links),
             quote=getattr(drafted, QUOTE_FIELD),
         )
-        filled = fill_inherited(resolved, class_term, self.item)
-        targets = tuple(nodes[link.target] for link in filled.links)
-        record = self.build_record(class_term.name, filled)
+        return fill_inherited(resolved, class_term, self.item)
+
+    def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
+        fields = self.job.version_range
+        if fields is None:
+            return records
+        return merge_versions(records, fields, read_version_order(self.slice_.abox_nodes))
+
+    def finish_record(
+        self, class_name: str, resolved: ResolvedRecord
+    ) -> tuple[MappedRecord, tuple[NodeRecord, ...]]:
+        """Return the checked record and the nodes its edges end at."""
+        targets = tuple(self.nodes[link.target] for link in resolved.links)
+        record = self.build_record(class_name, resolved)
         violations = self.checker.check(record, targets)
         if violations:
             raise DroppedRecordError(
                 *(
                     MapNote(
-                        class_name=class_term.name,
+                        class_name=class_name,
                         field=violation.rule_id,
                         value=record.node.id,
                         cause=violation.message,

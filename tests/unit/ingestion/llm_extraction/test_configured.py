@@ -230,6 +230,8 @@ async def test_a_record_id_is_stable(sources: SliceSources, tmp_path: Path) -> N
         ({"classes": {"Boom": ("luck",)}}, "no term 'Boom'"),
         ({"classes": {"Boon": ("lack",)}}, "no term 'lack'"),
         ({"classes": {"Boon": ("pairsWith", "knownSince")}}, "'pairsWith' takes names"),
+        ({"version_range": ("knownSince", "nope")}, "no term 'nope'"),
+        ({"version_range": ("knownSince", "luck")}, "version field 'luck' is not an edge"),
         ({"inherit": ("weight",)}, "'weight' is a field of no class"),
         ({"sections": ("Power",)}, "top section 'Power'"),
         ({"skip_sections": ("Rumors",)}, "skipped section 'Rumors'"),

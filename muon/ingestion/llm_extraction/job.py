@@ -121,6 +121,13 @@ class ReferenceIndex(Protocol):
         ...
 
 
+class VersionRange(JobModel):
+    """The 2 edges that hold the first and the last version a record applies in."""
+
+    first: str
+    last: str
+
+
 class Job(Protocol):
     """1 extraction task."""
 
@@ -135,6 +142,11 @@ class Job(Protocol):
 
     @property
     def policy(self) -> WritePolicy: ...
+
+    @property
+    def version_range(self) -> VersionRange | None:
+        """Return the version edges, or `None` when no record has a range to join."""
+        ...
 
     @property
     def expected_output_tokens(self) -> int: ...

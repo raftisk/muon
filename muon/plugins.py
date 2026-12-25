@@ -78,7 +78,8 @@ class ExtractionEntry(BaseModel):
     `source` and `pages` name the parsed pages. `sections` are the top sections whose text is
     sent and `skip_sections` the titles left out at any depth. `link` is the edge from the
     subject of a page to each new record, and `inherit` names the facts of the subject that
-    a record takes when the model leaves them empty. `classes` maps a class to the fields
+    a record takes when the model leaves them empty. `version_range` names the
+    edges to the first and last version of a record. `classes` maps a class to the fields
     the model may fill.
     """
 
@@ -91,6 +92,7 @@ class ExtractionEntry(BaseModel):
     skip_sections: tuple[str, ...] = ()
     link: str
     inherit: tuple[str, ...] = ()
+    version_range: tuple[str, str] | None = None
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
 
     @field_validator("name")
