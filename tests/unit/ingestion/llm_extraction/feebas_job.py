@@ -122,7 +122,7 @@ class FeebasJob:
     def load_items(self) -> tuple[InputItem, ...]:
         return self.items
 
-    def build_id(self, record: ResolvedRecord) -> str:
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
         targets = {link.property_iri: link.target.id for link in record.links}
         pair = f"{targets.get(FROM_SPECIES, '')}:{targets.get(TO_SPECIES, '')}"
         generation = targets.get(INTRODUCED_IN)

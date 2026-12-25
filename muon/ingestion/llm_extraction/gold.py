@@ -22,7 +22,7 @@ from muon.ingestion.batch import GraphBatch, NodeRef, PropertyValue
 from muon.ingestion.llm_extraction.job import InputItem, Job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
-    PLANNED_STATES,
+    RECORD_STATES,
     ExtractionState,
 )
 from muon.ingestion.llm_extraction.slice import ClassTerm, EdgeTerm, PropertyTerm, SchemaSlice
@@ -512,7 +512,7 @@ def score_owner(
     drafted = {
         record.node: record
         for artifact in artifacts
-        if artifact.state in PLANNED_STATES and artifact.batch is not None
+        if artifact.state in RECORD_STATES and artifact.batch is not None
         for record in read_drafted_records(artifact.batch, scope_terms)
     }
     records = tuple(drafted.values())

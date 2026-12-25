@@ -1608,7 +1608,8 @@ def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarg
     ontology_dir = settings.ontology.ontology_dir
     job = factory(JobContext(ontology_dir=ontology_dir, data_dir=PROJECT_ROOT / "data"))
     llm_settings = LLMSettings()
-    prepared = prepare_job(job, load_slice_sources(ontology_dir, job.universe))
+    manifest = load_plugin(settings, job.universe).manifest
+    prepared = prepare_job(job, load_slice_sources(ontology_dir, job.universe), manifest)
     return ExtractTarget(
         prepared=prepared,
         llm_settings=llm_settings,

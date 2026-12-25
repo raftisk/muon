@@ -11,12 +11,13 @@ import httpx2
 from openai import AsyncOpenAI
 from pydantic import SecretStr
 
-from muon.config import DEFAULT_ONTOLOGY_DIR, LLMSettings
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR, LLMSettings
 from muon.ingestion.batch import NodeRef
 from muon.ingestion.llm_extraction.job import InputItem
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.run import PreparedJob, RunContext, prepare_job
 from muon.ingestion.llm_extraction.slice import load_slice_sources
+from muon.plugins import read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import SPECIES, FeebasJob, build_text_item
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
 from tests.unit.llm.fakes import (
@@ -146,7 +147,8 @@ def build_settings(**values: Any) -> LLMSettings:
 
 def prepare_feebas(job: FeebasJob | None = None) -> PreparedJob:
     job = job or FeebasJob()
-    return prepare_job(job, load_slice_sources(DEFAULT_ONTOLOGY_DIR, job.universe))
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / job.universe)
+    return prepare_job(job, load_slice_sources(DEFAULT_ONTOLOGY_DIR, job.universe), manifest)
 
 
 def build_context(

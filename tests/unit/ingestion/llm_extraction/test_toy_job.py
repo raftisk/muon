@@ -17,6 +17,7 @@ from muon.ingestion.llm_extraction.run import prepare_job, run_direct
 from muon.ingestion.llm_extraction.slice import load_slice_sources
 from muon.ingestion.llm_extraction.store import read_artifact
 from muon.ingestion.policy import WritePolicy, check_policy
+from muon.plugins import UniverseManifest
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
 from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex, build_text_item
 from tests.unit.ingestion.llm_extraction.run_fakes import (
@@ -30,6 +31,13 @@ TOY = "https://muon.dev/ns/muontoy#"
 GADGET = TOY + "ToyGadget"
 WEIGHT = TOY + "weight"
 HAS_COLOR = TOY + "hasColor"
+MANIFEST = UniverseManifest(
+    prefix=TOY_UNIVERSE,
+    name="Toy",
+    notes="notes.md",
+    namespace=TOY,
+    shapes_namespace="https://muon.dev/ns/muontoy-shapes#",
+)
 KEY = "delta"
 EMPTY_SHAPES = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
 ANSWER = {
@@ -67,7 +75,7 @@ class ToyJob:
         owner = NodeRecord(class_iri=GADGET, id=KEY, name="Delta").node_ref
         return (build_text_item(KEY, owner, "Delta is red."),)
 
-    def build_id(self, record: ResolvedRecord) -> str:
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
         return KEY
 
     def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
@@ -85,7 +93,7 @@ async def test_a_toy_job_gives_a_batch_its_policy_allows(tmp_path: Path) -> None
     shapes_dir.mkdir()
     (shapes_dir / f"{TOY_UNIVERSE}.shacl.ttl").write_text(EMPTY_SHAPES, encoding="utf-8")
     job = ToyJob()
-    prepared = prepare_job(job, load_slice_sources(ontology_dir, TOY_UNIVERSE))
+    prepared = prepare_job(job, load_slice_sources(ontology_dir, TOY_UNIVERSE), MANIFEST)
     provider = FakeProvider(answers={"": build_answer(json.dumps(ANSWER))})
     folder = tmp_path / "llm"
 

@@ -30,8 +30,12 @@ from muon.ingestion.llm_extraction.draft import (
 from muon.ingestion.llm_extraction.gold import GoldScore, GoldSet, score_gold
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
-    PLANNED_STATES,
+    RECORD_STATES,
+    REPLACING_STATES,
     ExtractionState,
+    MapTools,
+    ShapeChecker,
+    build_shape_checker,
     decide_state,
     format_extracted_by,
     map_draft,
@@ -86,6 +90,7 @@ from muon.llm.batch import (
     submit_batch,
     wait_for_batch,
 )
+from muon.plugins import UniverseManifest
 
 CHARS_PER_TOKEN = 4
 NO_DRAFT_REASON = "no draft: the response holds no parsed answer"
@@ -112,6 +117,7 @@ class PreparedJob:
     prompt_hash: str
     draft_model: type[BaseModel]
     schema: Mapping[str, Any]
+    checker: ShapeChecker
 
     @property
     def prompt_label(self) -> str:
@@ -169,8 +175,8 @@ class Estimate:
     cost: float | None
 
 
-def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
-    """Check the job and build its slice, draft model, schema and prompt hash."""
+def prepare_job(job: Job, sources: SliceSources, manifest: UniverseManifest) -> PreparedJob:
+    """Check the job and build its slice, draft model, schema, prompt hash and checker."""
     check_job(job, sources.model)
     slice_ = build_slice(job.slice_spec, sources)
     slice_text = render_slice_text(slice_)
@@ -183,6 +189,7 @@ def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
         prompt_hash=compute_prompt_hash(slice_text, schema),
         draft_model=draft_model,
         schema=schema,
+        checker=build_shape_checker(sources, manifest, job.policy.owned_classes),
     )
 
 
@@ -273,7 +280,8 @@ def read_answer(
     extracted_by = format_extracted_by(
         job.name, context.prepared.prompt_label, context.settings.model
     )
-    mapped = map_draft(draft, context.prepared.slice_, job, extracted_by)
+    tools = MapTools(context.prepared.slice_, job, context.prepared.checker, extracted_by)
+    mapped = map_draft(draft, item, tools)
     state = decide_state(mapped, len(getattr(draft, PROPOSALS_FIELD)))
     batch = job.build_batch(item, mapped)
     violations = () if batch is None else check_policy(batch, job.policy)
@@ -541,9 +549,9 @@ async def plan_job(
 ) -> tuple[PlanHeader | None, tuple[str, ...]]:
     """Plan the stored batches, 1 unit per artifact in key order.
 
-    A finished artifact replaces what the job wrote for its key before, also when it gives
-    no batch. Returns the plan, or `None` when no artifact is finished, and the keys of
-    `item_keys` with no artifact.
+    An artifact in 1 of `REPLACING_STATES` replaces what the job wrote for its key before,
+    also when it holds no record. Returns the plan, or `None` when there is no such
+    artifact, and the keys of `item_keys` with no artifact.
     """
     job = prepared.job
     artifacts = read_artifacts(folder)
@@ -551,7 +559,7 @@ async def plan_job(
     finished = [
         artifact
         for artifact in artifacts
-        if artifact.state in PLANNED_STATES and (not item_keys or artifact.key in item_keys)
+        if artifact.state in REPLACING_STATES and (not item_keys or artifact.key in item_keys)
     ]
     if not finished:
         return None, missing
@@ -559,7 +567,7 @@ async def plan_job(
     contributions = [
         Contribution(Unit(producer, artifact.key), (artifact.batch,), job.policy)
         for artifact in finished
-        if artifact.batch is not None
+        if artifact.state in RECORD_STATES and artifact.batch is not None
     ]
     scope = RunScope(producer, frozenset(artifact.key for artifact in finished))
     return await plan_run(plan_context, contributions, scope), missing

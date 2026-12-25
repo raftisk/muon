@@ -134,8 +134,8 @@ class Job(Protocol):
 
     def load_items(self) -> tuple[InputItem, ...]: ...
 
-    def build_id(self, record: ResolvedRecord) -> str:
-        """Return the node `id` of an owned record."""
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
+        """Return the node `id` of an owned record of the input."""
         ...
 
     def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
