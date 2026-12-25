@@ -23,13 +23,17 @@ def effect(
 
 @pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
 def test_valid_effect_conforms(validate_fixture, effect_class):
-    data = effect('pkmn:probability 30 ; pkmn:statStages -1 ; pkmn:target "foe"', effect_class)
+    data = effect(
+        'pkmn:probability 30 ; pkmn:powerMultiplier 1.5 ; pkmn:target "foe"', effect_class
+    )
     assert validate_fixture(data).conforms
 
 
 @pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
 def test_probability_above_100_fails(validate_fixture, effect_class):
-    report = validate_fixture(effect("pkmn:probability 150", effect_class))
+    report = validate_fixture(
+        effect("pkmn:probability 150 ; pkmn:powerMultiplier 1.5", effect_class)
+    )
     assert report.rule_ids == {"E1"}
 
 
@@ -46,17 +50,20 @@ def test_stat_stages_below_minus_six_fails(validate_fixture):
 
 
 def test_hp_below_threshold_above_one_fails(validate_fixture):
-    data = effect("pkmn:hpBelowThreshold 2.0", "AbilityEffect")
+    data = effect("pkmn:hpBelowThreshold 2.0 ; pkmn:powerMultiplier 1.5", "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
 def test_hp_below_threshold_half_conforms(validate_fixture):
-    data = effect('pkmn:hpBelowThreshold 0.5 ; pkmn:trigger "low_hp"', "AbilityEffect")
+    data = effect(
+        'pkmn:hpBelowThreshold 0.5 ; pkmn:trigger "low_hp" ; pkmn:powerMultiplier 1.5',
+        "AbilityEffect",
+    )
     assert validate_fixture(data).conforms
 
 
 def test_unknown_trigger_fails(validate_fixture):
-    data = effect('pkmn:trigger "on_sneeze"', "AbilityEffect")
+    data = effect('pkmn:trigger "on_sneeze" ; pkmn:powerMultiplier 1.5', "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
@@ -105,7 +112,7 @@ def test_unseen_fist_effect_conforms(validate_fixture):
     ids=["no-start", "two-starts"],
 )
 def test_effect_without_exactly_one_start_fails(validate_fixture, effect_class, scope):
-    data = build_generation(3) + effect("pkmn:statStages 1", effect_class, scope)
+    data = build_generation(3) + effect("pkmn:powerMultiplier 1.5", effect_class, scope)
     assert validate_fixture(data).rule_ids == {"G3"}
 
 
@@ -283,7 +290,7 @@ def test_pixilate_with_target_move_conforms(validate_fixture):
 
 
 def test_target_move_without_a_change_to_the_move_fails(validate_fixture):
-    data = effects(effect('pkmn:target "move" ; pkmn:statStages 1', "AbilityEffect"))
+    data = effects(effect('pkmn:target "move" ; pkmn:isProtectable false', "AbilityEffect"))
     assert validate_fixture(data).rule_ids == {"E6"}
 
 
@@ -448,3 +455,46 @@ def test_immunity_to_a_field_condition_conforms(validate_fixture):
 )
 def test_hp_gain_without_restoring_hp_fails(validate_fixture, properties):
     assert validate_fixture(effects(effect(properties, "ItemEffect"))).rule_ids == {"E5"}
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        'pkmn:condition "Only at night."',
+        'pkmn:trigger "on_hit"',
+        "pkmn:isOverworld false",
+        "pkmn:probability 30",
+    ],
+    ids=["condition", "trigger", "not-overworld", "filters"],
+)
+def test_an_ability_effect_with_no_action_fails(validate_fixture, properties):
+    data = effects(effect(properties, "AbilityEffect"))
+    assert validate_fixture(data).rule_ids == {"E9"}
+
+
+FIELD = 'ex:rain a pkmn:Weather ; pkmn:id "rain" .'
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        "pkmn:inflictsCondition ex:burn",
+        "pkmn:curesCondition ex:burn",
+        "pkmn:blocksCondition ex:burn",
+        'pkmn:immuneTo ex:fire ; pkmn:trigger "passive"',
+        "pkmn:setsField ex:rain",
+        "pkmn:removesField ex:rain",
+        "pkmn:setsType ex:fire",
+        "pkmn:affectsStat ex:attack ; pkmn:statStages 1",
+        "pkmn:blocksStatDrop ex:attack",
+        'pkmn:restoresStat ex:hp ; pkmn:hpChange 0.25 ; pkmn:hpBasis "max_hp"',
+        "pkmn:affectsStat ex:attack ; pkmn:statMultiplier 1.5",
+        "pkmn:powerMultiplier 1.5",
+        "pkmn:damageMultiplier 0.5",
+        'pkmn:hpChange -0.125 ; pkmn:hpBasis "max_hp"',
+        "pkmn:isProtectable false",
+        "pkmn:isOverworld true",
+    ],
+)
+def test_an_ability_effect_with_1_action_conforms(validate_fixture, properties):
+    assert validate_fixture(FIELD + effects(effect(properties, "AbilityEffect"))).conforms

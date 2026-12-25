@@ -1160,6 +1160,33 @@ pkmn-shape:E7_Immunity a sh:NodeShape ;
         [ sh:property [ sh:path pkmn:trigger ; sh:hasValue "passive" ] ]
     ) .
 
+# The action edges are those of E2. An overworld effect needs no action edge: the
+# owner's effect chunks say what it does.
+pkmn-shape:E9_AbilityAction a sh:NodeShape ;
+    sh:name "E9" ;
+    sh:message "The effect states no action: it has no action edge, multiplier, hpChange or isProtectable, and isOverworld is not true."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect ;
+    sh:targetClass pkmn:AbilityEffect ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:inflictsCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:curesCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:blocksCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:immuneTo ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:setsField ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:removesField ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:setsType ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:affectsStat ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:blocksStatDrop ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:restoresStat ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:statMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:powerMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:hpChange ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:isProtectable ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:isOverworld ; sh:hasValue true ] ]
+    ) .
+
 # `embedding` is not in the ttl, so the Validator checks that only a TextChunk
 # carries one.
 pkmn-shape:X3_EffectTextOwner a sh:NodeShape ;
