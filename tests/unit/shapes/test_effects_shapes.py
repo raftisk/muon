@@ -62,6 +62,18 @@ def test_hp_below_threshold_half_conforms(validate_fixture):
     assert validate_fixture(data).conforms
 
 
+@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
+def test_a_duration_in_turns_conforms(validate_fixture, effect_class):
+    data = effect("pkmn:durationTurns 5 ; pkmn:powerMultiplier 1.5", effect_class)
+    assert validate_fixture(data).conforms
+
+
+@pytest.mark.parametrize("value", ["0", "1.5", "4 , 5"])
+def test_a_wrong_duration_fails(validate_fixture, value):
+    data = effect(f"pkmn:durationTurns {value} ; pkmn:powerMultiplier 1.5", "AbilityEffect")
+    assert validate_fixture(data).rule_ids == {"E1"}
+
+
 def test_unknown_trigger_fails(validate_fixture):
     data = effect('pkmn:trigger "on_sneeze" ; pkmn:powerMultiplier 1.5', "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}

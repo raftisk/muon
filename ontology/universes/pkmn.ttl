@@ -8,7 +8,7 @@
 
 <https://muon.dev/ns/pkmn> a owl:Ontology ;
     dcterms:title   "muon: Pokémon extension"@en ;
-    owl:versionInfo "0.10.0" ;
+    owl:versionInfo "0.11.0" ;
     owl:imports     <https://muon.dev/ns/core> ;
     skos:definition    "Pokémon-universe extension of the muon core ontology."@en .
 
@@ -552,6 +552,10 @@ pkmn:effectText a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "eff
 
 pkmn:probability a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "probability"@en ; skos:definition "Chance (0-100) an effect triggers."@en ;
     skos:scopeNote "The chance in percent, only when the text gives one. Round a fraction to a whole percent."@en .
+pkmn:durationTurns a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "durationTurns"@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
+    skos:definition "Turns an effect lasts once it happens. Absent means that no number is given, or that it lasts until something ends it. The usual length of a condition is minTurns and maxTurns of the condition."@en ;
+    skos:scopeNote "How many turns the effect lasts, only when the text gives the number. Null when it lasts until something ends it. Never a delay, and never a length that an item extends."@en .
 pkmn:statStages  a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "statStages"@en ; skos:definition "Signed stat-stage change (-6..+6)."@en .
 
 ## Multipliers ##

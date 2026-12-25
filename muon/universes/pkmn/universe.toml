@@ -36,7 +36,7 @@ AbilityEffect = [
     "inflictsCondition", "curesCondition", "blocksCondition", "immuneTo", "setsField",
     "removesField", "setsType", "affectsStat", "blocksStatDrop", "restoresStat", "triggeredBy",
     "probability", "statStages", "statMultiplier", "powerMultiplier", "damageMultiplier",
-    "hpChange", "hpBasis", "hpThreshold", "trigger", "target",
+    "hpChange", "hpBasis", "hpThreshold", "durationTurns", "trigger", "target",
     "isProtectable", "isOverworld", "condition",
     "introducedIn", "lastValidIn",
 ]
