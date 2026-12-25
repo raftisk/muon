@@ -74,6 +74,12 @@ def test_a_wrong_duration_fails(validate_fixture, value):
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
+@pytest.mark.parametrize("effect_class", ["AbilityEffect", "ItemEffect"])
+def test_low_hp_with_no_threshold_fails(validate_fixture, effect_class):
+    data = effect('pkmn:trigger "low_hp" ; pkmn:powerMultiplier 1.5', effect_class)
+    assert validate_fixture(data).rule_ids == {"E10"}
+
+
 def test_unknown_trigger_fails(validate_fixture):
     data = effect('pkmn:trigger "on_sneeze" ; pkmn:powerMultiplier 1.5', "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}
@@ -163,7 +169,9 @@ def test_effect_that_ends_before_it_starts_fails_and_names_both(validate_fixture
 def test_effect_that_starts_and_ends_in_1_generation_conforms(validate_fixture):
     # Sitrus Berry restored 30 HP in Generation III only.
     scope = "pkmn:introducedIn ex:gen3 ; pkmn:lastValidIn ex:gen3"
-    data = build_generation(3) + effect('pkmn:trigger "low_hp"', "ItemEffect", scope)
+    data = build_generation(3) + effect(
+        'pkmn:trigger "low_hp" ; pkmn:hpThreshold 0.5', "ItemEffect", scope
+    )
     assert validate_fixture(data).conforms
 
 
