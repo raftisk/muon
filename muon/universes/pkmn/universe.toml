@@ -37,6 +37,6 @@ AbilityEffect = [
     "removesField", "setsType", "affectsStat", "blocksStatDrop", "restoresStat", "triggeredBy",
     "probability", "statStages", "statMultiplier", "powerMultiplier", "damageMultiplier",
     "hpChange", "hpBasis", "hpThreshold", "durationTurns", "trigger", "target",
-    "isProtectable", "isOverworld", "condition",
+    "isProtectable", "isOverworld", "overworldEffect", "condition",
     "introducedIn", "lastValidIn",
 ]

@@ -43,6 +43,7 @@ introducedIn = "generation-iii"
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Prevents wild encounters with weaker Pokémon at a 50% chance."
 introducedIn = "generation-iii"
 lastValidIn = "generation-vii"
 
@@ -96,6 +97,7 @@ introducedIn = "generation-iii"
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Forces wild Pokémon to the top of their level range at a 50% chance."
 introducedIn = "generation-iii"
 lastValidIn = "generation-viii"
 
@@ -136,6 +138,7 @@ introducedIn = "generation-iv"
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Forces encounters with Electric-type Pokémon at a 50% chance."
 introducedIn = "generation-iii"
 lastValidIn = "generation-viii"
 
@@ -271,6 +274,7 @@ introducedIn = "generation-iii"
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Halves the chance of wild encounters in a sandstorm."
 introducedIn = "generation-iii"
 lastValidIn = "generation-vii"
 
@@ -291,6 +295,7 @@ curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sl
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Cures status conditions at the end of a battle."
 introducedIn = "generation-iv"
 lastValidIn = "generation-vii"
 

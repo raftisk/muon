@@ -16,7 +16,7 @@
 
 <https://muon.dev/ns/pkmn-shapes> a owl:Ontology ;
     dcterms:title   "muon: Pokémon SHACL shapes"@en ;
-    owl:versionInfo "0.6.0" ;
+    owl:versionInfo "0.7.0" ;
     owl:imports     <https://muon.dev/ns/pkmn> ;
     sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://muon.dev/ns/pkmn#"^^xsd:anyURI ] ,
                [ sh:prefix "mo" ; sh:namespace "https://muon.dev/ns/core#"^^xsd:anyURI ] ,
@@ -900,6 +900,19 @@ pkmn-shape:E1_EffectValues a sh:NodeShape ;
         sh:datatype xsd:boolean
     ] ;
     sh:property [
+        sh:path pkmn:overworldEffect ;
+        sh:name "E1" ;
+        sh:message "An effect has at most 1 overworldEffect, a text of at least 1 character."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 1
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:overworldEffect ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path pkmn:isOverworld ; sh:hasValue true ] ]
+    ) ;
+    sh:property [
         sh:path pkmn:isProtectable ;
         sh:name "E1" ;
         sh:message "An effect has at most 1 isProtectable, a boolean."@en ;
@@ -1169,11 +1182,11 @@ pkmn-shape:E7_Immunity a sh:NodeShape ;
         [ sh:property [ sh:path pkmn:trigger ; sh:hasValue "passive" ] ]
     ) .
 
-# The action edges are those of E2. An overworld effect needs no action edge: the
-# owner's effect chunks say what it does.
+# The action edges are those of E2. An overworld effect needs no action edge:
+# overworldEffect says what it does, and tells 2 overworld effects of 1 ability apart.
 pkmn-shape:E9_AbilityAction a sh:NodeShape ;
     sh:name "E9" ;
-    sh:message "The effect states no action: it has no action edge, multiplier, hpChange or isProtectable, and isOverworld is not true."@en ;
+    sh:message "The effect states no action: it has no action edge, multiplier, hpChange, isProtectable or overworldEffect."@en ;
     sh:severity sh:Violation ;
     pkmn-shape:scope pkmn:AbilityEffect ;
     sh:targetClass pkmn:AbilityEffect ;
@@ -1193,7 +1206,7 @@ pkmn-shape:E9_AbilityAction a sh:NodeShape ;
         [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:hpChange ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:isProtectable ; sh:minCount 1 ] ]
-        [ sh:property [ sh:path pkmn:isOverworld ; sh:hasValue true ] ]
+        [ sh:property [ sh:path pkmn:overworldEffect ; sh:minCount 1 ] ]
     ) .
 
 # `embedding` is not in the ttl, so the Validator checks that only a TextChunk
