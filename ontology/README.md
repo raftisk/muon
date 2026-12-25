@@ -90,7 +90,7 @@ Meta
 - `source` (TextChunk): the non-canon origin of a chunk. Canon origins use `fromWork`.
 - `section` (TextChunk): the heading path inside the source page, e.g. `Biology > Forms`.
 - `sourceUrl` (TextChunk, Entity): permalink to the revision of the source page a node was parsed from.
-- `extractedBy` (Entity): the extraction run that produced a node, `{job}:{prompt version}:{model}`.
+- `extractedBy` (Entity): the extraction run that produced a node, `{entry}:{prompt version}:{model}`, with `entry` the name of an extraction entry of `universe.toml`.
 - `sequenceNumber` (Source): the position of a source among the sources of the same parent, in publication order, from 1. Sources released together share a number.
 
 ## Pokemon ontology (pkmn:)
@@ -260,7 +260,7 @@ A rejected batch leaves its whole page out of the run, so the data of that page 
 
 `muon ingest` writes no data. Each batch goes through the job's write policy when it has one and then the Validator. The run is then compared with the graph, and the changes land in a plan folder. `muon apply PLAN_DIR` computes the changes again, refuses when they differ from the plan's, and writes them. `muon seed` compares and writes in 1 step.
 
-- A producer is `seed`, `bulbapedia-{page type}` or `extract-{job}`. A unit is `{producer}/{page}`, with the page id, `abox` for the seed or the item key of a job.
+- A producer is `seed`, `bulbapedia-{page type}` or `extract-{entry}`. A unit is `{producer}/{page}`, with the page id, `abox` for the seed or the input key of an extraction entry.
 - A node and a relationship carry `_owners`, the units that give them. A node carries `_fields`, 1 `{producer}|{property}` entry per property. No reader of facts shows a property whose name starts with `_`.
 - A run replaces the units of its producer for the pages it read. A mark it no longer gives is removed, and an element with no owner left is deleted. Data of other producers stays.
 - A stub has no owner. It goes when it has no relationship.
