@@ -18,6 +18,10 @@ requires = [{ id = "fire", role = "move" }]
 introducedIn = "generation-iii"
 lastValidIn = "generation-iv"
 
+# The boosted move is the target of a power multiplier, so naming it adds nothing.
+[[owner.record.alternative]]
+target = "move"
+
 [[owner.record]]
 class = "AbilityEffect"
 statMultiplier = 1.5
@@ -94,6 +98,9 @@ target = "self"
 requires = [{ id = "physical", role = "move" }]
 introducedIn = "generation-iii"
 
+[[owner.record.alternative]]
+trigger = "passive"
+
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
@@ -111,6 +118,9 @@ powerMultiplier = 1.5
 trigger = "on_attack"
 condition = "The move's power is 60 or less."
 introducedIn = "generation-iv"
+
+[[owner.record.alternative]]
+target = "move"
 
 [[owner]]
 id = "static"
@@ -232,6 +242,10 @@ trigger = "on_hit"
 condition = "The move is supereffective."
 introducedIn = "generation-iv"
 
+# The limit on incoming moves is always on, so `passive` says the same.
+[[owner.record.alternative]]
+trigger = "passive"
+
 [[owner]]
 id = "thick-fat"
 note = "The text lowers the attacker's stat, which halves the damage."
@@ -245,9 +259,13 @@ target = "foe"
 triggeredBy = ["fire", "ice"]
 introducedIn = "generation-iii"
 
+[[owner.record.alternative]]
+trigger = "passive"
+
 [[owner]]
 id = "sand-veil"
-note = "The accuracy of the foe's moves goes down. Emerald brings the effect outside of battle."
+note = "No term holds immunity to the damage of a weather. Emerald brings the effect outside of battle."
+has_unmodelled = true
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -260,12 +278,6 @@ introducedIn = "generation-iii"
 
 [[owner.record.alternative]]
 trigger = "on_hit"
-
-[[owner.record]]
-class = "AbilityEffect"
-blocksCondition = ["sandstorm"]
-trigger = "passive"
-introducedIn = "generation-iii"
 
 [[owner.record]]
 class = "AbilityEffect"
