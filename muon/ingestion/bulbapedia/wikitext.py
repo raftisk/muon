@@ -51,6 +51,16 @@ SMALL_TAG = "small"
 DROPPED_TAGS = frozenset({"ref", "sup", SMALL_TAG})
 NON_TEXT_LINK_PREFIXES = ("file:", "image:")
 TARGET_PARAM = "1"
+# `<sup>1</sup>/<sub>16</sub>`, with an optional `<small>` inside each tag and an optional
+# whole number before it.
+STACKED_FRACTION_PATTERN = re.compile(
+    r"(?P<whole>\d\s*)?"
+    r"<sup>\s*(?:<small>)?\s*(?P<numerator>\d+)\s*(?:</small>)?\s*</sup>"
+    r"\s*/\s*"
+    r"<sub>\s*(?:<small>)?\s*(?P<denominator>\d+)\s*(?:</small>)?\s*</sub>",
+    re.IGNORECASE,
+)
+MIXED_FRACTION_PATTERN = re.compile(r"(?<=\d)(?=\{\{\s*frac\s*\|)", re.IGNORECASE)
 
 
 POKEMON_PREFIX = "Pokémon "
@@ -407,16 +417,29 @@ def collapse_whitespace(text: str) -> str:
     return PLAIN_TEXT_SEPARATOR.join(lines).strip()
 
 
+def format_stacked_fraction(match: re.Match[str]) -> str:
+    fraction = f"{match['numerator']}/{match['denominator']}"
+    return f"{match['whole'].strip()} {fraction}" if match["whole"] else fraction
+
+
+def normalize_fractions(wikitext: str) -> str:
+    """Write each stacked fraction as `a/b` and part it, or a `{{frac}}`, from the whole
+    number before it, as in `1 1/2`."""
+    stacked = STACKED_FRACTION_PATTERN.sub(format_stacked_fraction, wikitext)
+    return MIXED_FRACTION_PATTERN.sub(" ", stacked)
+
+
 def read_plain_text(value: str, captured_names: frozenset[str] = frozenset()) -> PlainText:
     """Return `value` as plain text with the templates the render showed and dropped.
 
     `PLAIN_TEXT_SEPARATOR` stands where `value` had a `<br>`. Comments, `<ref>`, `<sup>` and
-    `<small>` contents and every template outside `TEXT_TEMPLATES` are removed. `captured`
+    `<small>` contents and every template outside `TEXT_TEMPLATES` are removed, but a stacked
+    fraction such as `<sup>1</sup>/<sub>16</sub>` is kept as `1/16`. `captured`
     lists the templates of `captured_names` that appear in the text, each with its raw 1st
     parameter. A template inside a removed part is not listed. Read `<small>` captions with
     `read_small_captions` first.
     """
-    rendered = render_code(mwparserfromhell.parse(value), captured_names)
+    rendered = render_code(mwparserfromhell.parse(normalize_fractions(value)), captured_names)
     return PlainText(collapse_whitespace(rendered.text), rendered.captured, rendered.dropped)
 
 
