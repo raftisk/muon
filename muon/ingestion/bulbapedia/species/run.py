@@ -35,6 +35,7 @@ from muon.ingestion.bulbapedia.batching import (
     BatchBuildError,
     ChunkBuildError,
     build_abox_index,
+    list_chunk_ids,
     resolve_abox,
 )
 from muon.ingestion.bulbapedia.fetch import PAGE_TYPES
@@ -712,6 +713,7 @@ def serialize_output(output: PageOutput) -> str:
             "species_batch": serialize_batch(output.species_batch),
             "evolution_batch": serialize_batch(output.evolution_batch),
             "chunk_batch": serialize_batch(output.chunk_batch),
+            "chunk_order": list_chunk_ids(output.extract.chunks, output.chunk_batch),
             "encounter_batch": serialize_batch(output.encounter_batch),
             "residue": [item.model_dump(mode="json") for item in output.residue],
         }

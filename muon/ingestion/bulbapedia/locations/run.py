@@ -33,6 +33,7 @@ from muon.ingestion.bulbapedia.batching import (
     BatchBuildError,
     ChunkBuildError,
     build_abox_index,
+    list_chunk_ids,
 )
 from muon.ingestion.bulbapedia.locations.batches import (
     CLASS_IRIS,
@@ -204,6 +205,7 @@ class LocationPageOutput:
     extract: LocationPageExtract
     batch: GraphBatch
     chunk_batch: GraphBatch
+    chunk_order: tuple[str, ...]
     chunk_reading: LocationChunkReading
     find_batch: GraphBatch
     find_build: FindBuild
@@ -356,6 +358,7 @@ def build_outputs(
                 item.result,
                 batch,
                 chunk_batch,
+                list_chunk_ids(item.chunks.chunks, chunk_batch),
                 item.chunks,
                 find_build.batch,
                 find_build,
@@ -694,6 +697,7 @@ def serialize_output(output: LocationPageOutput) -> str:
             "extract": output.extract.model_dump(mode="json"),
             "batch": serialize_batch(output.batch),
             "chunk_batch": serialize_batch(output.chunk_batch),
+            "chunk_order": output.chunk_order,
             "find_batch": serialize_batch(output.find_batch),
             "encounter_batch": serialize_batch(output.encounter_batch),
         }

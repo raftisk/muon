@@ -20,6 +20,7 @@ from muon.ingestion.bulbapedia.locations.run import (
 from muon.ingestion.bulbapedia.pages import Manifest, Page, PageStore, compute_sha1
 from muon.ingestion.bulbapedia.runs import PageStatus
 from muon.ingestion.pokeapi.snapshot import SnapshotManifest, SnapshotStore, compute_sha256
+from tests.unit.ingestion.bulbapedia.chunk_order import assert_chunk_order
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
 TIMESTAMP = datetime(2026, 11, 20, tzinfo=UTC)
@@ -44,7 +45,8 @@ SOOTOPOLIS_WIKITEXT = (
     "{{catch/entry3|999|Ghostmon|yes|no|no|Grass|3|5%}}\n" + GAME
 )
 ROUTE_WIKITEXT = (
-    "{{Route infobox|region=Hoenn|generation=3|north=Sootopolis City|surf=yes}}\n" + GAME
+    "{{Route infobox|region=Hoenn|generation=3|north=Sootopolis City|surf=yes}}\n"
+    "==Trivia==\n* Its water is deep.\n" + GAME
 )
 KANTO_WIKITEXT = "{{RegionInfobox|name=Kanto|region=Kanto}}\n[[Category:Emerald locations]]\n"
 
@@ -195,6 +197,7 @@ def test_two_runs_give_identical_files_and_a_full_run_deletes_stale_ones(tmp_pat
     assert (root / REPORT_FILE_NAME).read_bytes() == report
     assert (root / CANDIDATES_FILE_NAME).read_bytes() == candidates
     assert json.loads(first["701.json"])["extract"]["title"] == SOOTOPOLIS
+    assert_chunk_order(json.loads(first["702.json"]))
 
 
 def write_item_output(root: Path, item_id: str, name: str) -> None:

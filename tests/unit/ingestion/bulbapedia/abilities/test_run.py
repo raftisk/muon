@@ -20,6 +20,7 @@ from muon.ingestion.pokeapi.snapshot import SnapshotError, SnapshotStore
 from tests.unit.ingestion.bulbapedia.abilities.test_crosscheck import write_species_output
 from tests.unit.ingestion.bulbapedia.abilities.test_page import build_ability_wikitext
 from tests.unit.ingestion.bulbapedia.abilities.test_pokeapi import TABLES
+from tests.unit.ingestion.bulbapedia.chunk_order import assert_chunk_order
 from tests.unit.ingestion.bulbapedia.moves.test_pokeapi import write_snapshot
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
@@ -124,6 +125,7 @@ def test_two_runs_give_identical_files_and_a_full_run_deletes_stale_ones(tmp_pat
     assert {path.name: path.read_bytes() for path in (root / PAGE_OUTPUT_DIR).iterdir()} == first
     assert (root / REPORT_FILE_NAME).read_bytes() == report
     assert json.loads(first[f"{PAGE_IDS[TEST_GUARD]}.json"])["extract"]["id"] == "test-guard"
+    assert_chunk_order(json.loads(first[f"{PAGE_IDS[TEST_GUARD]}.json"]))
 
 
 def test_a_title_that_is_not_pinned_stops_the_run(tmp_path: Path) -> None:

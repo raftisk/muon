@@ -32,6 +32,7 @@ from muon.ingestion.bulbapedia.species.run import (
 )
 from muon.ingestion.seed import read_abox
 from muon.ontology.model import load_ontology_model
+from tests.unit.ingestion.bulbapedia.chunk_order import assert_chunk_order
 from tests.unit.ingestion.bulbapedia.species.synthetic_pages import (
     ALPHA,
     BETA,
@@ -400,6 +401,7 @@ def test_the_chunk_batch_is_written_and_a_second_run_is_identical(tmp_path: Path
     data = json.loads((first / PAGE_OUTPUT_DIR / "101.json").read_text(encoding="utf-8"))
     assert data["chunk_batch"]["scope"] == ["https://muon.dev/ns/core#TextChunk"]
     assert data["extract"]["chunks"]
+    assert_chunk_order(data)
     assert data["extract"]["dropped_templates"] == {
         "bulbanews": 1,
         "evobox-2": 1,

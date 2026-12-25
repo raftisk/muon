@@ -2,26 +2,33 @@ from pathlib import Path
 
 import pytest
 
-from muon.ingestion.batch import NodeRecord
+from muon.ingestion.batch import GraphBatch, NodeRecord
 from muon.ingestion.bulbapedia.batching import (
     ABILITY,
+    DESCRIBES,
     FROM_WORK,
     MENTIONED_IN,
     MOVE,
     SOURCE,
+    TEXT_CHUNK,
     TYPE,
     VERSION_GROUP,
     AboxIndex,
     ChunkBuildError,
     MentionContext,
+    Parts,
+    assemble_batch,
     build_abox_index,
     build_chunk_record,
+    build_edge,
     build_machine_id,
     build_mention_parts,
     build_stub,
     build_work_parts,
     describe_unresolved,
     hash_chunk_text,
+    join_parts,
+    list_chunk_ids,
     number_chunks,
     resolve_mention,
 )
@@ -194,3 +201,35 @@ def test_abox_index_numbers_the_generations_and_dates_the_mechanics() -> None:
     assert index.mechanic_generations["Terastallization"] == "Generation IX"
     assert index.generation_numbers["Generation IX"] == 9
     assert sorted(index.generation_numbers.values()) == list(range(1, 10))
+
+
+def build_chunk_batch(*facts: ChunkFact) -> GraphBatch:
+    parts = []
+    for fact, label in number_chunks("Shadow Ball", facts):
+        chunk = build_chunk_record(fact, label, SHADOW_BALL, "https://example.org")
+        parts.append(Parts((chunk, SHADOW_BALL), (build_edge(DESCRIBES, chunk, SHADOW_BALL),)))
+    return assemble_batch(frozenset({TEXT_CHUNK}), join_parts(parts))
+
+
+def test_list_chunk_ids_follows_the_facts_and_not_the_batch() -> None:
+    facts = [build_fact(ChunkAspect.EFFECT, text) for text in ("one", "two", "three", "four")]
+    batch = build_chunk_batch(*facts)
+
+    ids = list_chunk_ids(facts, batch)
+
+    assert [chunk_id.rsplit(":", 1)[1] for chunk_id in ids] == [
+        hash_chunk_text(fact.text) for fact in facts
+    ]
+    assert list(ids) != [node.id for node in batch.owner_nodes]
+
+
+def test_list_chunk_ids_skips_a_dropped_chunk_and_lists_a_repeated_one_once() -> None:
+    first, dropped, last = (build_fact(ChunkAspect.EFFECT, text) for text in ("a", "b", "c"))
+    batch = build_chunk_batch(first, last)
+
+    ids = list_chunk_ids([first, dropped, last, first], batch)
+
+    assert [chunk_id.rsplit(":", 1)[1] for chunk_id in ids] == [
+        hash_chunk_text("a"),
+        hash_chunk_text("c"),
+    ]
