@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
 from muon.ingestion.batch import (
@@ -191,6 +192,7 @@ def store_answer(
     item: InputItem,
     batch: GraphBatch | None,
     state: ExtractionState = ExtractionState.EXTRACTED,
+    draft: Mapping[str, Any] | None = None,
 ) -> None:
     write_artifact(
         folder,
@@ -204,6 +206,7 @@ def store_answer(
             mode=CallMode.DIRECT,
             messages=(),
             batch=batch,
+            draft=draft,
             state=state,
         ),
     )

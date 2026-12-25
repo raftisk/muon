@@ -1,7 +1,8 @@
 """The Markdown reports of a job folder: 1 per run and the evaluation against the gold set.
 
 Map: `summarize_run` sums the artifacts of a run, `render_run_report` writes the text and
-`write_run_report` stores it under `runs/`. `render_score_summary` gives the lines of a
+`write_run_report` stores it under `runs/`. The lists
+to review come first, then 1 section per item. `render_score_summary` gives the lines of a
 `GoldScore`, and `write_evaluation` stores them with each owner's records in `evaluation.md`,
 which holds no time, so equal inputs give equal files.
 """
@@ -53,6 +54,8 @@ NO_PRICE_MESSAGE = "no price set"
 EVALUATION_FILE_NAME = "evaluation.md"
 NO_VALUE = "n/a"
 NO_BAR_MESSAGE = "no bar set"
+QUOTE_KEY = "quote"
+NO_UNMODELLED_LINE = "- the gold set expects an unmodelled fact, the answer lists none"
 
 
 @dataclass(frozen=True)
@@ -79,7 +82,7 @@ class FolderCounts:
 class RunReportInput:
     """Everything the report of 1 run shows. `artifacts` are those the run finished."""
 
-    source: str
+    universe: str
     job: str
     model: str
     prompt_label: str
@@ -119,6 +122,7 @@ def render_run_report(report: RunReportInput) -> str:
     )
     sections = [
         render_header(report),
+        *render_review(sorted(report.artifacts, key=lambda artifact: artifact.key)),
         *(render_item(artifact) for artifact in ordered),
         *([] if report.score is None else [render_gold_section(report.score)]),
         render_footer(report.folder),
@@ -142,7 +146,7 @@ def render_header(report: RunReportInput) -> str:
     return "\n\n".join(
         [
             f"# Extraction run {report.started_at.strftime(RUN_ID_TIME_FORMAT)}",
-            f"Source {report.source}, job {report.job}, model {report.model}, "
+            f"Universe {report.universe}, entry {report.job}, model {report.model}, "
             f"prompt {report.prompt_label}, mode {modes}.",
             f"| State | Items |\n|---|---|\n{states}",
             f"Tokens: {tokens.input_tokens} input ({tokens.cached_input_tokens} cached), "
@@ -151,9 +155,73 @@ def render_header(report: RunReportInput) -> str:
     )
 
 
+def render_review(artifacts: Sequence[Artifact]) -> list[str]:
+    """Return the lists a person checks after a run. A list with no line is left out."""
+    proposals = sorted(
+        ((artifact, entry) for artifact in artifacts for entry in list_proposals(artifact)),
+        key=lambda pair: (pair[1]["change"], pair[1]["name"]),
+    )
+    lists = {
+        "Proposals": [
+            render_for_owner(artifact, render_proposal(entry)) for artifact, entry in proposals
+        ],
+        "Unmodelled facts with no proposal": [
+            render_for_owner(artifact, render_quoted(entry["missing"], entry[QUOTE_KEY]))
+            for artifact in artifacts
+            for entry in find_unproposed(artifact)
+        ],
+        "Empty answers": [
+            f"- {describe_node(artifact.owner)}"
+            for artifact in artifacts
+            if artifact.state is ExtractionState.STAYS_IN_TEXT and not list_unmodelled(artifact)
+        ],
+        "Quotes not in the text": [
+            f'- {describe_node(artifact.owner)}: "{quote}"'
+            for artifact in artifacts
+            for quote in find_unmatched_quotes(artifact)
+        ],
+    }
+    return [f"## {title}\n\n" + "\n".join(lines) for title, lines in lists.items() if lines]
+
+
+def render_for_owner(artifact: Artifact, line: str) -> str:
+    return f"- {describe_node(artifact.owner)}: {line.removeprefix('- ')}"
+
+
+def list_unmodelled(artifact: Artifact) -> Sequence[Mapping[str, str]]:
+    entries: Sequence[Mapping[str, str]] = (artifact.draft or {}).get(UNMODELLED_FIELD, ())
+    return entries
+
+
+def list_proposals(artifact: Artifact) -> Sequence[Mapping[str, str]]:
+    entries: Sequence[Mapping[str, str]] = (artifact.draft or {}).get(PROPOSALS_FIELD, ())
+    return entries
+
+
+def find_unproposed(artifact: Artifact) -> list[Mapping[str, str]]:
+    """Return the unmodelled facts whose quote no proposal of the same answer has."""
+    proposed = {join_lines(entry[QUOTE_KEY]) for entry in list_proposals(artifact)}
+    return [
+        entry for entry in list_unmodelled(artifact) if join_lines(entry[QUOTE_KEY]) not in proposed
+    ]
+
+
+def find_unmatched_quotes(artifact: Artifact) -> tuple[str, ...]:
+    """Return the quotes of the draft that the user message does not hold.
+
+    Runs of whitespace count as 1 space, and a quote is returned once.
+    """
+    if artifact.draft is None or not artifact.messages:
+        return ()
+    text = join_lines(str(artifact.messages[-1]["content"]))
+    quotes = (
+        join_lines(entry[QUOTE_KEY]) for entries in artifact.draft.values() for entry in entries
+    )
+    return tuple(dict.fromkeys(quote for quote in quotes if quote not in text))
+
+
 def render_item(artifact: Artifact) -> str:
     """Return the section of 1 item. A part with nothing to show is left out."""
-    draft = artifact.draft or {}
     head = [f"Owner: {describe_node(artifact.owner)}."]
     if artifact.failure is not None:
         head.append(f"Failure: {join_lines(artifact.failure)}")
@@ -164,10 +232,9 @@ def render_item(artifact: Artifact) -> str:
             for note in artifact.notes
         ],
         "Unmodelled": [
-            render_quoted(entry["missing"], entry["quote"])
-            for entry in draft.get(UNMODELLED_FIELD, ())
+            render_quoted(entry["missing"], entry["quote"]) for entry in list_unmodelled(artifact)
         ],
-        "Proposals": [render_proposal(entry) for entry in draft.get(PROPOSALS_FIELD, ())],
+        "Proposals": [render_proposal(entry) for entry in list_proposals(artifact)],
         "Violations": [render_violation(violation) for violation in artifact.violations],
     }
     return "\n\n".join(
@@ -238,7 +305,7 @@ def render_summary_block(score: GoldScore) -> str:
 
 
 def render_score_summary(score: GoldScore) -> list[str]:
-    """Return the owner counts, the 4 numbers and the bar result."""
+    """Return the owner counts, the numbers and the bar result."""
     total = len(score.owners) + len(score.waiting) + len(score.without_input)
     head = f"gold: {len(score.owners)} of {total} owners scored"
     if score.waiting:
@@ -252,6 +319,9 @@ def render_score_summary(score: GoldScore) -> list[str]:
         ("coverage", score.coverage, "gold facts are found"),
         ("scope", score.scope, f"right records have the right {scope_names}"),
     ]
+    if score.unmodelled.total:
+        meaning = "owners that need an unmodelled fact list 1"
+        numbers.append(("unmodelled", score.unmodelled, meaning))
     lines = [
         f"  {name} {format_ratio(ratio)} ({ratio.count} of {ratio.total} {meaning})"
         for name, ratio, meaning in numbers
@@ -326,6 +396,7 @@ def render_owner(owner: OwnerScore) -> str:
         "Wrong": [render_match(match) for match in owner.matches if not match.is_right],
         "Missing": [render_gold_record(record) for record in owner.missing],
         "Extra": [render_drafted_record(record) for record in owner.extra],
+        "Unmodelled": [NO_UNMODELLED_LINE] if owner.is_unmodelled_found is False else [],
     }
     return "\n\n".join(
         [

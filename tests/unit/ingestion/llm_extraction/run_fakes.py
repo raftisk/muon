@@ -160,7 +160,6 @@ def build_context(
         settings=build_settings(**settings),
         folder=folder,
         progress=RecordingProgress(),
-        source="bulbapedia",
         started_at=STARTED_AT,
     )
 

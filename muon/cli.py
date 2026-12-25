@@ -363,9 +363,8 @@ EXTRACT_ERRORS = (
 
 @dataclass(frozen=True)
 class ExtractTarget:
-    """A job ready to run or plan, the source of its texts and the folder of its artifacts."""
+    """A job ready to run or plan, and the folder of its artifacts."""
 
-    source: str
     prepared: PreparedJob
     llm_settings: LLMSettings
     folder: Path
@@ -1551,7 +1550,6 @@ async def run_extract(
                 settings=target.llm_settings,
                 folder=target.folder,
                 progress=display,
-                source=target.source,
                 started_at=datetime.now(UTC),
                 gold=gold,
             )
@@ -1643,7 +1641,6 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     llm_settings = LLMSettings()
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(
-        source=entry.source,
         prepared=prepared,
         llm_settings=llm_settings,
         folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, llm_settings.model),

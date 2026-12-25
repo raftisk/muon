@@ -133,7 +133,6 @@ class RunContext:
     settings: LLMSettings
     folder: Path
     progress: ProgressSink
-    source: str
     started_at: datetime
     gold: GoldSet | None = None
 
@@ -515,7 +514,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
     if not artifacts:
         return RunOutcome(summary, None, score, evaluation_path)
     report = RunReportInput(
-        source=context.source,
+        universe=context.prepared.job.universe,
         job=context.prepared.job.name,
         model=context.settings.model,
         prompt_label=context.prepared.prompt_label,
