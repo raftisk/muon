@@ -183,6 +183,7 @@ pkmn:embargo          a pkmn:VolatileCondition ; rdfs:label "Embargo"@en ; pkmn:
 pkmn:throatChopped    a pkmn:VolatileCondition ; rdfs:label "Throat Chopped"@en ; mo:aliases "Throat Chop"@en ; pkmn:minTurns 2 ; pkmn:maxTurns 2 .
 pkmn:tarShot          a pkmn:VolatileCondition ; rdfs:label "Tar Shot"@en .
 pkmn:landed           a pkmn:VolatileCondition ; rdfs:label "Landed"@en .
+pkmn:ungrounded       a pkmn:VolatileCondition ; rdfs:label "Ungrounded"@en .
 
 ## Weather ##
 pkmn:rain                   a pkmn:Weather ; rdfs:label "Rain"@en ; pkmn:amplifiesType pkmn:Water ; pkmn:dampensType pkmn:Fire ; pkmn:introducedIn pkmn:gen2 ; pkmn:minTurns 5 ; pkmn:maxTurns 5 .
@@ -345,19 +346,27 @@ pkmn:versionViolet a pkmn:Version ; rdfs:label "Violet"@en ; mo:partOf pkmn:vers
 pkmn:versionLegendsZA a pkmn:Version ; rdfs:label "Legends: Z-A"@en ; mo:partOf pkmn:versionGroupLegendsZA .
 
 ## Type condition immunities ##
-# A type that cannot gain a status condition, or that a move flag does not affect.
+# A type that cannot gain a status or volatile condition, or that a weather or a move flag does not harm.
 pkmn:Fire     pkmn:immuneTo pkmn:statusBurn .
 pkmn:Ice      pkmn:immuneTo pkmn:statusFreeze, pkmn:statusFrostbite .
 pkmn:Electric pkmn:immuneTo pkmn:statusParalysis .
 pkmn:Poison   pkmn:immuneTo pkmn:statusPoison, pkmn:statusBadlyPoisoned .
 pkmn:Steel    pkmn:immuneTo pkmn:statusPoison, pkmn:statusBadlyPoisoned .
-pkmn:Grass    pkmn:immuneTo pkmn:powder .
+pkmn:Grass    pkmn:immuneTo pkmn:powder, pkmn:leechSeeded .
+pkmn:Rock     pkmn:immuneTo pkmn:sandstorm .
+pkmn:Ground   pkmn:immuneTo pkmn:sandstorm .
+pkmn:Steel    pkmn:immuneTo pkmn:sandstorm .
+pkmn:Ice      pkmn:immuneTo pkmn:hail .
+pkmn:Ghost    pkmn:immuneTo pkmn:cantEscape .
 
 ## Condition blocks ##
-# A terrain or a side effect that stops conditions from applying.
+# A terrain or a side effect that stops conditions from applying, or a weather that stops other weathers from being set.
 pkmn:electricTerrain pkmn:blocksCondition pkmn:statusSleep, pkmn:volatileDrowsy .
 pkmn:mistyTerrain    pkmn:blocksCondition pkmn:statusBurn, pkmn:statusFreeze, pkmn:statusParalysis, pkmn:statusPoison, pkmn:statusBadlyPoisoned, pkmn:statusSleep, pkmn:confused .
 pkmn:safeguard       pkmn:blocksCondition pkmn:statusBurn, pkmn:statusFreeze, pkmn:statusParalysis, pkmn:statusPoison, pkmn:statusBadlyPoisoned, pkmn:statusSleep, pkmn:confused .
+pkmn:extremelyHarshSunlight pkmn:blocksCondition pkmn:harshSunlight, pkmn:rain, pkmn:sandstorm, pkmn:hail .
+pkmn:heavyRain              pkmn:blocksCondition pkmn:harshSunlight, pkmn:rain, pkmn:sandstorm, pkmn:hail .
+pkmn:strongWinds            pkmn:blocksCondition pkmn:harshSunlight, pkmn:rain, pkmn:sandstorm, pkmn:hail .
 
 ## Condition inflictions ##
 # An entry hazard that applies a status condition to a Pokemon that switches in.

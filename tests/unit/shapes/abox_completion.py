@@ -12,7 +12,7 @@ CLASS_COUNTS: dict[str, int] = {
     "pkmn:EggGroup": 15,
     "pkmn:Nature": 25,
     "pkmn:StatusCondition": 8,
-    "pkmn:VolatileCondition": 28,
+    "pkmn:VolatileCondition": 29,
     "pkmn:Weather": 9,
     "pkmn:Terrain": 4,
     "pkmn:EntryHazard": 5,
@@ -82,6 +82,7 @@ VOCABULARY_LABELS: dict[str, tuple[str, ...]] = {
         "Throat Chopped",
         "Tar Shot",
         "Landed",
+        "Ungrounded",
     ),
     "pkmn:EntryHazard": ("Spikes", "Stealth Rock", "Toxic Spikes", "Sticky Web", "Steelsurge"),
     "pkmn:FieldEffect": (
@@ -260,6 +261,17 @@ CONDITION_EDGES: tuple[tuple[str, str, str], ...] = (
     ("Steel", "immuneTo", "statusPoison"),
     ("Steel", "immuneTo", "statusBadlyPoisoned"),
     ("Grass", "immuneTo", "powder"),
+    ("Grass", "immuneTo", "leechSeeded"),
+    ("Rock", "immuneTo", "sandstorm"),
+    ("Ground", "immuneTo", "sandstorm"),
+    ("Steel", "immuneTo", "sandstorm"),
+    ("Ice", "immuneTo", "hail"),
+    ("Ghost", "immuneTo", "cantEscape"),
+    *(
+        (primal, "blocksCondition", weather)
+        for primal in ("extremelyHarshSunlight", "heavyRain", "strongWinds")
+        for weather in ("harshSunlight", "rain", "sandstorm", "hail")
+    ),
     ("electricTerrain", "blocksCondition", "statusSleep"),
     ("electricTerrain", "blocksCondition", "volatileDrowsy"),
     *(

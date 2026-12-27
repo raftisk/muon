@@ -107,7 +107,7 @@ def evolution(extracted_by: str) -> str:
         + ivysaur
         + 'ex:change a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
         + "pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; "
-        + f"mo:extractedBy {extracted_by} ; {IN_FIRST_GENERATION} ."
+        + f'pkmn:evoTrigger "level" ; mo:extractedBy {extracted_by} ; {IN_FIRST_GENERATION} .'
     )
 
 

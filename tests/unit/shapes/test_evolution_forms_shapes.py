@@ -1,5 +1,6 @@
 import pytest
 
+from tests.unit.shapes.edge_fixtures import reified_edge, role_edge
 from tests.unit.shapes.games_fixtures import GENERATION_NODE, IN_FIRST_GENERATION
 from tests.unit.shapes.move_fixtures import build_move
 
@@ -55,15 +56,12 @@ def form_change(kind: str, battle_only: str) -> str:
 
 
 def requires_edge(role: str, target: str) -> str:
-    return (
-        "[] rdf:subject ex:change ; rdf:predicate pkmn:requires ; "
-        f'rdf:object {target} ; pkmn:role "{role}" .'
-    )
+    return reified_edge("ex:change", "requires", role, target)
 
 
 def requirement(role: str, target: str = "ex:thing") -> str:
-    """A REQUIRES edge as the projection writes it: the direct triple and the reified one."""
-    return f"ex:change pkmn:requires {target} ." + requires_edge(role, target)
+    """A REQUIRES edge of the form change `ex:change`."""
+    return role_edge("ex:change", "requires", role, target)
 
 
 def change_data(kind: str, *parts: str) -> str:
@@ -83,10 +81,30 @@ def change_facts(facts: str) -> str:
     return f"ex:change {facts} ."
 
 
+def evolution(facts: str) -> str:
+    """An evolution of Charmander with its species and `facts`."""
+    return (
+        'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
+        f"pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; {facts} ; "
+        f"{IN_FIRST_GENERATION} ."
+    )
+
+
+@pytest.mark.parametrize("facts", ['pkmn:evoTrigger "level"', 'pkmn:condition "in the rain"'])
+def test_evolution_with_a_method_conforms(validate_fixture, facts):
+    assert validate_fixture(BASE + evolution(facts)).conforms
+
+
+def test_evolution_without_a_method_fails(validate_fixture):
+    data = BASE + evolution('pkmn:timeOfDay "day"')
+    assert validate_fixture(data).rule_ids == {"V4"}
+
+
 def test_evolution_with_both_species_conforms(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
-        f"pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; {IN_FIRST_GENERATION} ."
+        "pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; "
+        f'pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).conforms
 
@@ -94,7 +112,7 @@ def test_evolution_with_both_species_conforms(validate_fixture):
 def test_evolution_without_target_species_fails(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
-        f"pkmn:fromSpecies ex:charmander ; {IN_FIRST_GENERATION} ."
+        f'pkmn:fromSpecies ex:charmander ; pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).rule_ids == {"V1"}
 
@@ -103,7 +121,7 @@ def test_evolution_with_two_source_species_fails(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
         "pkmn:fromSpecies ex:charmander , ex:charmeleon ; pkmn:toSpecies ex:charmeleon ; "
-        f"{IN_FIRST_GENERATION} ."
+        f'pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).rule_ids == {"V1"}
 
@@ -135,12 +153,23 @@ def test_mega_form_change_not_battle_only_fails(validate_fixture):
             "alternate",
             [requirement("use"), requirement("fusesWith", "ex:charmeleon")],
         ),
-        ("battle", [change_facts('pkmn:triggeredBy ex:zen ; pkmn:trigger "end_of_turn"')]),
+        ("battle", [requirement("self", "ex:zen"), change_facts('pkmn:trigger "end_of_turn"')]),
         ("primal", [requirement("hold"), change_facts('pkmn:trigger "switch_in"')]),
         ("ultra_burst", [requirement("hold")]),
         ("gigantamax", []),
         ("terastal", []),
-        ("terastal", [change_facts('pkmn:triggeredBy ex:zen ; pkmn:trigger "switch_in"')]),
+        (
+            "terastal",
+            [requirement("self", "ex:zen"), change_facts('pkmn:trigger "switch_in"')],
+        ),
+        ("mega", [TARGETS["Move"], requirement("knownMove", "ex:move")]),
+        (
+            "battle",
+            [
+                requirement("self", "ex:zen"),
+                change_facts('pkmn:trigger "end_of_turn" ; pkmn:hpBelowThreshold 0.5'),
+            ],
+        ),
     ],
     ids=[
         "held-item",
@@ -151,6 +180,8 @@ def test_mega_form_change_not_battle_only_fails(validate_fixture):
         "gigantamax",
         "terastallization",
         "terastal-by-ability",
+        "mega-by-known-move",
+        "hp-limit",
     ],
 )
 def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, parts):
@@ -172,7 +203,7 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
             ],
         ),
         ("battle", [change_facts('pkmn:trigger "end_of_turn"')]),
-        ("battle", [change_facts("pkmn:triggeredBy ex:zen")]),
+        ("battle", [requirement("self", "ex:zen")]),
         ("mega", []),
         ("mega", [requirement("hold"), change_facts('pkmn:trigger "passive"')]),
         ("ultra_burst", []),
@@ -181,6 +212,8 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
         ("gigantamax", [requirement("hold")]),
         ("gigantamax", [change_facts('pkmn:trigger "passive"')]),
         ("terastal", [change_facts('pkmn:trigger "switch_in"')]),
+        ("ultra_burst", [TARGETS["Move"], requirement("knownMove", "ex:move")]),
+        ("gigantamax", [change_facts("pkmn:hpAboveThreshold 1.5")]),
     ],
     ids=[
         "alternate-without-item",
@@ -197,6 +230,8 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
         "gigantamax-with-item",
         "gigantamax-with-trigger",
         "terastal-trigger-without-ability",
+        "ultra-burst-by-known-move",
+        "hp-limit-above-1",
     ],
 )
 def test_form_change_that_breaks_its_kind_fails(validate_fixture, kind, parts):
@@ -204,8 +239,9 @@ def test_form_change_that_breaks_its_kind_fails(validate_fixture, kind, parts):
 
 
 def test_form_change_with_2_abilities_fails(validate_fixture):
-    facts = 'pkmn:triggeredBy ex:zen , ex:schooling ; pkmn:trigger "end_of_turn"'
-    assert validate_fixture(change_data("battle", change_facts(facts))).rule_ids == {"E3"}
+    abilities = requirement("self", "ex:zen") + requirement("self", "ex:schooling")
+    data = change_data("battle", abilities, change_facts('pkmn:trigger "end_of_turn"'))
+    assert validate_fixture(data).rule_ids == {"E3"}
 
 
 def test_unknown_form_kind_fails(validate_fixture):
@@ -243,4 +279,39 @@ def test_unknown_role_fails(validate_fixture):
 
 def test_missing_role_fails(validate_fixture):
     data = BASE + TARGETS["Item"] + "[] rdf:predicate pkmn:requires ; rdf:object ex:thing ."
+    assert validate_fixture(data).rule_ids == {"R1"}
+
+
+EVOLUTION = evolution('pkmn:evoTrigger "level"')
+RAIN = 'ex:rain a pkmn:Weather ; pkmn:id "rain" ; pkmn:introducedIn ex:gen1 .'
+SETTLEMENT = 'ex:town a mo:Settlement ; pkmn:id "town" .'
+ROLE_OWNERS = BASE + EVOLUTION + SETTLEMENT + RAIN + ZEN_MODE + TARGETS["Item"] + TARGETS["Move"]
+
+
+@pytest.mark.parametrize(
+    ("subject", "role", "target"),
+    [
+        ("ex:evolution", "field", "ex:rain"),
+        ("ex:evolution", "self", "ex:zen"),
+        ("ex:town", "fieldMove", "ex:move"),
+    ],
+    ids=["evolution-field", "evolution-self", "settlement-field-move"],
+)
+def test_role_that_fits_its_start_node_conforms(validate_fixture, subject, role, target):
+    data = ROLE_OWNERS + role_edge(subject, "requires", role, target)
+    assert validate_fixture(data).conforms
+
+
+@pytest.mark.parametrize(
+    ("subject", "role", "target"),
+    [
+        ("ex:evolution", "move", "ex:move"),
+        ("ex:evolution", "self", "ex:thing"),
+        ("ex:evolution", "field", "ex:zen"),
+        ("ex:town", "self", "ex:zen"),
+    ],
+    ids=["evolution-move", "self-to-item", "field-to-ability", "settlement-self"],
+)
+def test_role_that_does_not_fit_fails(validate_fixture, subject, role, target):
+    data = ROLE_OWNERS + role_edge(subject, "requires", role, target)
     assert validate_fixture(data).rule_ids == {"R1"}

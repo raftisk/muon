@@ -23,7 +23,7 @@ from muon.ingestion.llm_extraction.slice import (
 from muon.llm.batch import build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
 
-ROLE_COUNT = 11
+ROLE_COUNT = 16
 GENERATION_COUNT = 9
 ENVELOPE_FIELDS = {"Evolution", "proposals", "stays_in_text"}
 RECORD_FIELDS = {

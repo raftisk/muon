@@ -143,9 +143,9 @@ def test_condition_edges_match_table(abox_graph):
         for subject, target in read_edges(abox_graph, PKMN[name])
     }
     assert actual == set(CONDITION_EDGES)
-    assert len(CONDITION_EDGES) == 27
+    assert len(CONDITION_EDGES) == 45
     counts = {name: len(read_edges(abox_graph, PKMN[name])) for name in properties}
-    assert counts == {"immuneTo": 9, "blocksCondition": 16, "inflictsCondition": 2}
+    assert counts == {"immuneTo": 15, "blocksCondition": 28, "inflictsCondition": 2}
 
 
 def test_condition_durations_match_table(abox_graph):

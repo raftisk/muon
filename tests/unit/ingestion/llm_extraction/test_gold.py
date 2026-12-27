@@ -150,25 +150,25 @@ def test_a_missing_file_gives_no_gold_set(tmp_path: Path, ability_slice: SchemaS
     assert load_gold_set(tmp_path / "none.toml", AbilityJob(), ability_slice) is None
 
 
-FIRE = [("Type", "fire")]
+FIRE = [("Type", "fire", {"role": "move"})]
 ATTACK = ("Stat", "attack")
 POWER_RECORD = {
     "powerMultiplier": 1.5,
-    "hpThreshold": 0.33,
+    "hpBelowThreshold": 0.33,
     "trigger": "on_attack",
-    "triggeredBy": FIRE,
+    "requires": FIRE,
     "introducedIn": [("Generation", "generation-iii")],
     "lastValidIn": [("Generation", "generation-iv")],
 }
 ATTACK_RECORD = {
     "statMultiplier": 1.5,
     "affectsStat": [ATTACK],
-    "hpThreshold": 0.3333,
+    "hpBelowThreshold": 0.3333,
     "trigger": "on_attack",
-    "triggeredBy": FIRE,
+    "requires": FIRE,
     "introducedIn": [("Generation", "generation-v")],
 }
-STRAY_RECORD = {"damageMultiplier": 1.5, "trigger": "on_attack", "triggeredBy": FIRE}
+STRAY_RECORD = {"damageMultiplier": 1.5, "trigger": "on_attack", "requires": FIRE}
 BOTH_STATS = [ATTACK, ("Stat", "special-attack")]
 FULL_RECORD = {**ATTACK_RECORD, "affectsStat": BOTH_STATS}
 
@@ -212,8 +212,8 @@ def test_an_owner_with_no_gold_record_only_adds_extras(
 @pytest.mark.parametrize(
     ("field", "expected", "drafted", "is_right"),
     [
-        ("hpThreshold", "0.3333", 0.33, True),
-        ("hpThreshold", "0.0625", 0.06, False),
+        ("hpBelowThreshold", "0.3333", 0.33, True),
+        ("hpBelowThreshold", "0.0625", 0.06, False),
         ("statStages", "30", 33, False),
         ("isOverworld", "true", True, True),
         ("isOverworld", "true", False, False),
@@ -359,11 +359,11 @@ id = "blaze"
 class = "AbilityEffect"
 statMultiplier = 1.5
 trigger = "on_attack"
-triggeredBy = ["fire"]
+requires = [{ id = "fire", role = "move" }]
 
 [[owner.record.alternative]]
 trigger = "passive"
-triggeredBy = []
+requires = []
 """
 )
 
@@ -371,9 +371,9 @@ triggeredBy = []
 @pytest.mark.parametrize(
     ("drafted", "is_right"),
     [
-        ({"trigger": "on_attack", "triggeredBy": FIRE}, True),
+        ({"trigger": "on_attack", "requires": FIRE}, True),
         ({"trigger": "passive"}, True),
-        ({"trigger": "passive", "triggeredBy": FIRE}, False),
+        ({"trigger": "passive", "requires": FIRE}, False),
         ({"trigger": "on_attack"}, False),
     ],
 )
