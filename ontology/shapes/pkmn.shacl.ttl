@@ -16,7 +16,7 @@
 
 <https://muon.dev/ns/pkmn-shapes> a owl:Ontology ;
     dcterms:title   "muon: Pokémon SHACL shapes"@en ;
-    owl:versionInfo "0.4.0" ;
+    owl:versionInfo "0.5.0" ;
     owl:imports     <https://muon.dev/ns/pkmn> ;
     sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://muon.dev/ns/pkmn#"^^xsd:anyURI ] ,
                [ sh:prefix "mo" ; sh:namespace "https://muon.dev/ns/core#"^^xsd:anyURI ] ,
@@ -841,20 +841,46 @@ pkmn-shape:E1_EffectValues a sh:NodeShape ;
         sh:maxInclusive 1
     ] ;
     sh:property [
-        sh:path pkmn:trigger ;
+        sh:path pkmn:hpAboveThreshold ;
         sh:name "E1" ;
-        sh:message "trigger must be one of switch_in, switch_out, on_attack, on_hit, on_knock_out, low_hp, end_of_turn, passive."@en ;
+        sh:message "hpAboveThreshold is a decimal from 0 to 1."@en ;
         sh:severity sh:Violation ;
         sh:maxCount 1 ;
-        sh:in ( "switch_in" "switch_out" "on_attack" "on_hit" "on_knock_out" "low_hp" "end_of_turn" "passive" )
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:trigger ;
+        sh:name "E1" ;
+        sh:message "trigger must be one of switch_in, switch_out, on_attack, on_hit, on_knock_out, low_hp, end_of_turn, passive, on_condition_gained, on_stat_lowered, on_other_faint, on_self_faint."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "switch_in" "switch_out" "on_attack" "on_hit" "on_knock_out" "low_hp" "end_of_turn" "passive" "on_condition_gained" "on_stat_lowered" "on_other_faint" "on_self_faint" )
+    ] ;
+    sh:property [
+        sh:path pkmn:action ;
+        sh:name "E1" ;
+        sh:message "action must be one of force_switch, block_forced_switch, steal_item, remove_item, pass_item, recover_item, ignore_ability, copy_ability, replace_ability, reset_stat_stages, copy_stat_stages, swap_stat_stages, block_moves, redirect_moves, never_miss, endure, block_critical_hits."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "force_switch" "block_forced_switch" "steal_item" "remove_item" "pass_item" "recover_item" "ignore_ability" "copy_ability" "replace_ability" "reset_stat_stages" "copy_stat_stages" "swap_stat_stages" "block_moves" "redirect_moves" "never_miss" "endure" "block_critical_hits" )
+    ] ;
+    sh:property [
+        sh:path pkmn:powerBasis ;
+        sh:name "E1" ;
+        sh:message "powerBasis must be one of hp, weight, speed, stat_stages, friendship, consecutive_uses, random."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "hp" "weight" "speed" "stat_stages" "friendship" "consecutive_uses" "random" )
     ] ;
     sh:property [
         sh:path pkmn:target ;
         sh:name "E1" ;
-        sh:message "An effect target must be one of self, ally, foe, field, move."@en ;
+        sh:message "An effect target must be one of self, ally, foe, field, move, all."@en ;
         sh:severity sh:Violation ;
         sh:maxCount 1 ;
-        sh:in ( "self" "ally" "foe" "field" "move" )
+        sh:in ( "self" "ally" "foe" "field" "move" "all" )
     ] ;
     sh:property [
         sh:path pkmn:isOverworld ;
@@ -873,10 +899,26 @@ pkmn-shape:E1_EffectValues a sh:NodeShape ;
         sh:datatype xsd:boolean
     ] .
 
+# Only the power of a move has a basis.
+pkmn-shape:E1_PowerBasisOwner a sh:NodeShape ;
+    sh:name "E1" ;
+    sh:message "Only a MoveEffect has powerBasis."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:powerBasis ;
+        sh:name "E1" ;
+        sh:message "Only a MoveEffect has powerBasis."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 0
+    ] .
+
 # R1. Several action edges of 1 property apply together. A node may have none.
+# `action` stands for an effect that no edge or multiplier states, so it excludes them.
 pkmn-shape:E2_ActionKind a sh:NodeShape ;
     sh:name "E2" ;
-    sh:message "An effect node has edges of at most 1 action property."@en ;
+    sh:message "An effect node has edges of at most 1 action property, and action excludes them and the multipliers."@en ;
     sh:severity sh:Violation ;
     pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
     sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
@@ -895,6 +937,21 @@ pkmn-shape:E2_ActionKind a sh:NodeShape ;
                     pkmn:immuneTo, pkmn:setsField, pkmn:removesField, pkmn:setsType,
                     pkmn:affectsStat, pkmn:blocksStatDrop, pkmn:restoresStat))
                 FILTER (STR(?first) < STR(?second))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has action {?action} and also {?property}; action stands alone."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?action ?property WHERE {
+                $this pkmn:action ?action .
+                $this ?property ?value .
+                FILTER (?property IN (pkmn:inflictsCondition, pkmn:curesCondition, pkmn:blocksCondition,
+                    pkmn:immuneTo, pkmn:setsField, pkmn:removesField, pkmn:setsType,
+                    pkmn:affectsStat, pkmn:blocksStatDrop, pkmn:restoresStat,
+                    pkmn:statMultiplier, pkmn:powerMultiplier, pkmn:damageMultiplier))
             }
         """
     ] .
@@ -1083,8 +1140,8 @@ pkmn-shape:E6_MoveTarget a sh:NodeShape ;
         [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
     ) .
 
-# R6. An ability or item grants immunity to a type or a flag. A condition is
-# blocked with blocksCondition.
+# R6. An ability or item grants immunity to a type, a flag or a field condition. A
+# status or volatile condition is blocked with blocksCondition.
 pkmn-shape:E7_Immunity a sh:NodeShape ;
     sh:name "E7" ;
     sh:message "A node with immuneTo has trigger passive."@en ;
@@ -1094,9 +1151,9 @@ pkmn-shape:E7_Immunity a sh:NodeShape ;
     sh:property [
         sh:path pkmn:immuneTo ;
         sh:name "E7" ;
-        sh:message "immuneTo from an ability or item effect targets a Type or a MoveFlag."@en ;
+        sh:message "immuneTo from an ability or item effect targets a Type, a MoveFlag or a FieldCondition."@en ;
         sh:severity sh:Violation ;
-        sh:or ( [ sh:class pkmn:Type ] [ sh:class pkmn:MoveFlag ] )
+        sh:or ( [ sh:class pkmn:Type ] [ sh:class pkmn:MoveFlag ] [ sh:class pkmn:FieldCondition ] )
     ] ;
     sh:or (
         [ sh:property [ sh:path pkmn:immuneTo ; sh:maxCount 0 ] ]
@@ -1325,22 +1382,23 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
         """
     ] .
 
-# A REQUIRES edge carries its role in Neo4j, so it arrives as a reified edge
-# node. Each role pairs with the class its target must have.
+# A REQUIRES or HAS_EXCEPTION edge carries its role in Neo4j, so it arrives as a
+# reified edge node. Each role pairs with the class its target must have.
 pkmn-shape:R1_RequiresRole a sh:NodeShape ;
     sh:name "R1" ;
-    sh:message "A REQUIRES edge needs a role from the table, and its target class must match the role."@en ;
+    sh:message "A REQUIRES or HAS_EXCEPTION edge needs a role from the table, and its target class must match the role."@en ;
     sh:severity sh:Violation ;
-    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange , mo:Location ;
+    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange , mo:Location ,
+        pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
     sh:target [
         a sh:SPARQLTarget ;
         sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
-        sh:select "SELECT ?this WHERE { ?this rdf:predicate pkmn:requires }"
+        sh:select "SELECT ?this WHERE { { ?this rdf:predicate pkmn:requires } UNION { ?this rdf:predicate pkmn:hasException } }"
     ] ;
     sh:property [
         sh:path pkmn:role ;
         sh:name "R1" ;
-        sh:message "A REQUIRES edge needs exactly 1 role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove or fieldItem."@en ;
+        sh:message "A REQUIRES or HAS_EXCEPTION edge needs exactly 1 role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove, fieldItem, move, field, self, foe, ally."@en ;
         sh:severity sh:Violation ;
         sh:minCount 1 ;
         sh:maxCount 1
@@ -1374,7 +1432,100 @@ pkmn-shape:R1_RequiresRole a sh:NodeShape ;
             sh:property [ sh:path pkmn:role ; sh:in ( "partySpecies" "tradedFor" "fusesWith" ) ] ;
             sh:property [ sh:path rdf:object ; sh:class pkmn:PokemonSpecies ]
         ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "move" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:or ( [ sh:class pkmn:Type ] [ sh:class pkmn:MoveFlag ] [ sh:class pkmn:MoveDamageClass ] [ sh:class pkmn:Move ] ) ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "field" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:FieldCondition ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "self" "foe" "ally" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:or ( [ sh:class pkmn:StatusCondition ] [ sh:class pkmn:VolatileCondition ] [ sh:class pkmn:Type ] [ sh:class pkmn:Ability ] [ sh:class pkmn:Item ] [ sh:class pkmn:PokemonSpecies ] ) ]
+        ]
     ) .
+
+# Which roles the start node of the edge may use. An edge with no role is not
+# reified, so R1_RequiresRole never sees it; the last constraint catches it on effects.
+pkmn-shape:R1_RoleOwner a sh:NodeShape ;
+    sh:name "R1" ;
+    sh:message "The role of a REQUIRES or HAS_EXCEPTION edge must fit the class of its start node."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange , mo:Location ,
+        pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetSubjectsOf pkmn:requires , pkmn:hasException ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is an effect and takes the role move, field, self, foe or ally, not {?role}."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:MoveEffect, pkmn:AbilityEffect, pkmn:ItemEffect))
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("move", "field", "self", "foe", "ally"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is an evolution or a form change and cannot take the role {?role}."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:Evolution, pkmn:FormChange))
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("use", "hold", "knownMove", "knownMoveType", "atLocation",
+                    "partySpecies", "partyType", "tradedFor", "fusesWith", "field", "self"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has the role self to {?target}; on an evolution or a form change self takes an Ability, a StatusCondition or a VolatileCondition."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?target WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:Evolution, pkmn:FormChange))
+                ?edge rdf:subject $this ; rdf:object ?target ; pkmn:role "self" .
+                FILTER NOT EXISTS {
+                    ?target rdf:type/rdfs:subClassOf* ?targetClass .
+                    FILTER (?targetClass IN (pkmn:Ability, pkmn:StatusCondition, pkmn:VolatileCondition))
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is a location and takes the role fieldMove or fieldItem, not {?role}."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* mo:Location .
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("fieldMove", "fieldItem"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has {?property} to {?target} with no role."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?property ?target WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:MoveEffect, pkmn:AbilityEffect, pkmn:ItemEffect))
+                $this ?property ?target .
+                FILTER (?property IN (pkmn:requires, pkmn:hasException))
+                FILTER NOT EXISTS {
+                    ?edge rdf:subject $this ; rdf:predicate ?property ; rdf:object ?target ; pkmn:role ?role .
+                }
+            }
+        """
+    ] .
 
 #################################################################
 #  Encounters and locations

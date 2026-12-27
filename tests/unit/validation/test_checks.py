@@ -19,6 +19,9 @@ ITEM = PKMN + "Item"
 BERRY = PKMN + "Berry"
 HELD_ITEM = PKMN + "HeldItem"
 REGION = MO + "Region"
+ABILITY_EFFECT = PKMN + "AbilityEffect"
+EVOLUTION = PKMN + "Evolution"
+HAS_EXCEPTION = PKMN + "hasException"
 HAS_TYPE = PKMN + "hasType"
 HAS_ABILITY = PKMN + "hasAbility"
 FOUND_IN = MO + "foundIn"
@@ -158,6 +161,24 @@ def test_subclass_of_a_range_class_passes(pkmn_model: OntologyModel) -> None:
     batch = build_test_batch([BERRY], [berry, region], [build_edge(FOUND_IN, berry, region)])
 
     assert check_edge_typing(batch, pkmn_model) == ()
+
+
+def test_exception_to_a_location_fails_the_range(pkmn_model: OntologyModel) -> None:
+    effect = build_node(ABILITY_EFFECT, "levitate:1")
+    region = build_node(REGION, "kanto")
+    edge = build_edge(HAS_EXCEPTION, effect, region)
+    batch = build_test_batch([ABILITY_EFFECT], [effect, region], [edge])
+
+    assert rule_ids(check_edge_typing(batch, pkmn_model)) == {RULE_EDGE_TYPING}
+
+
+def test_exception_of_an_evolution_fails_the_domain(pkmn_model: OntologyModel) -> None:
+    evolution = build_node(EVOLUTION, "eevee:vaporeon")
+    fire = build_node(TYPE, "fire")
+    edge = build_edge(HAS_EXCEPTION, evolution, fire)
+    batch = build_test_batch([EVOLUTION], [evolution, fire], [edge])
+
+    assert rule_ids(check_edge_typing(batch, pkmn_model)) == {RULE_EDGE_TYPING}
 
 
 def test_property_without_domain_or_range_is_not_checked(pkmn_model: OntologyModel) -> None:

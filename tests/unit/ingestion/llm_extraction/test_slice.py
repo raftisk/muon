@@ -31,7 +31,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
     FeebasJob,
 )
 
-ROLE_COUNT = 11
+ROLE_COUNT = 16
 GENERATION_COUNT = 9
 TIME_OF_DAY = PKMN + "timeOfDay"
 

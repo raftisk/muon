@@ -1,5 +1,6 @@
 import pytest
 
+from tests.unit.shapes.edge_fixtures import role_edge
 from tests.unit.shapes.games_fixtures import (
     GENERATION_NODE,
     IN_FIRST_GENERATION,
@@ -316,3 +317,126 @@ def test_volt_absorb_as_immunity_and_reward_nodes_conforms(validate_fixture):
 def test_wrong_immunity_fails(validate_fixture, properties):
     data = effects(effect(properties, "AbilityEffect"))
     assert validate_fixture(data).rule_ids == {"E7"}
+
+
+SANDSTORM = 'ex:sandstorm a pkmn:Weather ; pkmn:id "sandstorm" ; pkmn:introducedIn ex:gen1 .'
+FLINCH = 'ex:flinch a pkmn:VolatileCondition ; pkmn:id "flinch" .'
+PIKACHU = (
+    'ex:pikachu a pkmn:PokemonSpecies ; pkmn:id "pikachu" ; pkmn:pokedexNumber 25 ; '
+    "pkmn:primaryType ex:electric ; pkmn:isGenderless false ; pkmn:femaleRate 0.5 ."
+)
+ITEM = 'ex:iron-ball a pkmn:Item ; pkmn:id "iron-ball" ; pkmn:introducedIn ex:gen1 .'
+PHYSICAL = 'ex:physical a pkmn:MoveDamageClass ; pkmn:id "physical" .'
+NAMED_THINGS = SANDSTORM + FLINCH + PIKACHU + ITEM + PHYSICAL
+ROLE_PROPERTIES = ["requires", "hasException"]
+
+
+def effect_edges(edge_property: str, role: str, target: str) -> str:
+    data = effects(effect('pkmn:trigger "passive"', "AbilityEffect"))
+    return data + NAMED_THINGS + role_edge("ex:effect", edge_property, role, target)
+
+
+@pytest.mark.parametrize("edge_property", ROLE_PROPERTIES)
+@pytest.mark.parametrize(
+    ("role", "target"),
+    [
+        ("move", "ex:fire"),
+        ("move", "ex:contact"),
+        ("move", "ex:physical"),
+        ("field", "ex:sandstorm"),
+        ("self", "ex:flinch"),
+        ("self", "ex:pikachu"),
+        ("foe", "ex:static"),
+        ("ally", "ex:iron-ball"),
+    ],
+)
+def test_effect_role_with_matching_target_conforms(validate_fixture, edge_property, role, target):
+    assert validate_fixture(effect_edges(edge_property, role, target)).conforms
+
+
+@pytest.mark.parametrize("edge_property", ROLE_PROPERTIES)
+@pytest.mark.parametrize(
+    ("role", "target"),
+    [
+        ("field", "ex:fire"),
+        ("move", "ex:static"),
+        ("self", "ex:contact"),
+        ("hold", "ex:iron-ball"),
+    ],
+    ids=["field-to-type", "move-to-ability", "self-to-flag", "hold"],
+)
+def test_effect_role_that_does_not_fit_fails(validate_fixture, edge_property, role, target):
+    report = validate_fixture(effect_edges(edge_property, role, target))
+    assert report.rule_ids == {"R1"}
+
+
+@pytest.mark.parametrize("edge_property", ROLE_PROPERTIES)
+def test_effect_edge_without_a_role_fails(validate_fixture, edge_property):
+    data = effects(effect(f"pkmn:{edge_property} ex:fire", "AbilityEffect"))
+    assert validate_fixture(data).rule_ids == {"R1"}
+
+
+@pytest.mark.parametrize(
+    "trigger", ["on_condition_gained", "on_stat_lowered", "on_other_faint", "on_self_faint"]
+)
+def test_new_trigger_conforms(validate_fixture, trigger):
+    data = effect(f'pkmn:trigger "{trigger}"', "AbilityEffect")
+    assert validate_fixture(data).conforms
+
+
+def test_target_all_conforms(validate_fixture):
+    assert validate_fixture(effect('pkmn:target "all"')).conforms
+
+
+@pytest.mark.parametrize(
+    "properties",
+    ['pkmn:action "force_switch" ; pkmn:target "self"', 'pkmn:action "block_forced_switch"'],
+)
+def test_action_alone_conforms(validate_fixture, properties):
+    assert validate_fixture(effect(properties)).conforms
+
+
+def test_unknown_action_fails(validate_fixture):
+    assert validate_fixture(effect('pkmn:action "explode"')).rule_ids == {"E1"}
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        'pkmn:action "endure" ; pkmn:affectsStat ex:attack',
+        'pkmn:action "endure" ; pkmn:powerMultiplier 1.5',
+    ],
+    ids=["action-edge", "multiplier"],
+)
+def test_action_with_another_action_fails(validate_fixture, properties):
+    assert validate_fixture(effects(effect(properties))).rule_ids == {"E2"}
+
+
+def test_power_basis_on_a_move_effect_conforms(validate_fixture):
+    assert validate_fixture(effect('pkmn:powerBasis "weight"')).conforms
+
+
+@pytest.mark.parametrize(
+    ("effect_class", "value"),
+    [("MoveEffect", "height"), ("ItemEffect", "weight"), ("AbilityEffect", "weight")],
+)
+def test_wrong_power_basis_fails(validate_fixture, effect_class, value):
+    data = effect(f'pkmn:powerBasis "{value}"', effect_class)
+    assert validate_fixture(data).rule_ids == {"E1"}
+
+
+def test_hp_above_threshold_of_1_conforms(validate_fixture):
+    assert validate_fixture(effect("pkmn:hpAboveThreshold 1.0", "AbilityEffect")).conforms
+
+
+def test_hp_above_threshold_above_1_fails(validate_fixture):
+    data = effect("pkmn:hpAboveThreshold 1.5", "AbilityEffect")
+    assert validate_fixture(data).rule_ids == {"E1"}
+
+
+def test_immunity_to_a_field_condition_conforms(validate_fixture):
+    properties = 'pkmn:immuneTo ex:sandstorm ; pkmn:trigger "passive"'
+    data = (
+        GENERATION_NODE + SANDSTORM + effect(properties, "AbilityEffect", scope=IN_FIRST_GENERATION)
+    )
+    assert validate_fixture(data).conforms
