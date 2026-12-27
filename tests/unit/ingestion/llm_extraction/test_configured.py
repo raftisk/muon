@@ -12,7 +12,7 @@ import pytest
 
 from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord
-from muon.ingestion.bulbapedia.references import build_reference_index
+from muon.ingestion.bulbapedia.references import PARSED_DIR, build_reference_index
 from muon.ingestion.bulbapedia.species.run import ParseRunError
 from muon.ingestion.llm_extraction.configured import (
     ConfiguredJob,
@@ -59,6 +59,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 )
 from tests.unit.ingestion.llm_extraction.test_gold_files import NAMED_TARGETS
 
+DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 UNIVERSE = "runes"
 NS = "https://muon.dev/ns/runes#"
 SHAPES_NS = "https://muon.dev/ns/runes-shapes#"
@@ -425,7 +426,8 @@ def test_a_note_for_an_unknown_term_stops_the_job(sources: SliceSources) -> None
         build_rune_job(sources, notes={"lack": "Text."})
 
 
-def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+def check_ability_entry(index: ReferenceIndex) -> None:
+    """Build the job of the pkmn entry, load its gold set and limit the prompt size."""
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
     (entry,) = manifest.extraction
@@ -439,9 +441,6 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     )
 
     notes = read_extraction_notes(folder, manifest)
-    index = DictReferenceIndex(
-        [build_stub(manifest.namespace + class_name, name) for class_name, name in NAMED_TARGETS]
-    )
     inputs = JobInputs((text,), lambda: index, notes)
     job = build_job(entry, manifest, pkmn, inputs)
     prepared = prepare_job(job, pkmn, manifest)
@@ -451,3 +450,17 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     system_message = build_system_message(prepared.slice_text)
     schema_text = json.dumps(prepared.schema, ensure_ascii=False)
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
+
+
+def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+    namespace = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn").namespace
+    index = DictReferenceIndex(
+        [build_stub(namespace + class_name, name) for class_name, name in NAMED_TARGETS]
+    )
+
+    check_ability_entry(index)
+
+
+@pytest.mark.skipif(not (DATA_DIR / PARSED_DIR).is_dir(), reason="needs the parse output")
+def test_the_ability_gold_set_loads_with_the_real_lookup() -> None:
+    check_ability_entry(build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))

@@ -51,7 +51,7 @@ hasException = [
     { id = "own-tempo", role = "foe" },
     { id = "inner-focus", role = "foe" },
     { id = "scrappy", role = "foe" },
-    { id = "substitute", role = "foe" },
+    { id = "substitute", class = "VolatileCondition", role = "foe" },
 ]
 introducedIn = "generation-iii"
 
@@ -66,7 +66,7 @@ hasException = [
     { id = "own-tempo", role = "foe" },
     { id = "inner-focus", role = "foe" },
     { id = "scrappy", role = "foe" },
-    { id = "substitute", role = "foe" },
+    { id = "substitute", class = "VolatileCondition", role = "foe" },
     { id = "guard-dog", role = "foe" },
 ]
 
@@ -252,7 +252,7 @@ statMultiplier = 0.8
 affectsStat = ["accuracy"]
 trigger = "passive"
 target = "foe"
-requires = [{ id = "sandstorm", role = "field" }]
+requires = [{ id = "sandstorm", class = "Weather", role = "field" }]
 introducedIn = "generation-iii"
 
 [[owner.record.alternative]]
@@ -336,7 +336,7 @@ class = "AbilityEffect"
 immuneTo = ["ground"]
 trigger = "passive"
 hasException = [
-    { id = "gravity", role = "field" },
+    { id = "gravity", class = "FieldEffect", role = "field" },
     { id = "iron-ball", role = "self" },
     { id = "ingrained", role = "self" },
     { id = "landed", role = "self" },
@@ -354,7 +354,7 @@ inflictsCondition = ["ungrounded"]
 target = "self"
 trigger = "passive"
 hasException = [
-    { id = "gravity", role = "field" },
+    { id = "gravity", class = "FieldEffect", role = "field" },
     { id = "iron-ball", role = "self" },
     { id = "ingrained", role = "self" },
     { id = "landed", role = "self" },
