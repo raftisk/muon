@@ -151,6 +151,13 @@ def test_a_mixed_target_is_a_choice_of_both(schema: Mapping[str, Any]) -> None:
     assert [set(choice["properties"]) for choice in choices] == [{"abox_id"}, {"name"}]
 
 
+def test_the_model_writes_the_role_before_the_target(schema: Mapping[str, Any]) -> None:
+    orders = [list(link["properties"]) for link in list_group_links(schema)]
+
+    assert orders
+    assert all(order == ["role", "target"] for order in orders)
+
+
 @pytest.mark.parametrize(
     ("role", "target"), [("field", "fire"), ("holder", {"name": "Prism Scale"})]
 )

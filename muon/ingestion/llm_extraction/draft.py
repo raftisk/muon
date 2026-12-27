@@ -127,13 +127,13 @@ def build_edge_field(class_name: str, edge: EdgeTerm) -> tuple[Any, Any]:
 def build_group_model(prefix: str, edge: EdgeTerm, group: LinkGroup) -> type[BaseModel]:
     """Return the link of 1 group: its targets, and its values, which cannot be null."""
     name = f"{prefix}{capitalize_first(group.values[0])}"
-    fields: FieldDefinitions = {TARGET_FIELD: (build_target_type(name, group.targets), Field())}
+    # The model writes the fields in this order. The paired value comes first because it
+    # decides the targets: a target written first would decide the value instead.
+    fields: FieldDefinitions = {group.property_name: (Literal[group.values], Field())}
+    fields[TARGET_FIELD] = (build_target_type(name, group.targets), Field())
     for term in edge.edge_properties:
-        fields[term.name] = (
-            (Literal[group.values], Field())
-            if term.name == group.property_name
-            else build_property_field(term)
-        )
+        if term.name != group.property_name:
+            fields[term.name] = build_property_field(term)
     return build_closed_model(f"{name}Link", fields)
 
 
