@@ -33,6 +33,7 @@ from muon.ingestion.bulbapedia.batching import (
     BatchBuildError,
     ChunkBuildError,
     build_abox_index,
+    list_chunk_ids,
 )
 from muon.ingestion.bulbapedia.items.batches import (
     ItemChunkInputs,
@@ -141,6 +142,7 @@ class ItemPageOutput:
     extract: ItemPageExtract
     batch: GraphBatch
     chunk_batch: GraphBatch
+    chunk_order: tuple[str, ...]
     chunk_reading: ItemChunkReading
 
 
@@ -228,6 +230,7 @@ def build_page_output(
         extract=extract.model_copy(update={"sections": ()}),
         batch=batch,
         chunk_batch=chunk_batch,
+        chunk_order=list_chunk_ids(reading.chunks, chunk_batch),
         chunk_reading=reading,
     )
 
@@ -346,6 +349,7 @@ def serialize_output(output: ItemPageOutput) -> str:
             "extract": output.extract.model_dump(mode="json"),
             "batch": serialize_batch(output.batch),
             "chunk_batch": serialize_batch(output.chunk_batch),
+            "chunk_order": output.chunk_order,
         }
     )
 

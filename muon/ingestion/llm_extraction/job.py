@@ -3,7 +3,6 @@
 import hashlib
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -27,7 +26,6 @@ class EdgeSlice(JobModel):
 
     property_iri: str
     edge_properties: tuple[str, ...] = ()
-    is_list: bool = False
 
 
 class ClassSlice(JobModel):
@@ -42,12 +40,29 @@ class SliceSpec(JobModel):
     classes: tuple[ClassSlice, ...]
 
 
+class TextSection(JobModel):
+    """1 text of a page with the titles of the sections it stands under, the top one first."""
+
+    path: tuple[str, ...]
+    text: str
+
+
+class SubjectFact(JobModel):
+    """1 known fact of a subject: a property `value`, or the `target` of an edge."""
+
+    property_iri: str
+    value: PropertyValue | None = None
+    target: NodeRecord | None = None
+
+
 class InputItem(JobModel):
-    """1 unit of work. `fields` are the values of the markers of the job's item template."""
+    """1 unit of work: a subject, its text and the known facts a record takes over."""
 
     key: str
     owner: NodeRef
-    fields: Mapping[str, str]
+    name: str
+    inherited: tuple[SubjectFact, ...]
+    sections: tuple[TextSection, ...]
 
 
 def compute_input_hash(item: InputItem) -> str:
@@ -106,29 +121,43 @@ class ReferenceIndex(Protocol):
         ...
 
 
+class VersionRange(JobModel):
+    """The 2 edges that hold the first and the last version a record applies in."""
+
+    first: str
+    last: str
+
+
 class Job(Protocol):
-    """1 extraction task of 1 source.
+    """1 extraction task."""
 
-    `rule_rows` is text for the prompt and `stays_in_text_rows` maps each row id to its
-    text. `instructions_path` is a template without markers, and the markers of
-    `item_template_path` are the keys of `InputItem.fields`.
-    """
+    @property
+    def name(self) -> str: ...
 
-    name: str
-    universe: str
-    slice_spec: SliceSpec
-    policy: WritePolicy
-    instructions_path: Path
-    item_template_path: Path
-    rule_rows: str
-    stays_in_text_rows: Mapping[str, str]
-    expected_output_tokens: int
-    reference_index: ReferenceIndex
+    @property
+    def universe(self) -> str: ...
+
+    @property
+    def slice_spec(self) -> SliceSpec: ...
+
+    @property
+    def policy(self) -> WritePolicy: ...
+
+    @property
+    def version_range(self) -> VersionRange | None:
+        """Return the version edges, or `None` when no record has a range to join."""
+        ...
+
+    @property
+    def expected_output_tokens(self) -> int: ...
+
+    @property
+    def reference_index(self) -> ReferenceIndex: ...
 
     def load_items(self) -> tuple[InputItem, ...]: ...
 
-    def build_id(self, record: ResolvedRecord) -> str:
-        """Return the node `id` of an owned record."""
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
+        """Return the node `id` of an owned record of the input."""
         ...
 
     def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
@@ -136,15 +165,16 @@ class Job(Protocol):
         ...
 
 
-@dataclass(frozen=True)
-class JobContext:
-    """What a source needs to build a job."""
+class SubjectText(JobModel):
+    """1 subject of a page with its known facts and its texts, in page order."""
 
-    ontology_dir: Path
-    data_dir: Path
+    subject: NodeRecord
+    facts: tuple[SubjectFact, ...]
+    sections: tuple[TextSection, ...]
 
 
-JobFactory = Callable[[JobContext], Job]
+# Reads the parsed pages of 1 page type under the data folder.
+TextReader = Callable[[Path, str], tuple[SubjectText, ...]]
 
 
 def check_job(job: Job, model: OntologyModel) -> None:

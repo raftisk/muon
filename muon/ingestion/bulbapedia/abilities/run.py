@@ -57,6 +57,7 @@ from muon.ingestion.bulbapedia.batching import (
     BatchBuildError,
     ChunkBuildError,
     build_abox_index,
+    list_chunk_ids,
 )
 from muon.ingestion.bulbapedia.pages import Page, PagePin, PageStore
 from muon.ingestion.bulbapedia.runs import (
@@ -446,6 +447,7 @@ def serialize_output(output: AbilityPageOutput) -> str:
             "extract": output.extract.model_dump(mode="json"),
             "batch": serialize_batch(output.batch),
             "chunk_batch": serialize_batch(output.chunk_batch),
+            "chunk_order": list_chunk_ids(output.extract.chunks, output.chunk_batch),
         }
     )
 

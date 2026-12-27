@@ -93,7 +93,6 @@ def build_class_slice(
             EdgeSlice(
                 property_iri=iri,
                 edge_properties=tuple(namespace + key for key in sorted(edge_names)),
-                is_list=isinstance(value, list),
             )
         )
     return ClassSlice(
@@ -182,8 +181,36 @@ def test_the_pkmn_files_hold_their_owners() -> None:
 
     abilities = list_owner_ids(folder / "ability-effect.toml")
 
-    assert abilities == ["blaze", "intimidate", "volt-absorb", "hustle", "technician"]
+    assert abilities == [
+        "blaze",
+        "intimidate",
+        "volt-absorb",
+        "hustle",
+        "technician",
+        "static",
+        "rough-skin",
+        "aerilate",
+        "drizzle",
+        "trace",
+        "illusion",
+        "costar",
+        "filter",
+        "thick-fat",
+        "sand-veil",
+        "natural-cure",
+        "moxie",
+        "unseen-fist",
+        "poison-heal",
+        "screen-cleaner",
+    ]
     assert list_owner_ids(folder / "species-evolution.toml") == ["grubbin"]
+
+
+def test_at_least_3_abilities_expect_an_unmodelled_fact() -> None:
+    path = DEFAULT_UNIVERSES_DIR / "pkmn" / "gold" / "ability-effect.toml"
+    owners = tomllib.loads(path.read_text(encoding="utf-8"))["owner"]
+
+    assert sum(owner.get("has_unmodelled", False) for owner in owners) >= 3
 
 
 def test_a_record_with_2_multipliers_breaks_a_shape(tmp_path: Path) -> None:

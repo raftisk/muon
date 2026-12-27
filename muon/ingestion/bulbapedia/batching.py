@@ -335,6 +335,23 @@ def build_chunk_record(
     return NodeRecord(class_iri=TEXT_CHUNK, id=chunk_id, name=name, properties=properties)
 
 
+def list_chunk_ids(chunks: Sequence[ChunkFact], batch: GraphBatch) -> tuple[str, ...]:
+    """Return the ids of the chunk nodes of `batch` in the order of `chunks`.
+
+    A fact with no node in `batch` is skipped, and a repeated one is listed once.
+    """
+    nodes = {node.node_ref: node for node in batch.owner_nodes}
+    ids = {
+        (edge.end.id, nodes[edge.start].properties[ASPECT], nodes[edge.start].properties[TEXT]): (
+            edge.start.id
+        )
+        for edge in batch.edges
+        if edge.property_iri == DESCRIBES
+    }
+    keys = dict.fromkeys((fact.subject_id, fact.aspect.value, fact.text) for fact in chunks)
+    return tuple(ids[key] for key in keys if key in ids)
+
+
 def resolve_mention(mention: MentionRef, context: MentionContext) -> NodeRecord | None:
     """Return the stub that a mention names, or `None` when nothing owns the target.
 

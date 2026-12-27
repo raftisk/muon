@@ -1,7 +1,7 @@
 """The names a drafted record can link to: the owner nodes of every parse output and the
 A-Box, with no graph read."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -29,6 +29,8 @@ class ParsedBatchFile(BaseModel):
 
     batch: GraphBatch | None = None
     species_batch: GraphBatch | None = None
+    chunk_batch: GraphBatch | None = None
+    chunk_order: tuple[str, ...] | None = None
 
 
 class ParsedReferenceIndex:
@@ -65,21 +67,34 @@ def list_keys(node: NodeRecord) -> Iterable[str]:
     return {node.id, *(build_node_id(name) for name in names)} - {""}
 
 
-def read_owner_nodes(folder: Path, batch_key: str) -> list[NodeRecord]:
+def read_parsed_pages(folder: Path) -> Iterator[tuple[Path, ParsedBatchFile]]:
+    """Yield every page output of a folder in path order.
+
+    Raises `ParseRunError` when there is none or a file is unreadable.
+    """
     paths = sorted(folder.glob(f"*{OUTPUT_SUFFIX}"))
     if not paths:
         raise ParseRunError(f"no parse output in {folder}; run `muon parse bulbapedia` first")
-    nodes: list[NodeRecord] = []
     for path in paths:
         try:
-            output = ParsedBatchFile.model_validate_json(path.read_text("utf-8"))
+            yield path, ParsedBatchFile.model_validate_json(path.read_text("utf-8"))
         except (OSError, UnicodeDecodeError, ValidationError) as error:
             raise ParseRunError(f"cannot read parse output {path}: {error}") from error
-        batch: GraphBatch | None = getattr(output, batch_key)
-        if batch is None:
-            raise ParseRunError(f"cannot read parse output {path}: no {batch_key}")
-        nodes.extend(batch.owner_nodes)
-    return nodes
+
+
+def read_owner_batch(path: Path, output: ParsedBatchFile, batch_key: str) -> GraphBatch:
+    batch: GraphBatch | None = getattr(output, batch_key)
+    if batch is None:
+        raise ParseRunError(f"cannot read parse output {path}: no {batch_key}")
+    return batch
+
+
+def read_owner_nodes(folder: Path, batch_key: str) -> list[NodeRecord]:
+    return [
+        node
+        for path, output in read_parsed_pages(folder)
+        for node in read_owner_batch(path, output, batch_key).owner_nodes
+    ]
 
 
 def build_reference_index(data_dir: Path, ontology_dir: Path) -> ParsedReferenceIndex:

@@ -679,3 +679,20 @@ def test_move_rules_read_only_the_langtable() -> None:
     wikitext = "==In other languages==\n{{Other languages|fr=Taupiqueur}}"
 
     assert read_aliases(split_sections(wikitext), {}, "Testmon", MOVE_RULES) == ()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("a factor of <sup>4</sup>/<sub>5</sub> when", "a factor of 4/5 when"),
+        ("<sup><small>1</small></sup>/<sub><small>16</small></sub> of its", "1/16 of its"),
+        ("1<sup>1</sup>/<sub>2</sub> times", "1 1/2 times"),
+        ("up to 1{{frac|1|2}}", "up to 1 1/2"),
+        ("1{{frac|1229|4096}}", "1 1229/4096"),
+        ("{{Frac|1|2}}", "1/2"),
+        ("2{{Frac|1|4}}", "2 1/4"),
+        ("x<sup>1</sup>y", "xy"),
+    ],
+)
+def test_to_plain_text_keeps_fractions(value: str, expected: str) -> None:
+    assert to_plain_text(value) == expected

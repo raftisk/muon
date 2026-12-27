@@ -24,15 +24,18 @@ from muon.config import LLMSettings
 from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
-    STAYS_IN_TEXT_FIELD,
     build_draft_model,
     build_draft_schema,
 )
 from muon.ingestion.llm_extraction.gold import GoldScore, GoldSet, score_gold
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
-    PLANNED_STATES,
+    RECORD_STATES,
+    REPLACING_STATES,
     ExtractionState,
+    MapTools,
+    ShapeChecker,
+    build_shape_checker,
     decide_state,
     format_extracted_by,
     map_draft,
@@ -87,9 +90,10 @@ from muon.llm.batch import (
     submit_batch,
     wait_for_batch,
 )
+from muon.plugins import UniverseManifest
 
 CHARS_PER_TOKEN = 4
-EMPTY_DRAFT_REASON = "empty draft: no record, proposal or stays-in-text entry"
+NO_DRAFT_REASON = "no draft: the response holds no parsed answer"
 NO_OUTPUT_REASON = "batch line: the batch returned no output for it"
 
 
@@ -113,6 +117,7 @@ class PreparedJob:
     prompt_hash: str
     draft_model: type[BaseModel]
     schema: Mapping[str, Any]
+    checker: ShapeChecker
 
     @property
     def prompt_label(self) -> str:
@@ -128,7 +133,6 @@ class RunContext:
     settings: LLMSettings
     folder: Path
     progress: ProgressSink
-    source: str
     started_at: datetime
     gold: GoldSet | None = None
 
@@ -170,20 +174,21 @@ class Estimate:
     cost: float | None
 
 
-def prepare_job(job: Job, sources: SliceSources) -> PreparedJob:
-    """Check the job and build its slice, draft model, schema and prompt hash."""
+def prepare_job(job: Job, sources: SliceSources, manifest: UniverseManifest) -> PreparedJob:
+    """Check the job and build its slice, draft model, schema, prompt hash and checker."""
     check_job(job, sources.model)
     slice_ = build_slice(job.slice_spec, sources)
-    slice_text = render_slice_text(slice_, job.rule_rows, job.stays_in_text_rows)
-    draft_model = build_draft_model(slice_, tuple(job.stays_in_text_rows))
+    slice_text = render_slice_text(slice_)
+    draft_model = build_draft_model(slice_)
     schema = build_draft_schema(draft_model)
     return PreparedJob(
         job=job,
         slice_=slice_,
         slice_text=slice_text,
-        prompt_hash=compute_prompt_hash(job, slice_text, schema),
+        prompt_hash=compute_prompt_hash(slice_text, schema),
         draft_model=draft_model,
         schema=schema,
+        checker=build_shape_checker(sources, manifest, job.policy.owned_classes),
     )
 
 
@@ -222,9 +227,7 @@ def finish_item(
         prompt_hash=prepared.prompt_hash,
         model=context.settings.model,
         mode=call.mode,
-        messages=tuple(
-            dict(message) for message in build_messages(job, prepared.slice_text, call.item)
-        ),
+        messages=tuple(dict(message) for message in build_messages(prepared.slice_text, call.item)),
         state=ExtractionState.FAILED,
     )
     if isinstance(outcome, CallFailure):
@@ -272,16 +275,13 @@ def read_answer(
         return {"failure": f"refusal: {message.refusal}"}
     draft = message.parsed
     if draft is None:
-        return {"failure": EMPTY_DRAFT_REASON}
+        return {"failure": NO_DRAFT_REASON}
     extracted_by = format_extracted_by(
         job.name, context.prepared.prompt_label, context.settings.model
     )
-    mapped = map_draft(draft, context.prepared.slice_, job, extracted_by)
-    state = decide_state(
-        mapped,
-        len(getattr(draft, PROPOSALS_FIELD)),
-        len(getattr(draft, STAYS_IN_TEXT_FIELD)),
-    )
+    tools = MapTools(context.prepared.slice_, job, context.prepared.checker, extracted_by)
+    mapped = map_draft(draft, item, tools)
+    state = decide_state(mapped, len(getattr(draft, PROPOSALS_FIELD)))
     batch = job.build_batch(item, mapped)
     violations = () if batch is None else check_policy(batch, job.policy)
     return {
@@ -291,7 +291,6 @@ def read_answer(
         "batch": batch,
         "violations": violations,
         "state": ExtractionState.REJECTED if violations else state,
-        "failure": EMPTY_DRAFT_REASON if state is ExtractionState.FAILED else None,
     }
 
 
@@ -304,7 +303,7 @@ async def run_direct(
     collected, items = await collect_pending(context, items, poll_interval)
     for item in items:
         # A template error raises here, outside the task group that would wrap it.
-        build_messages(context.prepared.job, context.prepared.slice_text, item)
+        build_messages(context.prepared.slice_text, item)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
@@ -326,7 +325,7 @@ async def call_model(
     try:
         return await context.client.chat.completions.parse(
             model=context.settings.model,
-            messages=build_messages(prepared.job, prepared.slice_text, item),
+            messages=build_messages(prepared.slice_text, item),
             response_format=prepared.draft_model,
         )
     except openai.APIError as error:
@@ -361,7 +360,7 @@ def estimate_run(
         schema_length
         + sum(
             len(str(message.get("content", "")))
-            for message in build_messages(prepared.job, prepared.slice_text, item)
+            for message in build_messages(prepared.slice_text, item)
         )
         for item in items
     )
@@ -417,7 +416,7 @@ async def submit_items(context: RunContext, items: Sequence[InputItem]) -> Pendi
             item.key,
             {
                 "model": context.settings.model,
-                "messages": build_messages(prepared.job, prepared.slice_text, item),
+                "messages": build_messages(prepared.slice_text, item),
             },
             prepared.draft_model,
         )
@@ -515,7 +514,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
     if not artifacts:
         return RunOutcome(summary, None, score, evaluation_path)
     report = RunReportInput(
-        source=context.source,
+        universe=context.prepared.job.universe,
         job=context.prepared.job.name,
         model=context.settings.model,
         prompt_label=context.prepared.prompt_label,
@@ -549,9 +548,9 @@ async def plan_job(
 ) -> tuple[PlanHeader | None, tuple[str, ...]]:
     """Plan the stored batches, 1 unit per artifact in key order.
 
-    A finished artifact replaces what the job wrote for its key before, also when it gives
-    no batch. Returns the plan, or `None` when no artifact is finished, and the keys of
-    `item_keys` with no artifact.
+    An artifact in 1 of `REPLACING_STATES` replaces what the job wrote for its key before,
+    also when it holds no record. Returns the plan, or `None` when there is no such
+    artifact, and the keys of `item_keys` with no artifact.
     """
     job = prepared.job
     artifacts = read_artifacts(folder)
@@ -559,7 +558,7 @@ async def plan_job(
     finished = [
         artifact
         for artifact in artifacts
-        if artifact.state in PLANNED_STATES and (not item_keys or artifact.key in item_keys)
+        if artifact.state in REPLACING_STATES and (not item_keys or artifact.key in item_keys)
     ]
     if not finished:
         return None, missing
@@ -567,7 +566,7 @@ async def plan_job(
     contributions = [
         Contribution(Unit(producer, artifact.key), (artifact.batch,), job.policy)
         for artifact in finished
-        if artifact.batch is not None
+        if artifact.state in RECORD_STATES and artifact.batch is not None
     ]
     scope = RunScope(producer, frozenset(artifact.key for artifact in finished))
     return await plan_run(plan_context, contributions, scope), missing

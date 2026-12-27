@@ -7,6 +7,7 @@ from muon.ingestion.llm_extraction.gold import (
     GoldError,
     GoldScore,
     GoldSet,
+    Ratio,
     load_gold_set,
     score_gold,
 )
@@ -398,3 +399,32 @@ def test_a_wrong_alternative_is_named(
 ) -> None:
     with pytest.raises(GoldError, match="record 2, field 'alternative'"):
         load(tmp_path, RECORD_HEAD + 'trigger = "passive"\n' + line, ability_slice)
+
+
+@pytest.mark.parametrize(
+    ("unmodelled", "is_found"), [([{"quote": "q", "missing": "m"}], True), ([], False)]
+)
+def test_an_expected_unmodelled_fact_changes_no_other_number(
+    tmp_path: Path, ability_slice: SchemaSlice, unmodelled: list[dict[str, str]], is_found: bool
+) -> None:
+    item = build_ability_item("blaze")
+    batch = build_effect_batch([{"powerMultiplier": 1.5, "trigger": "on_attack"}])
+    draft = {"unmodelled": unmodelled, "proposals": []}
+    store_answer(tmp_path, item, batch, draft=draft)
+    marked = BLAZE_GOLD.replace('id = "blaze"\n', 'id = "blaze"\nhas_unmodelled = true\n')
+
+    plain, asked = (
+        score_gold(load(tmp_path, text, ability_slice), (item,), tmp_path)
+        for text in (BLAZE_GOLD, marked)
+    )
+
+    assert plain.unmodelled.total == 0
+    assert plain.owners[0].is_unmodelled_found is None
+    assert asked.unmodelled == Ratio(int(is_found), 1)
+    assert asked.owners[0].is_unmodelled_found is is_found
+    assert (asked.precision, asked.recall, asked.coverage, asked.scope) == (
+        plain.precision,
+        plain.recall,
+        plain.coverage,
+        plain.scope,
+    )

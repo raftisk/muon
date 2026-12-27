@@ -1,18 +1,17 @@
 """A test job over the pkmn ontology: the Feebas evolution residue."""
 
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from collections.abc import Sequence
 
-from muon.config import DEFAULT_ONTOLOGY_DIR, PROJECT_ROOT
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef, build_node_id
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
     InputItem,
-    JobContext,
     MappedDraft,
     ResolvedRecord,
     SliceSpec,
+    TextSection,
+    VersionRange,
 )
 from muon.ingestion.policy import WritePolicy
 
@@ -32,8 +31,7 @@ INTRODUCED_IN = PKMN + "introducedIn"
 LAST_VALID_IN = PKMN + "lastValidIn"
 EXTRACTED_BY = CORE + "extractedBy"
 
-PROMPTS_DIR = Path(__file__).parent / "prompts"
-JOB_NAME = "feebas_evolution"
+JOB_NAME = "feebas-evolution"
 ITEM_KEY = "2610:evolution:1"
 PAIR_FIRST_GENERATION_ID = "generation-iii"
 GENERATION_NUMBERS = {
@@ -68,6 +66,14 @@ def build_stub(class_iri: str, name: str) -> NodeRecord:
     return NodeRecord(class_iri=class_iri, id=build_node_id(name), name=name)
 
 
+def build_text_item(key: str, owner: NodeRef, text: str) -> InputItem:
+    """Return an input with 1 section and no inherited fact."""
+    section = TextSection(path=("Evolution",), text=text)
+    return InputItem(
+        key=key, owner=owner, name=owner.id.capitalize(), inherited=(), sections=(section,)
+    )
+
+
 class FeebasJob:
     name = JOB_NAME
     universe = "pkmn"
@@ -79,7 +85,7 @@ class FeebasJob:
                 edges=(
                     EdgeSlice(property_iri=FROM_SPECIES),
                     EdgeSlice(property_iri=TO_SPECIES),
-                    EdgeSlice(property_iri=REQUIRES, edge_properties=(ROLE,), is_list=True),
+                    EdgeSlice(property_iri=REQUIRES, edge_properties=(ROLE,)),
                     EdgeSlice(property_iri=INTRODUCED_IN),
                     EdgeSlice(property_iri=LAST_VALID_IN),
                 ),
@@ -95,18 +101,10 @@ class FeebasJob:
             {FROM_SPECIES, TO_SPECIES, REQUIRES, INTRODUCED_IN, LAST_VALID_IN}
         ),
     )
-    instructions_path = PROMPTS_DIR / "instructions.md"
-    item_template_path = PROMPTS_DIR / "item.md"
-    rule_rows = "R1: 1 record per evolution method."
-    stays_in_text_rows: Mapping[str, str] = {
-        "F1": "A condition that no term holds and that no other species shares."
-    }
     expected_output_tokens = 500
+    version_range: VersionRange | None = None
 
-    def __init__(self, context: JobContext | None = None) -> None:
-        self.context = context or JobContext(
-            ontology_dir=DEFAULT_ONTOLOGY_DIR, data_dir=PROJECT_ROOT / "data"
-        )
+    def __init__(self) -> None:
         self.reference_index = DictReferenceIndex(
             (
                 build_stub(SPECIES, "Feebas"),
@@ -115,17 +113,13 @@ class FeebasJob:
             )
         )
         self.items = (
-            InputItem(
-                key=ITEM_KEY,
-                owner=NodeRef(class_iri=SPECIES, id="feebas"),
-                fields={"pokemon": "Feebas", "text": RESIDUE_TEXT},
-            ),
+            build_text_item(ITEM_KEY, NodeRef(class_iri=SPECIES, id="feebas"), RESIDUE_TEXT),
         )
 
     def load_items(self) -> tuple[InputItem, ...]:
         return self.items
 
-    def build_id(self, record: ResolvedRecord) -> str:
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
         targets = {link.property_iri: link.target.id for link in record.links}
         pair = f"{targets.get(FROM_SPECIES, '')}:{targets.get(TO_SPECIES, '')}"
         generation = targets.get(INTRODUCED_IN)

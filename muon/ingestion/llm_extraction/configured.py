@@ -1,0 +1,250 @@
+"""A job built from 1 `[[extraction]]` entry of a universe manifest, with no code of its own.
+
+Map: `build_job` resolves the names of the entry against the ontology, builds the slice
+spec, the write policy and the inputs, and stops at the first name that fits nothing, so a
+broken entry costs no model call. `ConfiguredJob` builds the ids and the batches.
+"""
+
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef
+from muon.ingestion.llm_extraction.job import (
+    ClassSlice,
+    EdgeSlice,
+    InputItem,
+    JobError,
+    MappedDraft,
+    ReferenceIndex,
+    ResolvedRecord,
+    SliceSpec,
+    SubjectText,
+    TextSection,
+    VersionRange,
+)
+from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY
+from muon.ingestion.llm_extraction.slice import SliceSources, TargetKind, build_slice
+from muon.ingestion.policy import WritePolicy
+from muon.ontology.model import CORE_NAMESPACE, extract_local_name
+from muon.plugins import ExtractionEntry, UniverseManifest
+
+EXPECTED_OUTPUT_TOKENS = 1500  # per input, until the folder holds a measured answer
+ID_HASH_LENGTH = 8
+
+
+class NoReferenceIndex:
+    """Finds nothing: every target of an entry is an A-Box id, so no name is looked up."""
+
+    def resolve(self, class_iris: frozenset[str], name: str) -> tuple[NodeRecord, ...]:
+        return ()
+
+
+@dataclass(frozen=True)
+class ConfiguredJob:
+    """The `Job` of 1 entry."""
+
+    name: str
+    universe: str
+    slice_spec: SliceSpec
+    policy: WritePolicy
+    link_iri: str
+    items: tuple[InputItem, ...]
+    version_range: VersionRange | None = None
+    expected_output_tokens: int = EXPECTED_OUTPUT_TOKENS
+    reference_index: ReferenceIndex = NoReferenceIndex()
+
+    def load_items(self) -> tuple[InputItem, ...]:
+        return self.items
+
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
+        """Return `{subject id}:{hash}`, over everything the record states but its quote."""
+        links = [
+            [
+                link.property_iri,
+                link.target.class_iri,
+                link.target.id,
+                sorted(link.properties.items()),
+            ]
+            for link in record.links
+        ]
+        parts = [
+            record.class_iri,
+            sorted(record.properties.items()),
+            sorted(links, key=lambda link: json.dumps(link, ensure_ascii=False)),
+        ]
+        text = json.dumps(parts, ensure_ascii=False)
+        return f"{item.key}:{hashlib.sha256(text.encode()).hexdigest()[:ID_HASH_LENGTH]}"
+
+    def build_batch(self, item: InputItem, mapped: MappedDraft) -> GraphBatch | None:
+        """Return the records with their targets and 1 link edge each from the subject."""
+        if not mapped.records:
+            return None
+        subject = NodeRecord(class_iri=item.owner.class_iri, id=item.owner.id, name=item.name)
+        stubs = {stub.node_ref: stub for stub in (subject, *mapped.stubs)}
+        links = (
+            EdgeRecord(property_iri=self.link_iri, start=item.owner, end=record.node.node_ref)
+            for record in mapped.records
+        )
+        return GraphBatch(
+            universe=self.universe,
+            scope=self.policy.owned_classes,
+            nodes=(*(record.node for record in mapped.records), *stubs.values()),
+            edges=(*(edge for record in mapped.records for edge in record.edges), *links),
+        )
+
+
+def build_job(
+    entry: ExtractionEntry,
+    manifest: UniverseManifest,
+    sources: SliceSources,
+    texts: Sequence[SubjectText],
+) -> ConfiguredJob:
+    """Build the job of an entry. Raises `JobError` or `SliceError` for a broken one."""
+    namespace = manifest.namespace
+    spec = build_slice_spec(entry, sources, namespace)
+    check_targets(entry, spec, sources)
+    link_iri = resolve_term(entry.link, entry, sources, namespace)
+    if link_iri not in sources.model.object_properties:
+        raise build_entry_error(entry, f"link {entry.link!r} is not an edge")
+    inherited_iris = tuple(resolve_term(name, entry, sources, namespace) for name in entry.inherit)
+    check_inherited(entry, inherited_iris, spec)
+    return ConfiguredJob(
+        name=entry.name,
+        universe=manifest.prefix,
+        slice_spec=spec,
+        policy=build_policy(entry, spec, link_iri),
+        link_iri=link_iri,
+        items=build_items(entry, texts, inherited_iris),
+        version_range=build_version_range(entry, sources, namespace),
+    )
+
+
+def build_entry_error(entry: ExtractionEntry, cause: str) -> JobError:
+    return JobError(f"Extraction entry {entry.name!r}: {cause}")
+
+
+def resolve_term(name: str, entry: ExtractionEntry, sources: SliceSources, namespace: str) -> str:
+    """Return the IRI of a class or property, of the universe first and then of the core."""
+    model = sources.model
+    declared = model.classes | model.object_properties | model.datatype_properties
+    for iri in (namespace + name, CORE_NAMESPACE + name):
+        if iri in declared:
+            return iri
+    raise build_entry_error(entry, f"the ontology has no term {name!r}")
+
+
+def build_slice_spec(entry: ExtractionEntry, sources: SliceSources, namespace: str) -> SliceSpec:
+    classes = []
+    for class_name, names in entry.classes.items():
+        fields = [resolve_term(name, entry, sources, namespace) for name in names]
+        classes.append(
+            ClassSlice(
+                class_iri=resolve_term(class_name, entry, sources, namespace),
+                datatype_properties=tuple(
+                    iri for iri in fields if iri not in sources.model.object_properties
+                ),
+                edges=tuple(
+                    EdgeSlice(property_iri=iri)
+                    for iri in fields
+                    if iri in sources.model.object_properties
+                ),
+            )
+        )
+    return SliceSpec(classes=tuple(classes))
+
+
+def check_targets(entry: ExtractionEntry, spec: SliceSpec, sources: SliceSources) -> None:
+    """Raise `JobError` for an edge whose target the A-Box does not hold."""
+    for class_term in build_slice(spec, sources).classes:
+        for edge in class_term.edges:
+            if edge.target_kind is not TargetKind.ABOX:
+                cause = f"field {edge.name!r} takes names, and an entry has no name lookup"
+                raise build_entry_error(entry, cause)
+
+
+def check_inherited(entry: ExtractionEntry, inherited_iris: Sequence[str], spec: SliceSpec) -> None:
+    fields = {
+        iri
+        for class_slice in spec.classes
+        for iri in (
+            *class_slice.datatype_properties,
+            *(edge.property_iri for edge in class_slice.edges),
+        )
+    }
+    for iri in inherited_iris:
+        if iri not in fields:
+            cause = f"inherited fact {extract_local_name(iri)!r} is a field of no class"
+            raise build_entry_error(entry, cause)
+
+
+def build_version_range(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str
+) -> VersionRange | None:
+    if entry.version_range is None:
+        return None
+    first, last = (resolve_term(name, entry, sources, namespace) for name in entry.version_range)
+    for iri, name in zip((first, last), entry.version_range, strict=True):
+        if iri not in sources.model.object_properties:
+            raise build_entry_error(entry, f"version field {name!r} is not an edge")
+    return VersionRange(first=first, last=last)
+
+
+def build_policy(entry: ExtractionEntry, spec: SliceSpec, link_iri: str) -> WritePolicy:
+    """Return the policy that allows the fields of the entry, the stamp and the link."""
+    properties = {iri for item in spec.classes for iri in item.datatype_properties}
+    edges = {edge.property_iri for item in spec.classes for edge in item.edges}
+    return WritePolicy(
+        job=entry.name,
+        owned_classes=frozenset(item.class_iri for item in spec.classes),
+        owner_properties=frozenset({*properties, EXTRACTED_BY}),
+        required_owner_properties=frozenset({EXTRACTED_BY}),
+        edge_properties=frozenset({*edges, link_iri}),
+    )
+
+
+def build_items(
+    entry: ExtractionEntry, texts: Sequence[SubjectText], inherited_iris: Sequence[str]
+) -> tuple[InputItem, ...]:
+    """Return 1 input per subject that has text in the sections of the entry."""
+    check_section_titles(entry, texts)
+    items = []
+    for text in texts:
+        sections = tuple(section for section in text.sections if is_sent(entry, section))
+        if not sections:
+            continue
+        items.append(
+            InputItem(
+                key=text.subject.id,
+                owner=NodeRef(class_iri=text.subject.class_iri, id=text.subject.id),
+                name=text.subject.name,
+                inherited=tuple(fact for fact in text.facts if fact.property_iri in inherited_iris),
+                sections=sections,
+            )
+        )
+    repeated = sorted(
+        key for key, count in Counter(item.key for item in items).items() if count > 1
+    )
+    if repeated:
+        raise build_entry_error(entry, f"2 subjects have the id {repeated[0]!r}")
+    return tuple(items)
+
+
+def check_section_titles(entry: ExtractionEntry, texts: Sequence[SubjectText]) -> None:
+    """Raise `JobError` for a title that no text stands under: it is likely misspelled."""
+    paths = {section.path for text in texts for section in text.sections}
+    top_titles = {path[0] for path in paths if path}
+    titles = {title for path in paths for title in path}
+    for title in entry.sections:
+        if title not in top_titles:
+            raise build_entry_error(entry, f"no text stands under the top section {title!r}")
+    for title in entry.skip_sections:
+        if title not in titles:
+            raise build_entry_error(entry, f"no text stands under the skipped section {title!r}")
+
+
+def is_sent(entry: ExtractionEntry, section: TextSection) -> bool:
+    is_wanted = bool(section.path) and section.path[0] in entry.sections
+    return is_wanted and not set(section.path) & set(entry.skip_sections)

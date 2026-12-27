@@ -2,7 +2,7 @@
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
 `muon ingest bulbapedia species|move|ability|item|location`, `muon apply PLAN_DIR`,
-`muon extract SOURCE JOB [--item ID ...] [--batch] [--yes] [--plan]`,
+`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan]`,
 `muon schema <prefix> [--refresh] [--json]`,
 `muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher]` and
 `muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR]`."""
@@ -98,7 +98,6 @@ from muon.ingestion.bulbapedia.items.run import (
 )
 from muon.ingestion.bulbapedia.items.run import ParseRunError as ItemParseRunError
 from muon.ingestion.bulbapedia.items.run import write_outputs as write_item_outputs
-from muon.ingestion.bulbapedia.jobs import JOBS as BULBAPEDIA_JOBS
 from muon.ingestion.bulbapedia.locations.finds import FindTableError
 from muon.ingestion.bulbapedia.locations.ingest import plan_locations
 from muon.ingestion.bulbapedia.locations.page import LocationTableError
@@ -153,6 +152,8 @@ from muon.ingestion.bulbapedia.species.run import (
 from muon.ingestion.bulbapedia.species.run import (
     PAGE_TYPE as PARSE_PAGE_TYPE,
 )
+from muon.ingestion.bulbapedia.texts import read_page_texts
+from muon.ingestion.llm_extraction.configured import build_job
 from muon.ingestion.llm_extraction.draft import DraftSchemaError
 from muon.ingestion.llm_extraction.gold import (
     GoldError,
@@ -160,7 +161,7 @@ from muon.ingestion.llm_extraction.gold import (
     build_gold_path,
     load_gold_set,
 )
-from muon.ingestion.llm_extraction.job import JobContext, JobError, JobFactory
+from muon.ingestion.llm_extraction.job import JobError, TextReader
 from muon.ingestion.llm_extraction.report import RunSummary, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
@@ -207,7 +208,14 @@ from muon.llm.batch import LLMBatchError
 from muon.llm.client import ModelCallError, create_client
 from muon.ontology.materializer import LabelMaterializer, build_plugin_materializer
 from muon.ontology.model import OntologyError, extract_local_name, load_ontology_model
-from muon.plugins import UniverseError, UniversePlugin, UniverseRegistry, discover_universes
+from muon.plugins import (
+    ExtractionEntry,
+    UniverseError,
+    UniverseManifest,
+    UniversePlugin,
+    UniverseRegistry,
+    discover_universes,
+)
 from muon.prompts import PromptError
 from muon.retrieval.context import (
     JSON_INDENT as SCHEMA_JSON_INDENT,
@@ -271,7 +279,7 @@ EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes
 NO_PRICE_MESSAGE = "no price set"
 NO_ITEMS_MESSAGE = "0 items called"
 NO_GOLD_MESSAGE = "gold: no gold set for this job"
-NO_JOBS_LABEL = "none"
+NO_ENTRIES_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
 TABLE_LIST_SEPARATOR = ", "
@@ -333,9 +341,10 @@ ABILITY_PARSE_ERRORS = (
 )
 
 
-EXTRACT_SOURCES: Mapping[str, Mapping[str, JobFactory]] = {BULBAPEDIA_SOURCE: BULBAPEDIA_JOBS}
+TEXT_READERS: Mapping[str, TextReader] = {BULBAPEDIA_SOURCE: read_page_texts}
 
 EXTRACT_ERRORS = (
+    ParseRunError,
     JobError,
     SliceError,
     DraftSchemaError,
@@ -537,10 +546,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     extract = commands.add_parser(
-        EXTRACT_COMMAND, help="run an LLM extraction job and store its answers, or plan them"
+        EXTRACT_COMMAND,
+        help="run an extraction entry of a universe and store its answers, or plan them",
     )
-    extract.add_argument("source", help="source that registers the job")
-    extract.add_argument("job", help="name of the job")
+    extract.add_argument("universe", help="universe prefix, the folder of its universe.toml")
+    extract.add_argument("entry", help="name of an [[extraction]] entry of universe.toml")
     extract.add_argument(
         "--item",
         action="append",
@@ -571,7 +581,7 @@ def describe_target(arguments: argparse.Namespace) -> str:
     if arguments.command == INGEST_COMMAND:
         return f"{arguments.source} {arguments.page_type}"
     if arguments.command == EXTRACT_COMMAND:
-        return f"{arguments.source} {arguments.job}"
+        return f"{arguments.universe} {arguments.entry}"
     if arguments.command == ASK_COMMAND:
         return str(arguments.universe or ASK_TARGET)
     if arguments.command == START_COMMAND:
@@ -1540,7 +1550,6 @@ async def run_extract(
                 settings=target.llm_settings,
                 folder=target.folder,
                 progress=display,
-                source=arguments.source,
                 started_at=datetime.now(UTC),
                 gold=gold,
             )
@@ -1604,11 +1613,33 @@ def format_extract_plan(
     return [*lines, format_plan(header, build_plan_dir(plan_root, header))]
 
 
-def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarget:
-    ontology_dir = settings.ontology.ontology_dir
-    job = factory(JobContext(ontology_dir=ontology_dir, data_dir=PROJECT_ROOT / "data"))
+def find_extraction_entry(manifest: UniverseManifest, name: str) -> ExtractionEntry:
+    for entry in manifest.extraction:
+        if entry.name == name:
+            return entry
+    known = ", ".join(sorted(entry.name for entry in manifest.extraction)) or NO_ENTRIES_LABEL
+    raise JobError(f"universe {manifest.prefix!r} has no extraction entry {name!r}; known: {known}")
+
+
+def find_text_reader(entry: ExtractionEntry) -> TextReader:
+    reader = TEXT_READERS.get(entry.source)
+    if reader is None:
+        known = ", ".join(sorted(TEXT_READERS))
+        raise JobError(
+            f"extraction entry {entry.name!r} has an unknown source {entry.source!r}; "
+            f"known: {known}"
+        )
+    return reader
+
+
+def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> ExtractTarget:
+    manifest = load_plugin(settings, arguments.universe).manifest
+    entry = find_extraction_entry(manifest, arguments.entry)
+    texts = find_text_reader(entry)(PROJECT_ROOT / "data", entry.pages)
+    sources = load_slice_sources(settings.ontology.ontology_dir, manifest.prefix)
+    job = build_job(entry, manifest, sources, texts)
     llm_settings = LLMSettings()
-    prepared = prepare_job(job, load_slice_sources(ontology_dir, job.universe))
+    prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(
         prepared=prepared,
         llm_settings=llm_settings,
@@ -1616,21 +1647,10 @@ def build_extract_target(settings: Settings, factory: JobFactory) -> ExtractTarg
     )
 
 
-def describe_registered_jobs() -> str:
-    names = [f"{source} {name}" for source, jobs in EXTRACT_SOURCES.items() for name in jobs]
-    return ", ".join(sorted(names)) or NO_JOBS_LABEL
-
-
 def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
-    factory = EXTRACT_SOURCES.get(arguments.source, {}).get(arguments.job)
-    if factory is None:
-        STDERR.print(
-            f"{failure_prefix} unknown source or job. Registered jobs: {describe_registered_jobs()}"
-        )
-        return EXIT_FAILURE
     try:
-        target = build_extract_target(settings, factory)
+        target = build_extract_target(settings, arguments)
         for path in find_other_pending(target.folder):
             STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:

@@ -290,3 +290,49 @@ def test_a_repeated_artifact_property_raises(universes_dir: Path, ontology_dir: 
 
     with pytest.raises(UniverseError, match="'ToyWidget' repeat: serial"):
         discover_universes(universes_dir, ontology_dir)
+
+
+EXTRACTION_TOML = """
+[[extraction]]
+name = "gadget-part"
+source = "wiki"
+pages = "gadget"
+sections = ["Parts"]
+link = "pairsWith"
+
+[extraction.classes]
+ToyWidget = ["weight"]
+"""
+
+
+def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) -> None:
+    write_toy_plugin(universes_dir, extra_toml=EXTRACTION_TOML)
+
+    manifest = discover_universes(universes_dir, ontology_dir).get(TOY_UNIVERSE).manifest
+
+    (entry,) = manifest.extraction
+    assert entry.name == "gadget-part"
+    assert entry.classes == {"ToyWidget": ("weight",)}
+    assert (entry.skip_sections, entry.inherit) == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("toml", "cause"),
+    [
+        (EXTRACTION_TOML + EXTRACTION_TOML, "extraction names repeat: gadget-part"),
+        (EXTRACTION_TOML.replace("gadget-part", "Gadget Part"), "extraction name"),
+        (EXTRACTION_TOML.replace("ToyWidget", "toyWidget"), "extraction class"),
+        (EXTRACTION_TOML.replace('["weight"]', "[]"), "has no field"),
+        (EXTRACTION_TOML.replace('["weight"]', '["weight", "weight"]'), "repeat: weight"),
+        (EXTRACTION_TOML.replace('["Parts"]', "[]"), "sections"),
+        (EXTRACTION_TOML.replace('ToyWidget = ["weight"]', ""), "classes"),
+        (EXTRACTION_TOML.replace("link =", "extra = 1\nlink ="), "extra"),
+    ],
+)
+def test_a_bad_extraction_entry_raises(
+    universes_dir: Path, ontology_dir: Path, toml: str, cause: str
+) -> None:
+    write_toy_plugin(universes_dir, extra_toml=toml)
+
+    with pytest.raises(UniverseError, match=cause):
+        discover_universes(universes_dir, ontology_dir)

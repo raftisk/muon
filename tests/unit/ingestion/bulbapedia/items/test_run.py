@@ -17,6 +17,7 @@ from muon.ingestion.bulbapedia.items.run import (
 )
 from muon.ingestion.bulbapedia.pages import Manifest, Page, PageStore, compute_sha1
 from muon.ingestion.bulbapedia.runs import PageStatus
+from tests.unit.ingestion.bulbapedia.chunk_order import assert_chunk_order
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
 TIMESTAMP = datetime(2026, 11, 18, tzinfo=UTC)
@@ -216,3 +217,4 @@ def test_two_runs_give_identical_files_and_a_full_run_deletes_stale_ones(tmp_pat
     assert {path.name: path.read_bytes() for path in (root / PAGE_OUTPUT_DIR).iterdir()} == first
     assert (root / REPORT_FILE_NAME).read_bytes() == report
     assert json.loads(first[f"{PAGE_IDS[ORAN]}.json"])["extract"]["item_id"] == "oran-berry"
+    assert_chunk_order(json.loads(first[f"{PAGE_IDS[ORAN]}.json"]))

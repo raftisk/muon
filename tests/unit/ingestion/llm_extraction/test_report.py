@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +13,7 @@ from muon.ingestion.llm_extraction.report import (
     EvaluationInput,
     FolderCounts,
     RunReportInput,
+    find_unmatched_quotes,
     render_evaluation,
     render_run_report,
     render_score_summary,
@@ -75,8 +75,13 @@ def build_record() -> MappedRecord:
     return MappedRecord(node=node, edges=(edge,), quote="Halves Fire\ndamage.")
 
 
-def build_entry(**fields: str) -> Mapping[str, str]:
-    return {"reason": "No term holds it.", "quote": "a quote", **fields}
+UNMODELLED = {"quote": "a quote", "missing": "No term holds it."}
+PROPOSAL = {
+    "quote": "a quote",
+    "change": "new_field",
+    "name": "halves",
+    "reason": "It would hold the factor.",
+}
 
 
 def build_artifacts() -> tuple[Artifact, ...]:
@@ -85,7 +90,7 @@ def build_artifacts() -> tuple[Artifact, ...]:
         build_artifact(
             "levitate",
             ExtractionState.STAYS_IN_TEXT,
-            draft={"proposals": [], "stays_in_text": [build_entry(row="F4")]},
+            draft={"unmodelled": [UNMODELLED], "proposals": []},
         ),
         build_artifact(
             "thick-fat",
@@ -96,10 +101,7 @@ def build_artifacts() -> tuple[Artifact, ...]:
                     class_name="AbilityEffect", field="affectsType", value="Fir", cause="unknown"
                 ),
             ),
-            draft={
-                "proposals": [build_entry(kind="object_property", name="halves")],
-                "stays_in_text": [],
-            },
+            draft={"unmodelled": [UNMODELLED], "proposals": [PROPOSAL]},
         ),
         build_artifact("sturdy", ExtractionState.GAP),
         build_artifact(
@@ -118,7 +120,7 @@ def build_artifacts() -> tuple[Artifact, ...]:
 
 def build_input(artifacts: tuple[Artifact, ...], prices: Prices | None) -> RunReportInput:
     return RunReportInput(
-        source="bulbapedia",
+        universe="pkmn",
         job="ability-effect",
         model="test-model",
         prompt_label="aaaaaaaa",
@@ -132,7 +134,7 @@ def build_input(artifacts: tuple[Artifact, ...], prices: Prices | None) -> RunRe
 GOLDEN = """\
 # Extraction run 20261222-101500
 
-Source bulbapedia, job ability-effect, model test-model, prompt aaaaaaaa, mode direct.
+Universe pkmn, entry ability-effect, model test-model, prompt aaaaaaaa, mode direct.
 
 | State | Items |
 |---|---|
@@ -144,6 +146,14 @@ Source bulbapedia, job ability-effect, model test-model, prompt aaaaaaaa, mode d
 | extracted | 1 |
 
 Tokens: 1000000 input (400000 cached), 500000 output (7 reasoning). Cost: no price set.
+
+## Proposals
+
+- Ability `thick-fat`: new_field `halves`: It would hold the factor. Quote: "a quote"
+
+## Unmodelled facts with no proposal
+
+- Ability `levitate`: No term holds it. Quote: "a quote"
 
 ## failed: intimidate
 
@@ -174,15 +184,18 @@ Records:
 Dropped:
 - AbilityEffect.affectsType "Fir": unknown
 
+Unmodelled:
+- No term holds it. Quote: "a quote"
+
 Proposals:
-- object_property `halves`: No term holds it. Quote: "a quote"
+- new_field `halves`: It would hold the factor. Quote: "a quote"
 
 ## stays_in_text: levitate
 
 Owner: Ability `levitate`.
 
-Stays in text:
-- F4: No term holds it. Quote: "a quote"
+Unmodelled:
+- No term holds it. Quote: "a quote"
 
 ## extracted: blaze
 
@@ -348,3 +361,81 @@ def test_a_run_report_with_a_score_has_a_gold_section(tmp_path: Path) -> None:
 
     summary = "\n".join(render_score_summary(score))
     assert f"## Gold\n\n```text\n{summary}\n```\n\n## Folder" in render_run_report(report)
+
+
+def build_proposal(change: str, name: str) -> dict[str, str]:
+    return {**PROPOSAL, "change": change, "name": name}
+
+
+def test_proposals_are_listed_by_change_then_name() -> None:
+    artifacts = (
+        build_artifact(
+            "blaze",
+            ExtractionState.GAP,
+            draft={
+                "proposals": [build_proposal("new_value", "b"), build_proposal("new_field", "c")]
+            },
+        ),
+        build_artifact(
+            "sturdy", ExtractionState.GAP, draft={"proposals": [build_proposal("new_field", "a")]}
+        ),
+    )
+
+    text = render_run_report(build_input(artifacts, None))
+
+    listed = text.split("## Proposals\n\n")[1].split("\n\n")[0].splitlines()
+    assert [line.split("`: It")[0] for line in listed] == [
+        "- Ability `sturdy`: new_field `a",
+        "- Ability `blaze`: new_field `c",
+        "- Ability `blaze`: new_value `b",
+    ]
+
+
+def test_an_answer_with_nothing_in_it_is_listed() -> None:
+    empty = {"unmodelled": [], "proposals": []}
+    artifacts = (
+        build_artifact("cacophony", ExtractionState.STAYS_IN_TEXT, draft=empty),
+        build_artifact(
+            "levitate", ExtractionState.STAYS_IN_TEXT, draft={"unmodelled": [UNMODELLED]}
+        ),
+    )
+
+    text = render_run_report(build_input(artifacts, None))
+
+    assert "## Empty answers\n\n- Ability `cacophony`\n\n##" in text
+
+
+def test_only_a_quote_missing_from_the_text_is_listed() -> None:
+    draft = {
+        "AbilityEffect": [{"quote": "raises\nAttack"}, {"quote": "raises Defense"}],
+        "unmodelled": [{"quote": "raises  Attack", "missing": "x"}],
+        "proposals": [{**PROPOSAL, "quote": "raises Defense"}],
+    }
+    artifact = build_artifact("blaze", ExtractionState.PARTIAL, draft=draft)
+    artifact = artifact.model_copy(
+        update={
+            "messages": (
+                {"role": "system", "content": "raises Defense"},
+                {"role": "user", "content": "It raises Attack\nby 1."},
+            )
+        }
+    )
+
+    assert find_unmatched_quotes(artifact) == ("raises Defense",)
+    report = render_run_report(build_input((artifact,), None))
+    assert '## Quotes not in the text\n\n- Ability `blaze`: "raises Defense"\n\n##' in report
+
+
+def test_the_evaluation_names_a_missing_unmodelled_fact(tmp_path: Path) -> None:
+    item = build_ability_item("technician")
+    store_answer(tmp_path, item, None, ExtractionState.STAYS_IN_TEXT, {"unmodelled": []})
+    path = write_gold(tmp_path, BLAZE_GOLD + "has_unmodelled = true\n")
+    gold = load_gold_set(path, AbilityJob(), build_ability_slice())
+    assert gold is not None
+
+    score = score_gold(gold, (item,), tmp_path)
+
+    line = "  unmodelled 0.00 (0 of 1 owners that need an unmodelled fact list 1)"
+    assert line in render_score_summary(score)
+    evaluation = render_evaluation(build_evaluation(score))
+    assert "Unmodelled:\n- the gold set expects an unmodelled fact" in evaluation

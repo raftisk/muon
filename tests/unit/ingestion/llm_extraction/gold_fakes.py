@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
 from muon.ingestion.batch import (
@@ -21,7 +22,7 @@ from muon.ingestion.llm_extraction.job import (
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.slice import SchemaSlice, build_slice, load_slice_sources
 from muon.ingestion.llm_extraction.store import Artifact, CallMode, write_artifact
-from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob
+from tests.unit.ingestion.llm_extraction.feebas_job import PKMN, FeebasJob, build_text_item
 
 ABILITY = PKMN + "Ability"
 ABILITY_EFFECT = PKMN + "AbilityEffect"
@@ -61,10 +62,8 @@ ABILITY_SLICE_SPEC = SliceSpec(
             class_iri=ABILITY_EFFECT,
             datatype_properties=tuple(PKMN + name for name in EFFECT_PROPERTIES),
             edges=(
-                *(EdgeSlice(property_iri=PKMN + name, is_list=True) for name in EFFECT_LIST_EDGES),
-                EdgeSlice(
-                    property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",), is_list=True
-                ),
+                *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_LIST_EDGES),
+                EdgeSlice(property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",)),
                 *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_SINGLE_EDGES),
             ),
         ),
@@ -121,11 +120,8 @@ introducedIn = "generation-v"
 
 
 def build_ability_item(owner_id: str, text: str | None = None) -> InputItem:
-    return InputItem(
-        key=f"{owner_id}:effect:1",
-        owner=NodeRef(class_iri=ABILITY, id=owner_id),
-        fields={"pokemon": owner_id, "text": text or f"note {owner_id}"},
-    )
+    owner = NodeRef(class_iri=ABILITY, id=owner_id)
+    return build_text_item(f"{owner_id}:effect:1", owner, text or f"note {owner_id}")
 
 
 class AbilityJob(FeebasJob):
@@ -196,6 +192,7 @@ def store_answer(
     item: InputItem,
     batch: GraphBatch | None,
     state: ExtractionState = ExtractionState.EXTRACTED,
+    draft: Mapping[str, Any] | None = None,
 ) -> None:
     write_artifact(
         folder,
@@ -209,6 +206,7 @@ def store_answer(
             mode=CallMode.DIRECT,
             messages=(),
             batch=batch,
+            draft=draft,
             state=state,
         ),
     )

@@ -5,9 +5,9 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.10.0. Imports the core. 39 classes, 51 object properties, 73 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.13.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
-| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.5.0. Imports the pkmn T-Box. 41 rules, listed in [Shapes](#shapes) |
+| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
 A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://muon.dev/ns/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
 
@@ -16,6 +16,7 @@ A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/
 - `rdfs:` carries the hierarchy (`subClassOf`, `subPropertyOf`) and `domain`, `range`, `label`, `comment`.
 - `owl:` declares terms (`Class`, `ObjectProperty`, `DatatypeProperty`) and their traits (`TransitiveProperty`, `inverseOf`, `disjointWith`, `unionOf`, `propertyChainAxiom`).
 - `skos:definition` states what a term means. `rdfs:comment` holds modelling notes, such as scope limits and "not to be confused with".
+- `skos:scopeNote` says how to fill a term from text. Only the extractor reads it: a property shows its note in place of its definition, and a class shows both. A note names no data source and is right for every class that uses the property.
 - `xsd:` types every datatype property range.
 - `rdfs:label` is the display name, always tagged `@en`.
 
@@ -89,7 +90,7 @@ Meta
 - `source` (TextChunk): the non-canon origin of a chunk. Canon origins use `fromWork`.
 - `section` (TextChunk): the heading path inside the source page, e.g. `Biology > Forms`.
 - `sourceUrl` (TextChunk, Entity): permalink to the revision of the source page a node was parsed from.
-- `extractedBy` (Entity): the extraction run that produced a node, `{job}:{prompt version}:{model}`.
+- `extractedBy` (Entity): the extraction run that produced a node, `{entry}:{prompt version}:{model}`, with `entry` the name of an extraction entry of `universe.toml`.
 - `sequenceNumber` (Source): the position of a source among the sources of the same parent, in publication order, from 1. Sources released together share a number.
 
 ## Pokemon ontology (pkmn:)
@@ -165,9 +166,11 @@ Action edges say what the effect does:
 
 `requires` edges with the same role and the same class of target are alternatives, and all other edges must hold together. StatusCondition and VolatileCondition count as 1 class, and so do the 4 classes of FieldCondition.
 
-Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpBelowThreshold`, `hpAboveThreshold`, `amount`. Both HP limits are inclusive shares of the maximum HP of the holder. With `trigger` low_hp the effect fires when the HP falls to `hpBelowThreshold`. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
+Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpBelowThreshold`, `hpAboveThreshold`, `amount`, `durationTurns`. Both HP limits are inclusive shares of the maximum HP of the holder. With `trigger` low_hp the effect fires when the HP falls to `hpBelowThreshold`. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
 
-`isOverworld` marks a `MoveEffect` or `AbilityEffect` that applies outside of battle (Cut clears small trees, Pickup finds items). Such a node may have no action edge; the owner's effect chunks say what it does. A move with a battle and an overworld effect has 1 node for each. Absent means a battle effect.
+`durationTurns` is how many turns an effect lasts once it happens. An effect without it lasts until something ends it, or its source gives no number: Drizzle sets rain with no `durationTurns` up to Generation V and with 5 from Generation VI. `minTurns` and `maxTurns` stay the usual length of the condition itself.
+
+`isOverworld` marks a `MoveEffect` or `AbilityEffect` that applies outside of battle (Cut clears small trees, Pickup finds items). Such a node may have no action edge. `overworldEffect` says in 1 short sentence what it does, and an overworld `AbilityEffect` with no action must have it. An owner has 1 node per overworld effect. Absent means a battle effect.
 
 `isProtectable` on an `AbilityEffect` gives the value for the moves that pass the effect's filters: Unseen Fist has `isProtectable` false, `requires` contact with `role` `move` and `trigger` on_attack.
 
@@ -224,7 +227,7 @@ A location page of the core series games gives 3 passes of batches. A page whose
 | Battle conditions | B1 `minTurns` and `maxTurns` together, at least 1, in order |
 | Items | I1 item values (at most 1 `category`, prices at or above 0, `flingPower` above 0, 1 `introducedIn` except for machines), I2 `HAS_FLAVOR` potency, C2 machine links, kind (TM, HM, TR) and number |
 | Meta and text | G1 version part of a version group, G2 version group part of a generation, G3 generation scope of an effect, `Evolution` or `FormChange` node (1 `introducedIn`, at most 1 `lastValidIn` that is not earlier), G4 1 `sequenceNumber` per generation, X1 text chunk completeness, X2 `fromWork` by aspect, X5 `extractedBy` format (at most 1 value on an effect, `Evolution` or `FormChange` node) |
-| Moves: flags, effects, learnset | C2 learnset entry, E1 effect values and booleans (`isOverworld`, `isProtectable`), `powerBasis` on a `MoveEffect` only, E2 1 action property per effect node, and `action` with no action edge or multiplier, E3 at most 1 `REQUIRES` edge from a `FormChange` to an Ability, E4 at most 1 multiplier above 0 (`statMultiplier` with `affectsStat`, `powerMultiplier` and `damageMultiplier` without it, no HP target and no Critical Hit Ratio drop), E5 `hpChange` in -1 to 1 and not 0 with `hpBasis`, `restoresStat` HP with `amount` or a positive `hpChange`, and a positive `hpChange` with `restoresStat` HP, E6 `target` `move` with `setsType` or a power or damage multiplier, E7 `immuneTo` from an ability or item effect to a Type, MoveFlag or FieldCondition with `trigger` `passive`, X3 `effectText` owner |
+| Moves: flags, effects, learnset | C2 learnset entry, E1 effect values and booleans (`isOverworld`, `isProtectable`), `overworldEffect` only with `isOverworld` true, `powerBasis` on a `MoveEffect` only, E2 1 action property per effect node, and `action` with no action edge or multiplier, E3 at most 1 `REQUIRES` edge from a `FormChange` to an Ability, E4 at most 1 multiplier above 0 (`statMultiplier` with `affectsStat`, `powerMultiplier` and `damageMultiplier` without it, no HP target and no Critical Hit Ratio drop), E5 `hpChange` in -1 to 1 and not 0 with `hpBasis`, `restoresStat` HP with `amount` or a positive `hpChange`, and a positive `hpChange` with `restoresStat` HP, E6 `target` `move` with `setsType` or a power or damage multiplier, E7 `immuneTo` from an ability or item effect to a Type, MoveFlag or FieldCondition with `trigger` `passive`, E9 an ability effect states an action (an action edge, a multiplier, `action`, `hpChange`, `isProtectable` or `overworldEffect`), E10 `hpBelowThreshold` with `trigger` `low_hp` on an ability or item effect, X3 `effectText` owner |
 | Evolution and forms | V1 species links, V2 form kind, V3 evolution values (`evoTrigger` `level`, `item`, `trade`, `friendship`; `timeOfDay` `day`, `night`, `dusk`; `gender` `male`, `female`), V4 `evoTrigger` or `condition` on an `Evolution`, E8 form change per `formKind` (`trigger`, the ability and the `REQUIRES` roles, where `mega` needs `hold` or `knownMove`; HP limits from 0 to 1), R1 `REQUIRES` and `HAS_EXCEPTION` roles, their target classes and the roles each start node may use (an effect takes `move`, `field`, `self`, `foe` and `ally`, and a location `fieldMove` and `fieldItem`) |
 | Encounters and locations | C1 encounter links, kind, level order and chance, C3 encounter method, C4 item find links, C5 `ADJACENT_TO` direction, C6 item find method (`rock-smash`, `fishing`, `berry-tree`, `gift`), C7 `LocationArea` parent |
 
@@ -257,7 +260,7 @@ A rejected batch leaves its whole page out of the run, so the data of that page 
 
 `muon ingest` writes no data. Each batch goes through the job's write policy when it has one and then the Validator. The run is then compared with the graph, and the changes land in a plan folder. `muon apply PLAN_DIR` computes the changes again, refuses when they differ from the plan's, and writes them. `muon seed` compares and writes in 1 step.
 
-- A producer is `seed`, `bulbapedia-{page type}` or `extract-{job}`. A unit is `{producer}/{page}`, with the page id, `abox` for the seed or the item key of a job.
+- A producer is `seed`, `bulbapedia-{page type}` or `extract-{entry}`. A unit is `{producer}/{page}`, with the page id, `abox` for the seed or the input key of an extraction entry.
 - A node and a relationship carry `_owners`, the units that give them. A node carries `_fields`, 1 `{producer}|{property}` entry per property. No reader of facts shows a property whose name starts with `_`.
 - A run replaces the units of its producer for the pages it read. A mark it no longer gives is removed, and an element with no owner left is deleted. Data of other producers stays.
 - A stub has no owner. It goes when it has no relationship.

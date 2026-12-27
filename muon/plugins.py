@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from muon.files import TEXT_ENCODING
 from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ontology_paths
@@ -72,6 +72,55 @@ class ArtifactManifest(BaseModel):
         return properties
 
 
+class ExtractionEntry(BaseModel):
+    """One `[[extraction]]` table of `universe.toml`: a kind of fact a model extracts.
+
+    `source` and `pages` name the parsed pages. `sections` are the top sections whose text is
+    sent and `skip_sections` the titles left out at any depth. `link` is the edge from the
+    subject of a page to each new record, and `inherit` names the facts of the subject that
+    a record takes when the model leaves them empty. `version_range` names the
+    edges to the first and last version of a record. `classes` maps a class to the fields
+    the model may fill.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    source: str
+    pages: str
+    sections: tuple[str, ...] = Field(min_length=1)
+    skip_sections: tuple[str, ...] = ()
+    link: str
+    inherit: tuple[str, ...] = ()
+    version_range: tuple[str, str] | None = None
+    classes: dict[str, tuple[str, ...]] = Field(min_length=1)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, name: str) -> str:
+        if not EVAL_SET_NAME_PATTERN.fullmatch(name):
+            raise ValueError(
+                f"extraction name {name!r} does not match {EVAL_SET_NAME_PATTERN.pattern}"
+            )
+        return name
+
+    @field_validator("classes")
+    @classmethod
+    def check_classes(cls, classes: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for class_name, names in classes.items():
+            if not KEY_CLASS_NAME_PATTERN.fullmatch(class_name):
+                raise ValueError(
+                    f"extraction class {class_name!r} does not match "
+                    f"{KEY_CLASS_NAME_PATTERN.pattern}"
+                )
+            if not names:
+                raise ValueError(f"extraction class {class_name!r} has no field")
+            repeated = sorted({name for name in names if names.count(name) > 1})
+            if repeated:
+                raise ValueError(f"fields of {class_name!r} repeat: {', '.join(repeated)}")
+        return classes
+
+
 class UniverseManifest(BaseModel):
     """The contents of `universe.toml`.
 
@@ -82,7 +131,8 @@ class UniverseManifest(BaseModel):
     shapes; both end with `#` or `/`. `projection` maps edge properties to sub-properties
     for the Validator. `key_classes` lists the local names of the classes whose label keys
     a node by `id` for the whole class family below them. `artifact` lists the node
-    properties that answer artifacts keep, per class.
+    properties that answer artifacts keep, per class. `extraction` lists the kinds of fact
+    a model extracts, each with its own name.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -97,6 +147,7 @@ class UniverseManifest(BaseModel):
     projection: tuple[ProjectionEntry, ...] = ()
     key_classes: tuple[str, ...] = ()
     artifact: ArtifactManifest = ArtifactManifest()
+    extraction: tuple[ExtractionEntry, ...] = ()
 
     @field_validator("namespace", "shapes_namespace")
     @classmethod
@@ -117,6 +168,15 @@ class UniverseManifest(BaseModel):
         if repeated:
             raise ValueError(f"key classes repeat: {', '.join(repeated)}")
         return key_classes
+
+    @field_validator("extraction")
+    @classmethod
+    def check_extraction(cls, entries: tuple[ExtractionEntry, ...]) -> tuple[ExtractionEntry, ...]:
+        names = [entry.name for entry in entries]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise ValueError(f"extraction names repeat: {', '.join(repeated)}")
+        return entries
 
     @field_validator("evals")
     @classmethod

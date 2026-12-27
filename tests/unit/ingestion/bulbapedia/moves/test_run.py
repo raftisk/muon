@@ -30,6 +30,7 @@ from muon.ingestion.bulbapedia.moves.run import (
 from muon.ingestion.bulbapedia.pages import Manifest, Page, PagePin, PageStore, compute_sha1
 from muon.ingestion.bulbapedia.runs import PageStatus, build_species_resolver
 from muon.ingestion.pokeapi.snapshot import SnapshotError, SnapshotStore
+from tests.unit.ingestion.bulbapedia.chunk_order import assert_chunk_order
 from tests.unit.ingestion.bulbapedia.moves.test_pokeapi import TABLES, write_snapshot
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[5] / "ontology"
@@ -319,6 +320,7 @@ def test_the_output_and_report_hold_the_chunk_batch(
     serialized = json.loads(serialize_output(output))
 
     assert serialized["chunk_batch"]["scope"] == ["https://muon.dev/ns/core#TextChunk"]
+    assert_chunk_order(serialized)
     assert run.report.chunks_per_aspect == {"effect": 1, "flavor": 1, "trivia": 1}
     assert run.report.chunk_counts.edges == {"describes": 3, "fromWork": 2, "mentionedIn": 1}
     assert [(t.name, t.count) for t in run.report.dropped_templates] == [("roundy", 1)]

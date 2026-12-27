@@ -21,3 +21,24 @@ LearnsetEntry = ["method", "level"]
 Encounter = ["encounterKind", "method", "minLevel", "maxLevel", "chance"]
 Evolution = ["evoTrigger", "timeOfDay"]
 Machine = ["machineKind", "machineNumber"]
+
+# Do not run this entry until it can fill `requires`: its records would lose their filters.
+[[extraction]]
+name = "ability-effect"
+source = "bulbapedia"
+pages = "ability"
+sections = ["Effect"]
+skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
+link = "hasEffect"
+inherit = ["introducedIn"]
+version_range = ["introducedIn", "lastValidIn"]
+
+[extraction.classes]
+AbilityEffect = [
+    "inflictsCondition", "curesCondition", "blocksCondition", "immuneTo", "setsField",
+    "removesField", "setsType", "affectsStat", "blocksStatDrop", "restoresStat",
+    "probability", "statStages", "statMultiplier", "powerMultiplier", "damageMultiplier",
+    "hpChange", "hpBasis", "hpBelowThreshold", "durationTurns", "trigger", "target",
+    "isProtectable", "isOverworld", "overworldEffect", "condition",
+    "introducedIn", "lastValidIn",
+]

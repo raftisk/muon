@@ -1,16 +1,28 @@
 """Turns a filled draft into records, stubs and notes, with no graph read.
 
 Map: `map_draft` resolves the targets of each drafted record through the A-Box and the
-job's reference index, asks the job for its `id` and builds its node and edges. A record
-that cannot be mapped is dropped with a note. `decide_state` names the outcome.
+job's reference index and fills in the inherited facts. It joins the records that differ
+only in their versions (`merge_versions`), asks the job for each `id` and checks each record
+against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
+a null field and its inherited value give 1 id. A record that fails
+a step is dropped with a note. `decide_state` names the outcome.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel
+from rdflib import Graph
 
-from muon.ingestion.batch import NODE_ID_PATTERN, EdgeRecord, NodeRecord, NodeRef, PropertyValue
+from muon.ingestion.batch import (
+    NODE_ID_PATTERN,
+    EdgeRecord,
+    GraphBatch,
+    NodeRecord,
+    NodeRef,
+    PropertyValue,
+)
 from muon.ingestion.llm_extraction.draft import (
     ABOX_ID_FIELD,
     NAME_FIELD,
@@ -18,6 +30,7 @@ from muon.ingestion.llm_extraction.draft import (
     TARGET_FIELD,
 )
 from muon.ingestion.llm_extraction.job import (
+    InputItem,
     Job,
     MapNote,
     MappedDraft,
@@ -25,8 +38,19 @@ from muon.ingestion.llm_extraction.job import (
     ResolvedLink,
     ResolvedRecord,
 )
-from muon.ingestion.llm_extraction.slice import ClassTerm, EdgeTerm, PropertyTerm, SchemaSlice
+from muon.ingestion.llm_extraction.slice import (
+    ClassTerm,
+    EdgeTerm,
+    PropertyTerm,
+    SchemaSlice,
+    SliceSources,
+)
+from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
 from muon.ontology.model import CORE_NAMESPACE
+from muon.plugins import UniverseManifest
+from muon.validation.projection import ProjectionRules, build_projection_rules, project_batch
+from muon.validation.report import Violation
+from muon.validation.shapes import run_shapes, select_shapes
 
 EXTRACTED_BY = CORE_NAMESPACE + "extractedBy"
 ID_FIELD = "id"
@@ -41,34 +65,86 @@ class ExtractionState(StrEnum):
     REJECTED = "rejected"
 
 
-# The states whose stored batch holds records to plan and to score.
-PLANNED_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
+# The states whose stored batch holds records.
+RECORD_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
+# The states of an answer that replaces what the job wrote for its input before. The states
+# outside RECORD_STATES write nothing in its place.
+REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_IN_TEXT}
 
 
 class DroppedRecordError(Exception):
-    """A drafted record cannot be mapped. `note` says why."""
+    """A drafted record cannot be mapped. `notes` say why."""
 
-    def __init__(self, note: MapNote) -> None:
-        super().__init__(note.cause)
-        self.note = note
+    def __init__(self, *notes: MapNote) -> None:
+        super().__init__("; ".join(note.cause for note in notes))
+        self.notes = notes
+
+
+@dataclass(frozen=True)
+class ShapeChecker:
+    """Checks 1 record at a time against the shapes of its class, offline."""
+
+    sources: SliceSources
+    shapes: Graph
+    rules: ProjectionRules
+
+    def check(self, record: MappedRecord, targets: Sequence[NodeRecord]) -> tuple[Violation, ...]:
+        """Return the shape violations of a record. `targets` are the nodes its edges end at."""
+        model = self.sources.model
+        batch = GraphBatch(
+            universe=model.universe,
+            scope=frozenset({record.node.class_iri}),
+            nodes=(record.node, *{target.node_ref: target for target in targets}.values()),
+            edges=record.edges,
+        )
+        projected = project_batch(batch, model, self.rules)
+        return run_shapes(projected, self.shapes, self.sources.tbox)
+
+
+def build_shape_checker(
+    sources: SliceSources, manifest: UniverseManifest, owned_classes: frozenset[str]
+) -> ShapeChecker:
+    return ShapeChecker(
+        sources=sources,
+        shapes=select_shapes(
+            sources.shapes, owned_classes, sources.model, manifest.shapes_namespace
+        ),
+        rules=build_projection_rules(manifest, sources.abox),
+    )
+
+
+@dataclass(frozen=True)
+class MapTools:
+    """What every draft of a job is mapped with. `extracted_by` is the stamp of a record."""
+
+    slice_: SchemaSlice
+    job: Job
+    checker: ShapeChecker
+    extracted_by: str
 
 
 def format_extracted_by(job_name: str, prompt_label: str, model: str) -> str:
     return f"{job_name}:{prompt_label}:{model}"
 
 
-def map_draft(draft: BaseModel, slice_: SchemaSlice, job: Job, extracted_by: str) -> MappedDraft:
+def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft:
     """Map every record of `draft`, keeping the order of the slice and of the draft."""
-    mapper = RecordMapper(slice_, job, extracted_by)
+    mapper = RecordMapper(item, tools)
     records: dict[NodeRef, MappedRecord] = {}
     stubs: dict[NodeRef, NodeRecord] = {}
     notes: list[MapNote] = []
-    for class_term in slice_.classes:
+    for class_term in tools.slice_.classes:
+        resolved_records = []
         for drafted in getattr(draft, class_term.name):
             try:
-                record, targets = mapper.map_record(class_term, drafted)
+                resolved_records.append(mapper.resolve_record(class_term, drafted))
             except DroppedRecordError as error:
-                notes.append(error.note)
+                notes.extend(error.notes)
+        for resolved in mapper.join_versions(resolved_records):
+            try:
+                record, targets = mapper.finish_record(class_term.name, resolved)
+            except DroppedRecordError as error:
+                notes.extend(error.notes)
                 continue
             node_ref = record.node.node_ref
             if node_ref in records:
@@ -91,17 +167,17 @@ def map_draft(draft: BaseModel, slice_: SchemaSlice, job: Job, extracted_by: str
 class RecordMapper:
     """Maps the drafted records of 1 draft."""
 
-    def __init__(self, slice_: SchemaSlice, job: Job, extracted_by: str) -> None:
-        self.slice_ = slice_
-        self.job = job
-        self.extracted_by = extracted_by
+    def __init__(self, item: InputItem, tools: MapTools) -> None:
+        self.item = item
+        self.slice_ = tools.slice_
+        self.job = tools.job
+        self.checker = tools.checker
+        self.extracted_by = tools.extracted_by
+        self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
-    def map_record(
-        self, class_term: ClassTerm, drafted: BaseModel
-    ) -> tuple[MappedRecord, tuple[NodeRecord, ...]]:
-        """Return the record and the nodes its edges end at."""
+    def resolve_record(self, class_term: ClassTerm, drafted: BaseModel) -> ResolvedRecord:
+        """Return the record with its targets and inherited facts."""
         links: list[ResolvedLink] = []
-        targets: list[NodeRecord] = []
         for edge in class_term.edges:
             for entry in list_entries(drafted, edge):
                 link, target = self.resolve_link(class_term.name, edge, entry)
@@ -109,14 +185,41 @@ class RecordMapper:
                     cause = "the record lists this target twice"
                     raise build_drop(class_term.name, edge.name, target.id, cause)
                 links.append(link)
-                targets.append(target)
+                self.nodes[target.node_ref] = target
         resolved = ResolvedRecord(
             class_iri=class_term.iri,
             properties=read_values(drafted, class_term.properties, by_iri=True),
             links=tuple(links),
             quote=getattr(drafted, QUOTE_FIELD),
         )
-        return self.build_record(class_term.name, resolved), tuple(targets)
+        return fill_inherited(resolved, class_term, self.item)
+
+    def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
+        fields = self.job.version_range
+        if fields is None:
+            return records
+        return merge_versions(records, fields, read_version_order(self.slice_.abox_nodes))
+
+    def finish_record(
+        self, class_name: str, resolved: ResolvedRecord
+    ) -> tuple[MappedRecord, tuple[NodeRecord, ...]]:
+        """Return the checked record and the nodes its edges end at."""
+        targets = tuple(self.nodes[link.target] for link in resolved.links)
+        record = self.build_record(class_name, resolved)
+        violations = self.checker.check(record, targets)
+        if violations:
+            raise DroppedRecordError(
+                *(
+                    MapNote(
+                        class_name=class_name,
+                        field=violation.rule_id,
+                        value=record.node.id,
+                        cause=violation.message,
+                    )
+                    for violation in violations
+                )
+            )
+        return record, targets
 
     def resolve_link(
         self, class_name: str, edge: EdgeTerm, entry: object
@@ -148,7 +251,7 @@ class RecordMapper:
         return abox_id, matches
 
     def build_record(self, class_name: str, resolved: ResolvedRecord) -> MappedRecord:
-        node_id = self.job.build_id(resolved)
+        node_id = self.job.build_id(self.item, resolved)
         if not NODE_ID_PATTERN.fullmatch(node_id):
             raise build_drop(class_name, ID_FIELD, node_id, "the job built an invalid id")
         node = NodeRecord(
@@ -167,6 +270,36 @@ class RecordMapper:
             for link in resolved.links
         )
         return MappedRecord(node=node, edges=edges, quote=resolved.quote)
+
+
+def fill_inherited(
+    resolved: ResolvedRecord, class_term: ClassTerm, item: InputItem
+) -> ResolvedRecord:
+    """Add each inherited fact whose field the class has and the record leaves empty."""
+    fields = {
+        *(term.iri for term in class_term.properties),
+        *(edge.iri for edge in class_term.edges),
+    }
+    filled = {*resolved.properties, *(link.property_iri for link in resolved.links)}
+    missing = [fact for fact in item.inherited if fact.property_iri in fields - filled]
+    return resolved.model_copy(
+        update={
+            "properties": {
+                **resolved.properties,
+                **{fact.property_iri: fact.value for fact in missing if fact.value is not None},
+            },
+            "links": (
+                *resolved.links,
+                *(
+                    ResolvedLink(
+                        property_iri=fact.property_iri, target=fact.target.node_ref, properties={}
+                    )
+                    for fact in missing
+                    if fact.target is not None
+                ),
+            ),
+        }
+    )
 
 
 def list_entries(drafted: BaseModel, edge: EdgeTerm) -> Sequence[object]:
@@ -192,11 +325,10 @@ def build_drop(class_name: str, field: str, value: str, cause: str) -> DroppedRe
     return DroppedRecordError(MapNote(class_name=class_name, field=field, value=value, cause=cause))
 
 
-def decide_state(mapped: MappedDraft, proposal_count: int, stays_count: int) -> ExtractionState:
-    """Return the state of a mapped draft. An empty draft is `failed`."""
+def decide_state(mapped: MappedDraft, proposal_count: int) -> ExtractionState:
+    """Return the state of a mapped draft. A dropped record counts as a gap, and an answer
+    with nothing in it means that the text states no fact."""
     has_gap = proposal_count > 0 or bool(mapped.notes)
     if mapped.records:
         return ExtractionState.PARTIAL if has_gap else ExtractionState.EXTRACTED
-    if has_gap:
-        return ExtractionState.GAP
-    return ExtractionState.STAYS_IN_TEXT if stays_count else ExtractionState.FAILED
+    return ExtractionState.GAP if has_gap else ExtractionState.STAYS_IN_TEXT

@@ -19,10 +19,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from muon.files import TEXT_ENCODING
 from muon.ingestion.batch import GraphBatch, NodeRef, PropertyValue
+from muon.ingestion.llm_extraction.draft import UNMODELLED_FIELD
 from muon.ingestion.llm_extraction.job import InputItem, Job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
-    PLANNED_STATES,
+    RECORD_STATES,
     ExtractionState,
 )
 from muon.ingestion.llm_extraction.slice import ClassTerm, EdgeTerm, PropertyTerm, SchemaSlice
@@ -56,8 +57,11 @@ class GoldBar(GoldModel):
 
 
 class GoldFileOwner(GoldModel):
+    """`has_unmodelled` marks a text with a fact that no record can state."""
+
     id: str
     note: str | None = None
+    has_unmodelled: bool = False
     record: tuple[Mapping[str, Any], ...] = ()
 
 
@@ -107,6 +111,7 @@ class GoldRecord:
 class GoldOwner:
     id: str
     records: tuple[GoldRecord, ...]
+    has_unmodelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,18 +166,23 @@ class RecordMatch:
 
 @dataclass(frozen=True)
 class OwnerScore:
-    """The records of 1 gold owner. `states` holds each input key with its state."""
+    """The records of 1 gold owner. `states` holds each input key with its state.
+
+    `is_unmodelled_found` says whether an answer lists an unmodelled fact, and is `None`
+    when the gold owner does not ask for one.
+    """
 
     id: str
     states: tuple[tuple[str, ExtractionState], ...]
     matches: tuple[RecordMatch, ...]
     missing: tuple[GoldRecord, ...]
     extra: tuple[DraftedRecord, ...]
+    is_unmodelled_found: bool | None = None
 
     @property
     def has_errors(self) -> bool:
         has_wrong = any(not match.is_right or not match.has_right_scope for match in self.matches)
-        return has_wrong or bool(self.missing or self.extra)
+        return has_wrong or bool(self.missing or self.extra) or self.is_unmodelled_found is False
 
 
 @dataclass(frozen=True)
@@ -223,6 +233,16 @@ class GoldScore:
     def scope(self) -> Ratio:
         right = self.list_right_matches()
         return Ratio(sum(match.has_right_scope for match in right), len(right))
+
+    @property
+    def unmodelled(self) -> Ratio:
+        """Count the owners with an unmodelled fact among those that ask for one."""
+        found = [
+            owner.is_unmodelled_found
+            for owner in self.owners
+            if owner.is_unmodelled_found is not None
+        ]
+        return Ratio(sum(found), len(found))
 
     def list_right_matches(self) -> list[RecordMatch]:
         return [match for owner in self.owners for match in owner.matches if match.is_right]
@@ -277,7 +297,7 @@ def load_gold_set(path: Path, job: Job, slice_: SchemaSlice) -> GoldSet | None:
             place = RecordPlace(path, owner.id, number)
             reader = RecordReader(job, slice_, gold_file.scope_fields, place)
             records.append(resolve_forms(reader, raw))
-        owners.append(GoldOwner(owner.id, tuple(records)))
+        owners.append(GoldOwner(owner.id, tuple(records), owner.has_unmodelled))
     return GoldSet(scope_terms, gold_file.scope_fields, gold_file.bar, tuple(owners))
 
 
@@ -512,7 +532,7 @@ def score_owner(
     drafted = {
         record.node: record
         for artifact in artifacts
-        if artifact.state in PLANNED_STATES and artifact.batch is not None
+        if artifact.state in RECORD_STATES and artifact.batch is not None
         for record in read_drafted_records(artifact.batch, scope_terms)
     }
     records = tuple(drafted.values())
@@ -529,7 +549,12 @@ def score_owner(
             if not any(form is done for form in record.forms for done in paired_gold)
         ),
         extra=tuple(record for record in records if record.node not in paired_nodes),
+        is_unmodelled_found=has_unmodelled_fact(artifacts) if owner.has_unmodelled else None,
     )
+
+
+def has_unmodelled_fact(artifacts: Sequence[Artifact]) -> bool:
+    return any((artifact.draft or {}).get(UNMODELLED_FIELD) for artifact in artifacts)
 
 
 def read_drafted_records(

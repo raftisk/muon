@@ -1,6 +1,7 @@
 # Hand-checked correct records, compared with what a job's model writes.
 # A record lists every fact the answer must hold, and no other fact is allowed.
 # An `alternative` is the record with some fields replaced, and it is right too.
+# `has_unmodelled` marks a text with a fact that no record can state.
 # `scope_fields` are scored apart from the rest of a record.
 scope_fields = ["introducedIn", "lastValidIn"]
 
@@ -16,6 +17,10 @@ trigger = "on_attack"
 requires = [{ id = "fire", role = "move" }]
 introducedIn = "generation-iii"
 lastValidIn = "generation-iv"
+
+# The boosted move is the target of a power multiplier, so naming it adds nothing.
+[[owner.record.alternative]]
+target = "move"
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -42,6 +47,7 @@ introducedIn = "generation-iii"
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Prevents wild encounters with weaker Pokémon at a 50% chance."
 introducedIn = "generation-iii"
 lastValidIn = "generation-vii"
 
@@ -92,9 +98,13 @@ target = "self"
 requires = [{ id = "physical", role = "move" }]
 introducedIn = "generation-iii"
 
+[[owner.record.alternative]]
+trigger = "passive"
+
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
+overworldEffect = "Forces wild Pokémon to the top of their level range at a 50% chance."
 introducedIn = "generation-iii"
 lastValidIn = "generation-viii"
 
@@ -108,3 +118,238 @@ powerMultiplier = 1.5
 trigger = "on_attack"
 condition = "The move's power is 60 or less."
 introducedIn = "generation-iv"
+
+[[owner.record.alternative]]
+target = "move"
+
+[[owner]]
+id = "static"
+note = "The chance changes in Generation IV. Outside of battle the effect is gone in Generation IX."
+
+[[owner.record]]
+class = "AbilityEffect"
+probability = 33
+trigger = "on_hit"
+target = "foe"
+inflictsCondition = ["paralysis"]
+requires = [{ id = "contact", role = "move" }]
+introducedIn = "generation-iii"
+lastValidIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+probability = 30
+trigger = "on_hit"
+target = "foe"
+inflictsCondition = ["paralysis"]
+requires = [{ id = "contact", role = "move" }]
+introducedIn = "generation-iv"
+
+[[owner.record]]
+class = "AbilityEffect"
+isOverworld = true
+overworldEffect = "Forces encounters with Electric-type Pokémon at a 50% chance."
+introducedIn = "generation-iii"
+lastValidIn = "generation-viii"
+
+[[owner]]
+id = "rough-skin"
+note = "The damage doubles in Generation IV. The rule for moves that deal 0 damage is a detail."
+
+[[owner.record]]
+class = "AbilityEffect"
+hpChange = -0.0625
+hpBasis = "max_hp"
+trigger = "on_hit"
+target = "foe"
+requires = [{ id = "contact", role = "move" }]
+introducedIn = "generation-iii"
+lastValidIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+hpChange = -0.125
+hpBasis = "max_hp"
+trigger = "on_hit"
+target = "foe"
+requires = [{ id = "contact", role = "move" }]
+introducedIn = "generation-iv"
+
+[[owner]]
+id = "aerilate"
+note = "Only the moves whose type changes get the boost, so both facts are in 1 record."
+
+[[owner.record]]
+class = "AbilityEffect"
+setsType = ["flying"]
+powerMultiplier = 1.3
+trigger = "on_attack"
+target = "move"
+requires = [{ id = "normal", role = "move" }]
+introducedIn = "generation-vi"
+lastValidIn = "generation-vi"
+
+[[owner.record]]
+class = "AbilityEffect"
+setsType = ["flying"]
+powerMultiplier = 1.2
+trigger = "on_attack"
+target = "move"
+requires = [{ id = "normal", role = "move" }]
+introducedIn = "generation-vii"
+
+[[owner]]
+id = "drizzle"
+note = "The rain lasts the whole battle up to Generation V, which is no number of turns."
+
+[[owner.record]]
+class = "AbilityEffect"
+setsField = ["rain"]
+trigger = "switch_in"
+introducedIn = "generation-iii"
+lastValidIn = "generation-v"
+
+[[owner.record]]
+class = "AbilityEffect"
+setsField = ["rain"]
+durationTurns = 5
+trigger = "switch_in"
+introducedIn = "generation-vi"
+
+[[owner]]
+id = "trace"
+note = "Copying an ability fits no field and stays in text."
+has_unmodelled = true
+
+[[owner]]
+id = "illusion"
+note = "A change of appearance fits no field and stays in text."
+has_unmodelled = true
+
+[[owner]]
+id = "costar"
+note = "No field holds stat stages copied from an ally."
+has_unmodelled = true
+
+[[owner]]
+id = "filter"
+note = "No term holds the effectiveness of a move, so the limit is in `condition`."
+
+[[owner.record]]
+class = "AbilityEffect"
+damageMultiplier = 0.75
+trigger = "on_hit"
+condition = "The move is supereffective."
+introducedIn = "generation-iv"
+
+# The limit on incoming moves is always on, so `passive` says the same.
+[[owner.record.alternative]]
+trigger = "passive"
+
+[[owner]]
+id = "thick-fat"
+note = "The text lowers the attacker's stat, which halves the damage."
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 0.5
+affectsStat = ["attack", "special-attack"]
+trigger = "on_hit"
+target = "foe"
+requires = [{ id = "fire", role = "move" }, { id = "ice", role = "move" }]
+introducedIn = "generation-iii"
+
+[[owner.record.alternative]]
+trigger = "passive"
+
+[[owner]]
+id = "sand-veil"
+note = "No term holds immunity to the damage of a weather. Emerald brings the effect outside of battle."
+has_unmodelled = true
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 0.8
+affectsStat = ["accuracy"]
+trigger = "passive"
+target = "foe"
+requires = [{ id = "sandstorm", role = "field" }]
+introducedIn = "generation-iii"
+
+[[owner.record.alternative]]
+trigger = "on_hit"
+
+[[owner.record]]
+class = "AbilityEffect"
+isOverworld = true
+overworldEffect = "Halves the chance of wild encounters in a sandstorm."
+introducedIn = "generation-iii"
+lastValidIn = "generation-vii"
+
+[[owner]]
+id = "natural-cure"
+note = "The cure at the end of a battle is the effect outside of battle."
+
+[[owner.record]]
+class = "AbilityEffect"
+curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep"]
+trigger = "switch_out"
+target = "self"
+introducedIn = "generation-iii"
+
+[[owner.record.alternative]]
+curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "StatusCondition" }]
+
+[[owner.record]]
+class = "AbilityEffect"
+isOverworld = true
+overworldEffect = "Cures status conditions at the end of a battle."
+introducedIn = "generation-iv"
+lastValidIn = "generation-vii"
+
+[[owner]]
+id = "moxie"
+note = "Whether it activates on the last knock out of a battle is a detail."
+
+[[owner.record]]
+class = "AbilityEffect"
+statStages = 1
+affectsStat = ["attack"]
+trigger = "on_knock_out"
+target = "self"
+introducedIn = "generation-v"
+
+[[owner]]
+id = "unseen-fist"
+note = "Max Guard and held items are exceptions."
+
+[[owner.record]]
+class = "AbilityEffect"
+isProtectable = false
+trigger = "on_attack"
+requires = [{ id = "contact", role = "move" }]
+introducedIn = "generation-viii"
+
+[[owner]]
+id = "poison-heal"
+note = "Poison and Badly Poisoned both heal the holder, so they are 2 targets of 1 role."
+
+[[owner.record]]
+class = "AbilityEffect"
+hpChange = 0.125
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+trigger = "end_of_turn"
+target = "self"
+requires = [{ id = "poison", class = "StatusCondition", role = "self" }, { id = "badly-poisoned", role = "self" }]
+introducedIn = "generation-iv"
+
+[[owner]]
+id = "screen-cleaner"
+note = "The 3 screens end together on both sides."
+
+[[owner.record]]
+class = "AbilityEffect"
+removesField = ["light-screen", "reflect", "aurora-veil"]
+trigger = "switch_in"
+introducedIn = "generation-viii"

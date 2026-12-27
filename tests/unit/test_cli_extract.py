@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from muon import cli
 from muon.config import DEFAULT_UNIVERSES_DIR, Neo4jSettings, Settings, UniverseSettings
+from muon.ingestion.bulbapedia.species.run import ParseRunError
 from muon.ingestion.llm_extraction.run import PreparedJob
 from muon.ingestion.plan import PlanContext, PlanHeader, PlanTotals
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, JOB_NAME, FeebasJob
@@ -19,7 +20,18 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     prepare_feebas,
 )
 
-COMMAND = ["extract", "bulbapedia", JOB_NAME]
+COMMAND = ["extract", "pkmn", JOB_NAME]
+ENTRY = """
+[[extraction]]
+name = "{name}"
+source = "{source}"
+pages = "species"
+sections = ["Evolution"]
+link = "hasEffect"
+
+[extraction.classes]
+Evolution = ["condition"]
+"""
 
 
 @pytest.fixture
@@ -29,6 +41,9 @@ def universes_dir(tmp_path: Path) -> Path:
     shutil.copytree(
         DEFAULT_UNIVERSES_DIR / "pkmn", root / "pkmn", ignore=shutil.ignore_patterns("gold")
     )
+    with (root / "pkmn" / "universe.toml").open("a", encoding="utf-8") as manifest:
+        manifest.write(ENTRY.format(name=JOB_NAME, source="bulbapedia"))
+        manifest.write(ENTRY.format(name="lost", source="nowhere"))
     return root
 
 
@@ -48,7 +63,8 @@ def settings(monkeypatch: pytest.MonkeyPatch, universes_dir: Path) -> None:
 def provider(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeProvider:
     fake = FakeProvider()
     monkeypatch.setattr(cli, "ARTIFACT_ROOT", tmp_path)
-    monkeypatch.setattr(cli, "EXTRACT_SOURCES", {"bulbapedia": {JOB_NAME: FeebasJob}})
+    monkeypatch.setattr(cli, "TEXT_READERS", {"bulbapedia": lambda data_dir, page_type: ()})
+    monkeypatch.setattr(cli, "build_job", lambda *args: FeebasJob())
     monkeypatch.setattr(cli, "create_client", lambda _: build_client(fake))
     return fake
 
@@ -58,12 +74,33 @@ def build_folder(root: Path) -> Path:
     return root / "pkmn" / JOB_NAME / label / "test-model"
 
 
-def test_an_unknown_job_lists_the_registered_ones(
-    provider: FakeProvider, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("command", "known"),
+    [
+        (["extract", "pkmn", "nope"], JOB_NAME),
+        (["extract", "pkmn", "lost"], "known: bulbapedia"),
+        (["extract", "nope", JOB_NAME], "known: pkmn"),
+    ],
+)
+def test_an_unknown_name_lists_the_known_ones(
+    provider: FakeProvider, capsys: pytest.CaptureFixture[str], command: list[str], known: str
 ) -> None:
-    assert cli.main(["extract", "bulbapedia", "nope"]) == cli.EXIT_FAILURE
+    assert cli.main(command) == cli.EXIT_FAILURE
 
-    assert f"bulbapedia {JOB_NAME}" in capsys.readouterr().err
+    assert known in " ".join(capsys.readouterr().err.split())
+    assert provider.chat_keys == []
+
+
+def test_a_missing_parse_output_is_reported(
+    provider: FakeProvider, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(data_dir: Path, page_type: str) -> tuple[()]:
+        raise ParseRunError(f"no parse output for {page_type}")
+
+    monkeypatch.setattr(cli, "TEXT_READERS", {"bulbapedia": fail})
+
+    assert cli.main(COMMAND) == cli.EXIT_FAILURE
+    assert "no parse output for species" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("flag", ["--batch", "--yes"])
