@@ -36,7 +36,27 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
 )
 
 GOLD_PATHS = sorted(DEFAULT_UNIVERSES_DIR.glob("*/gold/*.toml"))
-NAMED_TARGETS = (("PokemonSpecies", "Grubbin"), ("PokemonSpecies", "Charjabug"))
+NAMED_ABILITIES = (
+    "Clear Body",
+    "Hyper Cutter",
+    "White Smoke",
+    "Full Metal Body",
+    "Oblivious",
+    "Own Tempo",
+    "Inner Focus",
+    "Scrappy",
+    "Guard Dog",
+    "Plus",
+    "Minus",
+)
+NAMED_TARGETS = (
+    ("PokemonSpecies", "Grubbin"),
+    ("PokemonSpecies", "Charjabug"),
+    ("Item", "Iron Ball"),
+    ("Item", "Punching Glove"),
+    ("Move", "Thousand Arrows"),
+    *(("Ability", name) for name in NAMED_ABILITIES),
+)
 
 
 class FileJob(FeebasJob):
@@ -187,30 +207,30 @@ def test_the_pkmn_files_hold_their_owners() -> None:
         "volt-absorb",
         "hustle",
         "technician",
-        "static",
-        "rough-skin",
         "aerilate",
         "drizzle",
         "trace",
         "illusion",
-        "costar",
-        "filter",
         "thick-fat",
         "sand-veil",
         "natural-cure",
         "moxie",
         "unseen-fist",
         "poison-heal",
-        "screen-cleaner",
+        "levitate",
+        "poison-point",
+        "plus",
+        "steadfast",
+        "multiscale",
     ]
     assert list_owner_ids(folder / "species-evolution.toml") == ["grubbin"]
 
 
-def test_at_least_3_abilities_expect_an_unmodelled_fact() -> None:
+def test_an_ability_expects_an_unmodelled_fact() -> None:
     path = DEFAULT_UNIVERSES_DIR / "pkmn" / "gold" / "ability-effect.toml"
     owners = tomllib.loads(path.read_text(encoding="utf-8"))["owner"]
 
-    assert sum(owner.get("has_unmodelled", False) for owner in owners) >= 3
+    assert any(owner.get("has_unmodelled", False) for owner in owners)
 
 
 def test_a_record_with_2_multipliers_breaks_a_shape(tmp_path: Path) -> None:

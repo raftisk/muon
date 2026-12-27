@@ -42,7 +42,33 @@ statStages = -1
 affectsStat = ["attack"]
 target = "foe"
 trigger = "switch_in"
+hasException = [
+    { id = "clear-body", role = "foe" },
+    { id = "hyper-cutter", role = "foe" },
+    { id = "white-smoke", role = "foe" },
+    { id = "full-metal-body", role = "foe" },
+    { id = "oblivious", role = "foe" },
+    { id = "own-tempo", role = "foe" },
+    { id = "inner-focus", role = "foe" },
+    { id = "scrappy", role = "foe" },
+    { id = "substitute", role = "foe" },
+]
 introducedIn = "generation-iii"
+
+# Guard Dog raises the stat instead, so listing it is right too.
+[[owner.record.alternative]]
+hasException = [
+    { id = "clear-body", role = "foe" },
+    { id = "hyper-cutter", role = "foe" },
+    { id = "white-smoke", role = "foe" },
+    { id = "full-metal-body", role = "foe" },
+    { id = "oblivious", role = "foe" },
+    { id = "own-tempo", role = "foe" },
+    { id = "inner-focus", role = "foe" },
+    { id = "scrappy", role = "foe" },
+    { id = "substitute", role = "foe" },
+    { id = "guard-dog", role = "foe" },
+]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -89,6 +115,15 @@ introducedIn = "generation-iii"
 trigger = "passive"
 requires = []
 
+# The text names one-hit knockout moves, so listing them on Attack is right too.
+[[owner.record.alternative]]
+hasException = [{ id = "ohko", role = "move" }]
+
+[[owner.record.alternative]]
+trigger = "passive"
+requires = []
+hasException = [{ id = "ohko", role = "move" }]
+
 [[owner.record]]
 class = "AbilityEffect"
 statMultiplier = 0.8
@@ -96,6 +131,7 @@ affectsStat = ["accuracy"]
 trigger = "on_attack"
 target = "self"
 requires = [{ id = "physical", role = "move" }]
+hasException = [{ id = "ohko", role = "move" }]
 introducedIn = "generation-iii"
 
 [[owner.record.alternative]]
@@ -121,59 +157,6 @@ introducedIn = "generation-iv"
 
 [[owner.record.alternative]]
 target = "move"
-
-[[owner]]
-id = "static"
-note = "The chance changes in Generation IV. Outside of battle the effect is gone in Generation IX."
-
-[[owner.record]]
-class = "AbilityEffect"
-probability = 33
-trigger = "on_hit"
-target = "foe"
-inflictsCondition = ["paralysis"]
-requires = [{ id = "contact", role = "move" }]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iii"
-
-[[owner.record]]
-class = "AbilityEffect"
-probability = 30
-trigger = "on_hit"
-target = "foe"
-inflictsCondition = ["paralysis"]
-requires = [{ id = "contact", role = "move" }]
-introducedIn = "generation-iv"
-
-[[owner.record]]
-class = "AbilityEffect"
-isOverworld = true
-overworldEffect = "Forces encounters with Electric-type Pokémon at a 50% chance."
-introducedIn = "generation-iii"
-lastValidIn = "generation-viii"
-
-[[owner]]
-id = "rough-skin"
-note = "The damage doubles in Generation IV. The rule for moves that deal 0 damage is a detail."
-
-[[owner.record]]
-class = "AbilityEffect"
-hpChange = -0.0625
-hpBasis = "max_hp"
-trigger = "on_hit"
-target = "foe"
-requires = [{ id = "contact", role = "move" }]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iii"
-
-[[owner.record]]
-class = "AbilityEffect"
-hpChange = -0.125
-hpBasis = "max_hp"
-trigger = "on_hit"
-target = "foe"
-requires = [{ id = "contact", role = "move" }]
-introducedIn = "generation-iv"
 
 [[owner]]
 id = "aerilate"
@@ -214,37 +197,28 @@ class = "AbilityEffect"
 setsField = ["rain"]
 durationTurns = 5
 trigger = "switch_in"
+hasException = [
+    { id = "heavy-rain", role = "field" },
+    { id = "extremely-harsh-sunlight", role = "field" },
+    { id = "strong-winds", role = "field" },
+]
 introducedIn = "generation-vi"
 
 [[owner]]
 id = "trace"
-note = "Copying an ability fits no field and stays in text."
-has_unmodelled = true
+note = "The copied ability is chosen at random, which `action` does not need to say."
+
+[[owner.record]]
+class = "AbilityEffect"
+action = "copy_ability"
+target = "self"
+trigger = "switch_in"
+introducedIn = "generation-iii"
 
 [[owner]]
 id = "illusion"
 note = "A change of appearance fits no field and stays in text."
 has_unmodelled = true
-
-[[owner]]
-id = "costar"
-note = "No field holds stat stages copied from an ally."
-has_unmodelled = true
-
-[[owner]]
-id = "filter"
-note = "No term holds the effectiveness of a move, so the limit is in `condition`."
-
-[[owner.record]]
-class = "AbilityEffect"
-damageMultiplier = 0.75
-trigger = "on_hit"
-condition = "The move is supereffective."
-introducedIn = "generation-iv"
-
-# The limit on incoming moves is always on, so `passive` says the same.
-[[owner.record.alternative]]
-trigger = "passive"
 
 [[owner]]
 id = "thick-fat"
@@ -264,8 +238,13 @@ trigger = "passive"
 
 [[owner]]
 id = "sand-veil"
-note = "No term holds immunity to the damage of a weather. Emerald brings the effect outside of battle."
-has_unmodelled = true
+note = "Taking no damage from a sandstorm is immunity to it. Emerald brings the effect outside of battle."
+
+[[owner.record]]
+class = "AbilityEffect"
+immuneTo = ["sandstorm"]
+trigger = "passive"
+introducedIn = "generation-iii"
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -321,13 +300,14 @@ introducedIn = "generation-v"
 
 [[owner]]
 id = "unseen-fist"
-note = "Max Guard and held items are exceptions."
+note = "Max Guard is an exception too, and no node holds it."
 
 [[owner.record]]
 class = "AbilityEffect"
 isProtectable = false
 trigger = "on_attack"
 requires = [{ id = "contact", role = "move" }]
+hasException = [{ id = "punching-glove", role = "self" }]
 introducedIn = "generation-viii"
 
 [[owner]]
@@ -342,14 +322,130 @@ restoresStat = ["hp"]
 trigger = "end_of_turn"
 target = "self"
 requires = [{ id = "poison", class = "StatusCondition", role = "self" }, { id = "badly-poisoned", role = "self" }]
+hasException = [{ id = "healing-prevented", role = "self" }]
 introducedIn = "generation-iv"
 
+# The 5 owners below test `requires`, `hasException`, `action` and the HP limits on texts
+# that shaped no note. Their errors are reported and never change a note.
 [[owner]]
-id = "screen-cleaner"
-note = "The 3 screens end together on both sides."
+id = "levitate"
+note = "Ungrounded is what keeps hazards and terrain off the holder."
 
 [[owner.record]]
 class = "AbilityEffect"
-removesField = ["light-screen", "reflect", "aurora-veil"]
+immuneTo = ["ground"]
+trigger = "passive"
+hasException = [
+    { id = "gravity", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+    { id = "landed", role = "self" },
+    { id = "thousand-arrows", role = "move" },
+]
+introducedIn = "generation-iii"
+
+# The text says the hazards leave the holder unaffected, so listing them is right too.
+[[owner.record.alternative]]
+immuneTo = ["ground", "spikes", "toxic-spikes", "sticky-web"]
+
+[[owner.record]]
+class = "AbilityEffect"
+inflictsCondition = ["ungrounded"]
+target = "self"
+trigger = "passive"
+hasException = [
+    { id = "gravity", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+    { id = "landed", role = "self" },
+]
+introducedIn = "generation-iii"
+
+[[owner]]
+id = "poison-point"
+note = "The chance changes in Generation IV."
+
+[[owner.record]]
+class = "AbilityEffect"
+probability = 33
+trigger = "on_hit"
+target = "foe"
+inflictsCondition = ["poison"]
+requires = [{ id = "contact", role = "move" }]
+hasException = [
+    { id = "poison", class = "Type", role = "foe" },
+    { id = "steel", role = "foe" },
+]
+introducedIn = "generation-iii"
+lastValidIn = "generation-iii"
+
+[[owner.record]]
+class = "AbilityEffect"
+probability = 30
+trigger = "on_hit"
+target = "foe"
+inflictsCondition = ["poison"]
+requires = [{ id = "contact", role = "move" }]
+hasException = [
+    { id = "poison", class = "Type", role = "foe" },
+    { id = "steel", role = "foe" },
+]
+introducedIn = "generation-iv"
+
+[[owner]]
+id = "plus"
+note = "From Generation V an ally with Plus counts too."
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["special-attack"]
+target = "self"
+trigger = "passive"
+requires = [{ id = "minus", role = "ally" }]
+introducedIn = "generation-iii"
+lastValidIn = "generation-iv"
+
+# Both texts say the holder enters battle, so `switch_in` is right too.
+[[owner.record.alternative]]
 trigger = "switch_in"
-introducedIn = "generation-viii"
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["special-attack"]
+target = "self"
+trigger = "passive"
+requires = [{ id = "plus", role = "ally" }, { id = "minus", role = "ally" }]
+introducedIn = "generation-v"
+
+# Both texts say the holder enters battle, so `switch_in` is right too.
+[[owner.record.alternative]]
+trigger = "switch_in"
+
+[[owner]]
+id = "steadfast"
+note = "The flinch message is a detail."
+
+[[owner.record]]
+class = "AbilityEffect"
+statStages = 1
+affectsStat = ["speed"]
+target = "self"
+trigger = "on_condition_gained"
+requires = [{ id = "flinch", role = "self" }]
+introducedIn = "generation-iv"
+
+[[owner]]
+id = "multiscale"
+note = "Only the first hit of a multistrike move is reduced, which is a detail."
+
+[[owner.record]]
+class = "AbilityEffect"
+damageMultiplier = 0.5
+trigger = "on_hit"
+hpAboveThreshold = 1.0
+introducedIn = "generation-v"
+
+[[owner.record.alternative]]
+trigger = "passive"

@@ -50,13 +50,14 @@ from muon.plugins import (
 )
 from muon.validation.projection import build_projection_rules, project_batch
 from muon.validation.shapes import run_shapes, select_shapes
-from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex
+from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex, build_stub
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_answer,
     build_client,
     build_context,
 )
+from tests.unit.ingestion.llm_extraction.test_gold_files import NAMED_TARGETS
 
 UNIVERSE = "runes"
 NS = "https://muon.dev/ns/runes#"
@@ -438,7 +439,10 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     )
 
     notes = read_extraction_notes(folder, manifest)
-    inputs = JobInputs((text,), lambda: DictReferenceIndex(()), notes)
+    index = DictReferenceIndex(
+        [build_stub(manifest.namespace + class_name, name) for class_name, name in NAMED_TARGETS]
+    )
+    inputs = JobInputs((text,), lambda: index, notes)
     job = build_job(entry, manifest, pkmn, inputs)
     prepared = prepare_job(job, pkmn, manifest)
 
