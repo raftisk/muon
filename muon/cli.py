@@ -135,6 +135,7 @@ from muon.ingestion.bulbapedia.moves.run import (
     write_outputs as write_move_outputs,
 )
 from muon.ingestion.bulbapedia.pages import PagePin, PageStore, PageStoreError
+from muon.ingestion.bulbapedia.references import build_reference_index
 from muon.ingestion.bulbapedia.runs import DEFAULT_OUTPUT_ROOT, PageStatus
 from muon.ingestion.bulbapedia.species.encounters import EncounterReport, EncounterTableError
 from muon.ingestion.bulbapedia.species.forms import OverrideError
@@ -153,7 +154,7 @@ from muon.ingestion.bulbapedia.species.run import (
     PAGE_TYPE as PARSE_PAGE_TYPE,
 )
 from muon.ingestion.bulbapedia.texts import read_page_texts
-from muon.ingestion.llm_extraction.configured import build_job
+from muon.ingestion.llm_extraction.configured import JobInputs, build_job
 from muon.ingestion.llm_extraction.draft import DraftSchemaError
 from muon.ingestion.llm_extraction.gold import (
     GoldError,
@@ -161,7 +162,7 @@ from muon.ingestion.llm_extraction.gold import (
     build_gold_path,
     load_gold_set,
 )
-from muon.ingestion.llm_extraction.job import JobError, TextReader
+from muon.ingestion.llm_extraction.job import JobError, ReferenceIndex, TextReader
 from muon.ingestion.llm_extraction.report import RunSummary, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
@@ -342,6 +343,10 @@ ABILITY_PARSE_ERRORS = (
 
 
 TEXT_READERS: Mapping[str, TextReader] = {BULBAPEDIA_SOURCE: read_page_texts}
+# Builds the name lookup of a source from the data and ontology folders.
+REFERENCE_INDEX_BUILDERS: Mapping[str, Callable[[Path, Path], ReferenceIndex]] = {
+    BULBAPEDIA_SOURCE: build_reference_index
+}
 
 EXTRACT_ERRORS = (
     ParseRunError,
@@ -1635,9 +1640,13 @@ def find_text_reader(entry: ExtractionEntry) -> TextReader:
 def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> ExtractTarget:
     manifest = load_plugin(settings, arguments.universe).manifest
     entry = find_extraction_entry(manifest, arguments.entry)
-    texts = find_text_reader(entry)(PROJECT_ROOT / "data", entry.pages)
-    sources = load_slice_sources(settings.ontology.ontology_dir, manifest.prefix)
-    job = build_job(entry, manifest, sources, texts)
+    data_dir = PROJECT_ROOT / "data"
+    ontology_dir = settings.ontology.ontology_dir
+    texts = find_text_reader(entry)(data_dir, entry.pages)
+    sources = load_slice_sources(ontology_dir, manifest.prefix)
+    builder = REFERENCE_INDEX_BUILDERS.get(entry.source)
+    index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
+    job = build_job(entry, manifest, sources, JobInputs(texts, index_builder))
     llm_settings = LLMSettings()
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(

@@ -22,7 +22,6 @@ Encounter = ["encounterKind", "method", "minLevel", "maxLevel", "chance"]
 Evolution = ["evoTrigger", "timeOfDay"]
 Machine = ["machineKind", "machineNumber"]
 
-# Do not run this entry until it can fill `requires`: its records would lose their filters.
 [[extraction]]
 name = "ability-effect"
 source = "bulbapedia"
@@ -32,6 +31,11 @@ skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
 inherit = ["introducedIn"]
 version_range = ["introducedIn", "lastValidIn"]
+skip_unknown = ["hasException"]
+
+[extraction.edge_values]
+requires = { role = ["move", "field", "self", "foe", "ally"] }
+hasException = { role = ["move", "field", "self", "foe", "ally"] }
 
 [extraction.classes]
 AbilityEffect = [
@@ -40,5 +44,6 @@ AbilityEffect = [
     "probability", "statStages", "statMultiplier", "powerMultiplier", "damageMultiplier",
     "hpChange", "hpBasis", "hpBelowThreshold", "durationTurns", "trigger", "target",
     "isProtectable", "isOverworld", "overworldEffect", "condition",
+    "requires", "hasException", "action", "hpAboveThreshold",
     "introducedIn", "lastValidIn",
 ]

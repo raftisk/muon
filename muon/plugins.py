@@ -10,8 +10,9 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from muon.files import TEXT_ENCODING
 from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ontology_paths
@@ -80,7 +81,9 @@ class ExtractionEntry(BaseModel):
     subject of a page to each new record, and `inherit` names the facts of the subject that
     a record takes when the model leaves them empty. `version_range` names the
     edges to the first and last version of a record. `classes` maps a class to the fields
-    the model may fill.
+    the model may fill. `edge_values` maps an edge to the properties it carries and the
+    values the model may give each. `skip_unknown` names the edges that leave out a target
+    with no node and keep the record.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -94,6 +97,28 @@ class ExtractionEntry(BaseModel):
     inherit: tuple[str, ...] = ()
     version_range: tuple[str, str] | None = None
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
+    edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
+    skip_unknown: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def check_edges(self) -> Self:
+        listed = {name for names in self.classes.values() for name in names}
+        unlisted = sorted({*self.edge_values, *self.skip_unknown} - listed)
+        if unlisted:
+            raise ValueError(f"edges that no class lists: {', '.join(unlisted)}")
+        lists = {"skip_unknown": self.skip_unknown}
+        for edge, properties in self.edge_values.items():
+            if not properties:
+                raise ValueError(f"edge_values of {edge!r} is empty")
+            for name, values in properties.items():
+                if not values:
+                    raise ValueError(f"edge_values of {edge!r}: {name!r} has no value")
+                lists[f"{edge}.{name}"] = values
+        for label, values in lists.items():
+            repeated = sorted({value for value in values if values.count(value) > 1})
+            if repeated:
+                raise ValueError(f"values of {label} repeat: {', '.join(repeated)}")
+        return self
 
     @field_validator("name")
     @classmethod

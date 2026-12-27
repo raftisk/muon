@@ -2,7 +2,9 @@
 
 import json
 import shutil
+from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +12,19 @@ import pytest
 
 from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord
-from muon.ingestion.llm_extraction.configured import ConfiguredJob, build_job
+from muon.ingestion.bulbapedia.references import build_reference_index
+from muon.ingestion.bulbapedia.species.run import ParseRunError
+from muon.ingestion.llm_extraction.configured import (
+    ConfiguredJob,
+    JobInputs,
+    build_job,
+)
 from muon.ingestion.llm_extraction.gold import load_gold_set
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
     JobError,
+    ReferenceIndex,
     SliceSpec,
     SubjectFact,
     SubjectText,
@@ -36,6 +45,7 @@ from muon.ingestion.policy import check_policy
 from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
 from muon.validation.projection import build_projection_rules, project_batch
 from muon.validation.shapes import run_shapes, select_shapes
+from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_answer,
@@ -46,7 +56,8 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 UNIVERSE = "runes"
 NS = "https://muon.dev/ns/runes#"
 SHAPES_NS = "https://muon.dev/ns/runes-shapes#"
-MAX_PROMPT_CHARS = 21_821  # the size of the prompt and schema this design replaced
+# Prompt and schema of the ability entry. The limit guards against growth nobody noticed.
+MAX_PROMPT_CHARS = 28_000
 PREFIXES = f"""\
 @prefix r: <{NS}> .
 @prefix rs: <{SHAPES_NS}> .
@@ -174,7 +185,7 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
 
 def build_rune_job(sources: SliceSources, *texts: SubjectText, **changes: Any) -> ConfiguredJob:
     entry = ENTRY.model_copy(update=changes)
-    return build_job(entry, MANIFEST, sources, texts or (build_text(),))
+    return build_job(entry, MANIFEST, sources, JobInputs(texts or (build_text(),)))
 
 
 async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob, Artifact]:
@@ -244,6 +255,56 @@ def test_the_shapes_of_any_universe_give_groups(paired_sources: SliceSources) ->
 def test_a_value_with_no_target_raises(paired_sources: SliceSources, value: str) -> None:
     with pytest.raises(SliceError, match=value):
         build_slice(build_paired_spec("above", value), paired_sources)
+
+
+LINKED_CLASSES = {"Boon": ("luck", "knownSince", "pairsWith")}
+
+
+def build_linked_job(
+    sources: SliceSources, *values: str, build_index: Callable[[], ReferenceIndex] | None
+) -> ConfiguredJob:
+    entry = ENTRY.model_copy(
+        update={
+            "classes": LINKED_CLASSES,
+            "edge_values": {"pairsWith": {"sort": values}},
+            "skip_unknown": ("pairsWith",),
+        }
+    )
+    return build_job(entry, MANIFEST, sources, JobInputs((build_text(),), build_index))
+
+
+def test_an_entry_gives_an_edge_its_values_and_a_lookup(paired_sources: SliceSources) -> None:
+    index = DictReferenceIndex(())
+
+    job = build_linked_job(paired_sources, "above", build_index=lambda: index)
+
+    (edge,) = [
+        edge for edge in job.slice_spec.classes[0].edges if edge.property_iri == NS + "pairsWith"
+    ]
+    assert edge.property_values == {NS + "sort": ("above",)}
+    assert edge.edge_properties == (NS + "sort",)
+    assert edge.can_skip_unknown
+    assert job.reference_index is index
+
+
+def test_a_value_the_shapes_lack_names_the_entry(paired_sources: SliceSources) -> None:
+    with pytest.raises(SliceError, match="'rune-power'.*pairsWith.*beside"):
+        build_linked_job(paired_sources, "beside", build_index=None)
+
+
+def fail_to_build() -> ReferenceIndex:
+    raise AssertionError("an entry with no named target needs no lookup")
+
+
+def test_a_lookup_is_built_only_for_a_named_target(sources: SliceSources) -> None:
+    build_job(ENTRY, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
+
+
+def test_a_missing_parse_output_stops_the_job(paired_sources: SliceSources, tmp_path: Path) -> None:
+    build_index = partial(build_reference_index, tmp_path, DEFAULT_ONTOLOGY_DIR)
+
+    with pytest.raises(ParseRunError, match=str(tmp_path)):
+        build_linked_job(paired_sources, "above", build_index=build_index)
 
 
 def test_an_input_holds_the_wanted_sections_and_inherited_facts(sources: SliceSources) -> None:
@@ -340,14 +401,6 @@ def test_only_a_note_of_an_entry_term_changes_the_prompt(
     assert (before != after) is is_changed
 
 
-def add_requires(job: ConfiguredJob, namespace: str) -> ConfiguredJob:
-    """Return the job with `requires`, which the gold set names and no entry can declare."""
-    requires = EdgeSlice(property_iri=namespace + "requires", edge_properties=(namespace + "role",))
-    (class_slice,) = job.slice_spec.classes
-    widened = class_slice.model_copy(update={"edges": (*class_slice.edges, requires)})
-    return replace(job, slice_spec=job.slice_spec.model_copy(update={"classes": (widened,)}))
-
-
 def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
@@ -361,12 +414,12 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
         sections=tuple(TextSection(path=path, text="text") for path in paths),
     )
 
-    job = build_job(entry, manifest, pkmn, (text,))
+    inputs = JobInputs((text,), lambda: DictReferenceIndex(()))
+    job = build_job(entry, manifest, pkmn, inputs)
     prepared = prepare_job(job, pkmn, manifest)
 
-    gold_job = add_requires(job, manifest.namespace)
-    gold_slice = build_slice(gold_job.slice_spec, pkmn)
-    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", gold_job, gold_slice) is not None
+    gold_slice = build_slice(job.slice_spec, pkmn)
+    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", job, gold_slice) is not None
     system_message = build_system_message(prepared.slice_text)
     schema_text = json.dumps(prepared.schema, ensure_ascii=False)
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
