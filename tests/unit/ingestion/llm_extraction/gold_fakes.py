@@ -34,7 +34,7 @@ EFFECT_PROPERTIES = (
     "powerMultiplier",
     "damageMultiplier",
     "hpChange",
-    "hpThreshold",
+    "hpBelowThreshold",
     "hpBasis",
     "target",
     "trigger",
@@ -51,8 +51,8 @@ EFFECT_LIST_EDGES = (
     "blocksStatDrop",
     "restoresStat",
     "curesCondition",
-    "triggeredBy",
 )
+ROLE_EDGE = "requires"
 EFFECT_SINGLE_EDGES = ("introducedIn", "lastValidIn")
 
 ABILITY_SLICE_SPEC = SliceSpec(
@@ -62,6 +62,9 @@ ABILITY_SLICE_SPEC = SliceSpec(
             datatype_properties=tuple(PKMN + name for name in EFFECT_PROPERTIES),
             edges=(
                 *(EdgeSlice(property_iri=PKMN + name, is_list=True) for name in EFFECT_LIST_EDGES),
+                EdgeSlice(
+                    property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",), is_list=True
+                ),
                 *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_SINGLE_EDGES),
             ),
         ),
@@ -78,9 +81,9 @@ note = "Generations III and IV raise the move's power. From V a stat is raised."
 [[owner.record]]
 class = "AbilityEffect"
 powerMultiplier = 1.5
-hpThreshold = 0.3333
+hpBelowThreshold = 0.3333
 trigger = "on_attack"
-triggeredBy = ["fire"]
+requires = [{ id = "fire", role = "move" }]
 introducedIn = "generation-iii"
 lastValidIn = "generation-iv"
 
@@ -88,11 +91,11 @@ lastValidIn = "generation-iv"
 class = "AbilityEffect"
 statMultiplier = 1.5
 affectsStat = ["attack", "special-attack"]
-hpThreshold = 0.3333
+hpBelowThreshold = 0.3333
 trigger = "on_attack"
 target = "self"
 optional = ["target"]
-triggeredBy = ["fire"]
+requires = [{ id = "fire", role = "move" }]
 introducedIn = "generation-v"
 
 [[owner]]

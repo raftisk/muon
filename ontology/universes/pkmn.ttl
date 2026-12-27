@@ -306,7 +306,7 @@ pkmn:FieldEffect a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label 
 pkmn:modifiesType a owl:ObjectProperty ;
     rdfs:range pkmn:Type ;
     rdfs:label "modifiesType"@en ;
-    skos:definition "Parent of amplifiesType and dampensType, written from weather and terrain. Effect nodes filter types with triggeredBy."@en .
+    skos:definition "Parent of amplifiesType and dampensType, written from weather and terrain. Effect nodes name the types they depend on with requires."@en .
 
 pkmn:amplifiesType a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:modifiesType ;
@@ -414,12 +414,6 @@ pkmn:ItemEffect a owl:Class ;
     rdfs:label "ItemEffect"@en ;
     skos:definition "A reified battle effect of an item, carrying its trigger and magnitude."@en .
 
-pkmn:restrictedTo a owl:ObjectProperty ;
-    rdfs:domain pkmn:ItemEffect ;
-    rdfs:range  pkmn:PokemonSpecies ;
-    rdfs:label  "restrictedTo"@en ;
-    skos:definition "The item effect applies only when the holder is this species or form. Several edges mean any of them."@en .
-
 pkmn:category         a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:string  ; rdfs:label "category"@en ;
     skos:definition "The item category an item is sorted under."@en .
 pkmn:buyPrice         a owl:DatatypeProperty ; rdfs:domain pkmn:Item ; rdfs:range xsd:integer ; rdfs:label "buyPrice"@en ;
@@ -435,8 +429,9 @@ pkmn:machineNumber    a owl:DatatypeProperty ; rdfs:domain pkmn:Machine ; rdfs:r
 pkmn:machineKind      a owl:DatatypeProperty ; rdfs:domain pkmn:Machine ; rdfs:range xsd:string ; rdfs:label "machineKind"@en ; skos:definition "TM, HM or TR."@en .
 pkmn:isReusable       a owl:DatatypeProperty ; rdfs:domain pkmn:Machine ; rdfs:range xsd:boolean ; rdfs:label "isReusable"@en ;
     skos:definition "Whether the machine stays in the bag after it teaches its move."@en .
-pkmn:hpThreshold      a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "hpThreshold"@en ;
-    skos:definition "Fraction of max HP (0 to 1). With trigger low_hp the effect fires at it; otherwise the effect applies only at or below it."@en .
+pkmn:hpBelowThreshold a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "hpBelowThreshold"@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect pkmn:FormChange ) ] ;
+    skos:definition "A share of the maximum HP of the holder (0 to 1), the value included. With trigger low_hp the effect fires when the HP falls to it. Otherwise the effect or form change applies only while the holder has at most this share."@en .
 pkmn:amount           a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "amount"@en ;
     skos:definition "Fixed number of HP or PP points restored."@en .
 
@@ -559,7 +554,7 @@ pkmn:powerMultiplier a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:labe
 pkmn:damageMultiplier a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "damageMultiplier"@en ;
     skos:definition "Factor on the final damage of the moves that pass the effect's filters."@en .
 
-pkmn:trigger     a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "trigger"@en ; skos:definition "When an effect or a form change fires: switch_in, switch_out (holder leaves battle), on_attack (holder uses a move), on_hit (holder is hit), on_knock_out (holder knocks out a Pokémon with a move), low_hp (the HP of the holder falls to hpThreshold), end_of_turn, passive, on_condition_gained (holder gets a status or volatile condition), on_stat_lowered (a stat of the holder is lowered, by anyone), on_other_faint (a Pokémon other than the holder faints, whoever causes it), on_self_faint (the holder or user faints). A move effect with no trigger applies when the move is used. A form change with no trigger is either out of battle with a used item (formKind alternate) or activated by the player (formKind mega, ultra_burst, gigantamax or terastal)."@en ;
+pkmn:trigger     a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "trigger"@en ; skos:definition "When an effect or a form change fires: switch_in, switch_out (holder leaves battle), on_attack (holder uses a move), on_hit (holder is hit), on_knock_out (holder knocks out a Pokémon with a move), low_hp (the HP of the holder falls to hpBelowThreshold), end_of_turn, passive, on_condition_gained (holder gets a status or volatile condition), on_stat_lowered (a stat of the holder is lowered, by anyone), on_other_faint (a Pokémon other than the holder faints, whoever causes it), on_self_faint (the holder or user faints). A move effect with no trigger applies when the move is used. A form change with no trigger is either out of battle with a used item (formKind alternate) or activated by the player (formKind mega, ultra_burst, gigantamax or terastal)."@en ;
     rdfs:comment "With on_condition_gained, REQUIRES self or curesCondition names the condition."@en .
 
 pkmn:action a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "action"@en ;
@@ -586,11 +581,6 @@ pkmn:hasEffect a owl:ObjectProperty ;
     rdfs:label "hasEffect"@en ;
     skos:definition "Links a move, ability or item to one of its reified effects."@en .
 
-pkmn:triggeredBy a owl:ObjectProperty ;
-    rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:MoveFlag pkmn:MoveDamageClass pkmn:Type pkmn:FieldCondition pkmn:Ability ) ] ;
-    rdfs:label "triggeredBy"@en ;
-    skos:definition "What activates an effect or form change: a move type, flag or damage class filters the move involved, and trigger gives the direction; a field condition fires it while active; an ability causes a form change. Edges to the same label mean any of them; edges to different labels must all match."@en .
-
 pkmn:isOverworld a owl:DatatypeProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect ) ] ;
     rdfs:range xsd:boolean ;
@@ -607,7 +597,7 @@ pkmn:Evolution a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "Evolution"
     rdfs:comment "Node key: {from}:{to} for the earliest method of a pair, {from}:{to}:gen{n} for a later one, where n is the generation the method starts in."@en .
 
 pkmn:FormChange a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "FormChange"@en ;
-    skos:definition "A reified change from a species to one of its form nodes, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and the ability that causes it or the items, moves or species it requires."@en ;
+    skos:definition "A reified change from a species to one of its form nodes, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and what it requires, such as the ability that causes it, an item, a move or a species."@en ;
     rdfs:comment "Node key: {from}:{to} for the earliest method of a pair, {from}:{to}:gen{n} for a later one, where n is the generation the method starts in."@en .
 
 pkmn:fromSpecies a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "fromSpecies"@en ; skos:definition "The species an evolution or a form change starts from."@en .

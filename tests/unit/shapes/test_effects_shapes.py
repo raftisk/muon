@@ -45,13 +45,13 @@ def test_stat_stages_below_minus_six_fails(validate_fixture):
     assert validate_fixture(effect("pkmn:statStages -7")).rule_ids == {"E1"}
 
 
-def test_hp_threshold_above_one_fails(validate_fixture):
-    data = effect("pkmn:hpThreshold 2.0", "AbilityEffect")
+def test_hp_below_threshold_above_one_fails(validate_fixture):
+    data = effect("pkmn:hpBelowThreshold 2.0", "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
-def test_hp_threshold_half_conforms(validate_fixture):
-    data = effect('pkmn:hpThreshold 0.5 ; pkmn:trigger "low_hp"', "AbilityEffect")
+def test_hp_below_threshold_half_conforms(validate_fixture):
+    data = effect('pkmn:hpBelowThreshold 0.5 ; pkmn:trigger "low_hp"', "AbilityEffect")
     assert validate_fixture(data).conforms
 
 
@@ -92,8 +92,10 @@ def test_overworld_move_effect_without_action_edge_conforms(validate_fixture):
 
 def test_unseen_fist_effect_conforms(validate_fixture):
     contact = 'ex:contact a pkmn:MoveFlag ; pkmn:id "contact" .'
-    properties = 'pkmn:isProtectable false ; pkmn:trigger "on_attack" ; pkmn:triggeredBy ex:contact'
-    assert validate_fixture(contact + effect(properties, "AbilityEffect")).conforms
+    properties = 'pkmn:isProtectable false ; pkmn:trigger "on_attack"'
+    requirement = role_edge("ex:effect", "requires", "move", "ex:contact")
+    data = contact + effect(properties, "AbilityEffect") + requirement
+    assert validate_fixture(data).conforms
 
 
 @pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
@@ -179,22 +181,14 @@ def test_rocky_helmet_without_an_action_edge_conforms(validate_fixture):
     assert validate_fixture(effects(effect(properties, "ItemEffect"))).conforms
 
 
-def test_filter_on_a_move_flag_conforms(validate_fixture):
-    data = effects(effect("pkmn:triggeredBy ex:contact , ex:fire", "AbilityEffect"))
-    assert validate_fixture(data).conforms
-
-
-@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
-def test_effect_triggered_by_an_ability_fails(validate_fixture, effect_class):
-    data = effects(effect("pkmn:triggeredBy ex:static", effect_class))
-    assert validate_fixture(data).rule_ids == {"E3"}
-
-
 def test_fluffy_as_2_nodes_conforms(validate_fixture):
-    contact = 'pkmn:damageMultiplier 0.5 ; pkmn:triggeredBy ex:contact ; pkmn:trigger "on_hit"'
-    fire = 'pkmn:damageMultiplier 2.0 ; pkmn:triggeredBy ex:fire ; pkmn:trigger "on_hit"'
+    contact = 'pkmn:damageMultiplier 0.5 ; pkmn:trigger "on_hit"'
+    fire = 'pkmn:damageMultiplier 2.0 ; pkmn:trigger "on_hit"'
     data = effects(
-        effect(contact, "AbilityEffect"), effect(fire, "AbilityEffect", local_name="second")
+        effect(contact, "AbilityEffect"),
+        effect(fire, "AbilityEffect", local_name="second"),
+        role_edge("ex:effect", "requires", "move", "ex:contact"),
+        role_edge("ex:second", "requires", "move", "ex:fire"),
     )
     assert validate_fixture(data).conforms
 
@@ -297,10 +291,12 @@ def test_volt_absorb_as_immunity_and_reward_nodes_conforms(validate_fixture):
     immunity = 'pkmn:immuneTo ex:electric ; pkmn:trigger "passive"'
     reward = (
         'pkmn:hpChange 0.25 ; pkmn:hpBasis "max_hp" ; pkmn:restoresStat ex:hp ; '
-        'pkmn:trigger "on_hit" ; pkmn:triggeredBy ex:electric'
+        'pkmn:trigger "on_hit"'
     )
     data = effects(
-        effect(immunity, "AbilityEffect"), effect(reward, "AbilityEffect", local_name="second")
+        effect(immunity, "AbilityEffect"),
+        effect(reward, "AbilityEffect", local_name="second"),
+        role_edge("ex:second", "requires", "move", "ex:electric"),
     )
     assert validate_fixture(data).conforms
 

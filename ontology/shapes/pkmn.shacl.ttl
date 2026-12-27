@@ -831,9 +831,9 @@ pkmn-shape:E1_EffectValues a sh:NodeShape ;
         sh:maxInclusive 6
     ] ;
     sh:property [
-        sh:path pkmn:hpThreshold ;
+        sh:path pkmn:hpBelowThreshold ;
         sh:name "E1" ;
-        sh:message "hpThreshold is a decimal from 0 to 1."@en ;
+        sh:message "hpBelowThreshold is a decimal from 0 to 1."@en ;
         sh:severity sh:Violation ;
         sh:maxCount 1 ;
         sh:datatype xsd:decimal ;
@@ -956,33 +956,18 @@ pkmn-shape:E2_ActionKind a sh:NodeShape ;
         """
     ] .
 
-# R2. An ability is a filter of a form change only.
-pkmn-shape:E3_TriggerFilters a sh:NodeShape ;
-    sh:name "E3" ;
-    sh:message "An effect node is not triggered by an ability."@en ;
-    sh:severity sh:Violation ;
-    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
-    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
-    sh:property [
-        sh:path pkmn:triggeredBy ;
-        sh:name "E3" ;
-        sh:message "An effect node has no triggeredBy edge to an Ability; only a form change does."@en ;
-        sh:severity sh:Violation ;
-        sh:not [ sh:class pkmn:Ability ]
-    ] .
-
-# R2 for form changes: 1 ability at most causes a change. This is a 2nd node shape
-# because the targets of E3_TriggerFilters must have no ability at all.
+# R2. 1 ability at most causes a form change. R1 allows an Ability on a FormChange
+# only with the role self, so the targets of REQUIRES are enough.
 pkmn-shape:E3_FormChangeAbility a sh:NodeShape ;
     sh:name "E3" ;
-    sh:message "A form change is triggered by at most 1 ability."@en ;
+    sh:message "A form change requires at most 1 ability."@en ;
     sh:severity sh:Violation ;
     pkmn-shape:scope pkmn:FormChange ;
     sh:targetClass pkmn:FormChange ;
     sh:property [
-        sh:path pkmn:triggeredBy ;
+        sh:path pkmn:requires ;
         sh:name "E3" ;
-        sh:message "A form change has at most 1 triggeredBy edge to an Ability."@en ;
+        sh:message "A form change has at most 1 REQUIRES edge to an Ability."@en ;
         sh:severity sh:Violation ;
         sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
         sh:qualifiedMaxCount 1
@@ -1273,20 +1258,41 @@ pkmn-shape:V3_EvolutionValues a sh:NodeShape ;
 
 # R7. Each formKind fixes the trigger, the causing ability and the REQUIRES roles.
 # The roles arrive on reified edge nodes, so SPARQL constraints check them. E3
-# caps the abilities of a change at 1.
+# caps the abilities of a change at 1. The HP limits of a change are checked here,
+# since E1 targets effects only.
 pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:name "E8" ;
-    sh:message "The trigger and the ability of a form change must match its formKind: battle needs a trigger and an ability, primal needs trigger switch_in, mega, ultra_burst and gigantamax have no trigger, and terastal has no trigger or has both a trigger and an ability."@en ;
+    sh:message "The trigger and the ability of a form change must match its formKind: battle needs a trigger and an ability, primal needs trigger switch_in, mega, ultra_burst and gigantamax have no trigger, and terastal has no trigger or has both a trigger and an ability. An HP limit is a decimal from 0 to 1."@en ;
     sh:severity sh:Violation ;
     pkmn-shape:scope pkmn:FormChange ;
     sh:targetClass pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:hpBelowThreshold ;
+        sh:name "E8" ;
+        sh:message "A form change has at most 1 hpBelowThreshold, a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:hpAboveThreshold ;
+        sh:name "E8" ;
+        sh:message "A form change has at most 1 hpAboveThreshold, a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
     sh:or (
         [ sh:property [ sh:path pkmn:formKind ; sh:hasValue "alternate" ] ]
         [
             sh:property [ sh:path pkmn:formKind ; sh:hasValue "battle" ] ;
             sh:property [ sh:path pkmn:trigger ; sh:minCount 1 ] ;
             sh:property [
-                sh:path pkmn:triggeredBy ;
+                sh:path pkmn:requires ;
                 sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
                 sh:qualifiedMinCount 1
             ]
@@ -1314,7 +1320,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
                 [
                     sh:property [ sh:path pkmn:trigger ; sh:minCount 1 ] ;
                     sh:property [
-                        sh:path pkmn:triggeredBy ;
+                        sh:path pkmn:requires ;
                         sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
                         sh:qualifiedMinCount 1
                     ]
@@ -1358,12 +1364,28 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     ] ;
     sh:sparql [
         a sh:SPARQLConstraint ;
+        sh:message "{$this} is a mega form change and needs a REQUIRES hold or knownMove edge."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT $this WHERE {
+                $this pkmn:formKind "mega" .
+                FILTER NOT EXISTS {
+                    ?hold rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "hold" .
+                }
+                FILTER NOT EXISTS {
+                    ?known rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "knownMove" .
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
         sh:message "{$this} is a {?kind} form change and needs a REQUIRES hold edge."@en ;
         sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
         sh:select """
             SELECT $this ?kind WHERE {
                 $this pkmn:formKind ?kind .
-                FILTER (?kind IN ("mega", "ultra_burst", "primal"))
+                FILTER (?kind IN ("ultra_burst", "primal"))
                 FILTER NOT EXISTS {
                     ?hold rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "hold" .
                 }

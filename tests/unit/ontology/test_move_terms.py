@@ -11,7 +11,7 @@ ONTOLOGY_IRI = URIRef("https://muon.dev/ns/pkmn")
 VERSION = "0.10.0"
 ENGLISH = "en"
 DATA_SOURCES = ("bulbapedia", "pokeapi")
-TERM_COUNTS = {OWL.Class: 39, OWL.ObjectProperty: 53, OWL.DatatypeProperty: 73}
+TERM_COUNTS = {OWL.Class: 39, OWL.ObjectProperty: 51, OWL.DatatypeProperty: 73}
 
 MOVE_TERMS = (
     "Move",

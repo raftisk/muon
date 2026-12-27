@@ -133,12 +133,23 @@ def test_mega_form_change_not_battle_only_fails(validate_fixture):
             "alternate",
             [requirement("use"), requirement("fusesWith", "ex:charmeleon")],
         ),
-        ("battle", [change_facts('pkmn:triggeredBy ex:zen ; pkmn:trigger "end_of_turn"')]),
+        ("battle", [requirement("self", "ex:zen"), change_facts('pkmn:trigger "end_of_turn"')]),
         ("primal", [requirement("hold"), change_facts('pkmn:trigger "switch_in"')]),
         ("ultra_burst", [requirement("hold")]),
         ("gigantamax", []),
         ("terastal", []),
-        ("terastal", [change_facts('pkmn:triggeredBy ex:zen ; pkmn:trigger "switch_in"')]),
+        (
+            "terastal",
+            [requirement("self", "ex:zen"), change_facts('pkmn:trigger "switch_in"')],
+        ),
+        ("mega", [TARGETS["Move"], requirement("knownMove", "ex:move")]),
+        (
+            "battle",
+            [
+                requirement("self", "ex:zen"),
+                change_facts('pkmn:trigger "end_of_turn" ; pkmn:hpBelowThreshold 0.5'),
+            ],
+        ),
     ],
     ids=[
         "held-item",
@@ -149,6 +160,8 @@ def test_mega_form_change_not_battle_only_fails(validate_fixture):
         "gigantamax",
         "terastallization",
         "terastal-by-ability",
+        "mega-by-known-move",
+        "hp-limit",
     ],
 )
 def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, parts):
@@ -170,7 +183,7 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
             ],
         ),
         ("battle", [change_facts('pkmn:trigger "end_of_turn"')]),
-        ("battle", [change_facts("pkmn:triggeredBy ex:zen")]),
+        ("battle", [requirement("self", "ex:zen")]),
         ("mega", []),
         ("mega", [requirement("hold"), change_facts('pkmn:trigger "passive"')]),
         ("ultra_burst", []),
@@ -179,6 +192,8 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
         ("gigantamax", [requirement("hold")]),
         ("gigantamax", [change_facts('pkmn:trigger "passive"')]),
         ("terastal", [change_facts('pkmn:trigger "switch_in"')]),
+        ("ultra_burst", [TARGETS["Move"], requirement("knownMove", "ex:move")]),
+        ("gigantamax", [change_facts("pkmn:hpAboveThreshold 1.5")]),
     ],
     ids=[
         "alternate-without-item",
@@ -195,6 +210,8 @@ def test_form_change_that_follows_its_kind_conforms(validate_fixture, kind, part
         "gigantamax-with-item",
         "gigantamax-with-trigger",
         "terastal-trigger-without-ability",
+        "ultra-burst-by-known-move",
+        "hp-limit-above-1",
     ],
 )
 def test_form_change_that_breaks_its_kind_fails(validate_fixture, kind, parts):
@@ -202,8 +219,9 @@ def test_form_change_that_breaks_its_kind_fails(validate_fixture, kind, parts):
 
 
 def test_form_change_with_2_abilities_fails(validate_fixture):
-    facts = 'pkmn:triggeredBy ex:zen , ex:schooling ; pkmn:trigger "end_of_turn"'
-    assert validate_fixture(change_data("battle", change_facts(facts))).rule_ids == {"E3"}
+    abilities = requirement("self", "ex:zen") + requirement("self", "ex:schooling")
+    data = change_data("battle", abilities, change_facts('pkmn:trigger "end_of_turn"'))
+    assert validate_fixture(data).rule_ids == {"E3"}
 
 
 def test_unknown_form_kind_fails(validate_fixture):

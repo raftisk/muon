@@ -237,19 +237,19 @@ OTHER_OWNERS_GOLD = "".join(
 DRAFTED = [
     {
         "powerMultiplier": 1.5,
-        "hpThreshold": 0.33,
+        "hpBelowThreshold": 0.33,
         "trigger": "on_attack",
-        "triggeredBy": [("Type", "fire")],
+        "requires": [("Type", "fire", {"role": "move"})],
         "introducedIn": [("Generation", "generation-iii")],
         "lastValidIn": [("Generation", "generation-v")],
     },
     {
         "statMultiplier": 1.5,
         "affectsStat": [("Stat", "attack")],
-        "hpThreshold": 0.3333,
+        "hpBelowThreshold": 0.3333,
         "trigger": "on_attack",
         "target": "foe",
-        "triggeredBy": [("Type", "fire")],
+        "requires": [("Type", "fire", {"role": "move"})],
         "introducedIn": [("Generation", "generation-v")],
     },
     {"damageMultiplier": 1.5, "trigger": "on_attack"},
@@ -295,14 +295,14 @@ gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input
 Inputs: `blaze:effect:1` extracted.
 
 Right:
-- AbilityEffect `drafted-1`: hpThreshold 0.33, powerMultiplier 1.5, trigger on_attack, \
-triggeredBy Type `fire`, introducedIn Generation `generation-iii`, lastValidIn Generation \
+- AbilityEffect `drafted-1`: hpBelowThreshold 0.33, powerMultiplier 1.5, trigger on_attack, \
+requires Type `fire` (role move), introducedIn Generation `generation-iii`, lastValidIn Generation \
 `generation-v`
   - lastValidIn: expected Generation `generation-iv`, drafted Generation `generation-v`
 
 Wrong:
-- AbilityEffect `drafted-2`: hpThreshold 0.3333, statMultiplier 1.5, target foe, trigger \
-on_attack, affectsStat Stat `attack`, triggeredBy Type `fire`, introducedIn Generation \
+- AbilityEffect `drafted-2`: hpBelowThreshold 0.3333, statMultiplier 1.5, target foe, trigger \
+on_attack, affectsStat Stat `attack`, requires Type `fire` (role move), introducedIn Generation \
 `generation-v`
   - affectsStat: missing Stat `special-attack`
   - target: expected self or nothing, drafted foe

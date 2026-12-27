@@ -19,7 +19,7 @@ MO = "https://muon.dev/ns/core#"
 PKMN = "https://muon.dev/ns/pkmn#"
 EX = "https://example.org/fixture#"
 TOTAL_CLASSES = 73
-TOTAL_OBJECT_PROPERTIES = 74
+TOTAL_OBJECT_PROPERTIES = 72
 TOTAL_DATATYPE_PROPERTIES = 81
 TBOX_PREFIXES = """\
 @prefix owl: <http://www.w3.org/2002/07/owl#> .

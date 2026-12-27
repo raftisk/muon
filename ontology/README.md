@@ -5,7 +5,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.10.0. Imports the core. 39 classes, 53 object properties, 73 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.10.0. Imports the core. 39 classes, 51 object properties, 73 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 250 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.5.0. Imports the pkmn T-Box. 40 rules, listed in [Shapes](#shapes) |
 
@@ -153,8 +153,6 @@ Action edges say what the effect does:
 
 `action` states what an effect does when no action edge or multiplier can: force_switch, block_forced_switch, steal_item, remove_item, pass_item, recover_item, ignore_ability, copy_ability, replace_ability, reset_stat_stages, copy_stat_stages, swap_stat_stages, block_moves, redirect_moves, never_miss, endure, block_critical_hits. An effect with `action` has no action edge and no multiplier.
 
-Filter edges say when it applies. `triggeredBy` points at a MoveFlag, MoveDamageClass, Type, FieldCondition or (from a FormChange) Ability. Edges to the same class mean any of them; edges to different classes must all match. `restrictedTo` limits an item effect to the listed species.
-
 `requires` links an effect to a named thing it depends on, and `hasException` to a named thing that cancels it while present (any 1 is enough). Both carry `role`:
 
 | `role` | About | Target classes on an effect |
@@ -167,11 +165,11 @@ Filter edges say when it applies. `triggeredBy` points at a MoveFlag, MoveDamage
 
 `requires` edges with the same role and the same class of target are alternatives, and all other edges must hold together. StatusCondition and VolatileCondition count as 1 class, and so do the 4 classes of FieldCondition.
 
-Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpThreshold`, `hpAboveThreshold`, `amount`. `hpAboveThreshold` is inclusive: the effect applies only while the holder has at least this share of its maximum HP. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
+Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpBelowThreshold`, `hpAboveThreshold`, `amount`. Both HP limits are inclusive shares of the maximum HP of the holder. With `trigger` low_hp the effect fires when the HP falls to `hpBelowThreshold`. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
 
 `isOverworld` marks a `MoveEffect` or `AbilityEffect` that applies outside of battle (Cut clears small trees, Pickup finds items). Such a node may have no action edge; the owner's effect chunks say what it does. A move with a battle and an overworld effect has 1 node for each. Absent means a battle effect.
 
-`isProtectable` on an `AbilityEffect` gives the value for the moves that pass the effect's filters: Unseen Fist has `isProtectable` false, `triggeredBy` contact and `trigger` on_attack.
+`isProtectable` on an `AbilityEffect` gives the value for the moves that pass the effect's filters: Unseen Fist has `isProtectable` false, `requires` contact with `role` `move` and `trigger` on_attack.
 
 `condition` is free text on an `Evolution` or an effect node for the limit that no trigger, edge, number or closed value holds, such as a move power limit of 60 or less (Technician). A magnitude with a `condition` does not hold without it.
 
@@ -185,8 +183,8 @@ The A-Box holds 27 condition edges: 9 `immuneTo` (Fire to Burn, Ice to Freeze an
 
 - `Evolution` reifies 1 method by which a species evolves into another, with `fromSpecies`, `toSpecies`, `requires` and the properties `evoTrigger`, `minLevel`, `timeOfDay`, `gender`, `condition`. `evolvesTo` is the species-to-species shortcut.
 - `hasForm` links a species to a form node that differs in battle (stats, type, ability or learnset).
-- `FormChange` reifies 1 method by which a species reaches a form: `fromSpecies`, `toSpecies`, `requires`, `triggeredBy`, `trigger`, `formKind` (alternate, battle, mega, primal, ultra_burst, gigantamax, terastal) and `isBattleOnly`.
-- `requires` points at an Item, Move, Location, PokemonSpecies or Type. An `Evolution` or `FormChange` also takes the roles `field` (to a FieldCondition) and `self` (to an Ability, StatusCondition or VolatileCondition). A held item keeps `hold` and a known move keeps `knownMove`.
+- `FormChange` reifies 1 method by which a species reaches a form: `fromSpecies`, `toSpecies`, `requires`, `trigger`, `hpBelowThreshold`, `hpAboveThreshold`, `formKind` (alternate, battle, mega, primal, ultra_burst, gigantamax, terastal) and `isBattleOnly`.
+- `requires` points at an Item, Move, Location, PokemonSpecies, Type or Ability. An `Evolution` or `FormChange` also takes the roles `field` (to a FieldCondition) and `self` (to an Ability, StatusCondition or VolatileCondition). A held item keeps `hold` and a known move keeps `knownMove`.
 - A species pair holds 1 node per method. The earliest method is keyed `{from id}:{to id}`, and a method that starts in a later generation is keyed `{from id}:{to id}:gen{n}`, with `n` that generation.
 - Every method has `introducedIn`, the first generation in which it applied. A method that ended also has `lastValidIn` (`LAST_VALID_IN`), the last generation, inclusive. `MoveEffect`, `AbilityEffect` and `ItemEffect` nodes take the same 2 edges. A query for current facts filters on `WHERE NOT (e)-[:LAST_VALID_IN]->()`.
 
@@ -226,8 +224,8 @@ A location page of the core series games gives 3 passes of batches. A page whose
 | Battle conditions | B1 `minTurns` and `maxTurns` together, at least 1, in order |
 | Items | I1 item values (at most 1 `category`, prices at or above 0, `flingPower` above 0, 1 `introducedIn` except for machines), I2 `HAS_FLAVOR` potency, C2 machine links, kind (TM, HM, TR) and number |
 | Meta and text | G1 version part of a version group, G2 version group part of a generation, G3 generation scope of an effect, `Evolution` or `FormChange` node (1 `introducedIn`, at most 1 `lastValidIn` that is not earlier), G4 1 `sequenceNumber` per generation, X1 text chunk completeness, X2 `fromWork` by aspect, X5 `extractedBy` format (at most 1 value on an effect, `Evolution` or `FormChange` node) |
-| Moves: flags, effects, learnset | C2 learnset entry, E1 effect values and booleans (`isOverworld`, `isProtectable`), `powerBasis` on a `MoveEffect` only, E2 1 action property per effect node, and `action` with no action edge or multiplier, E3 no `triggeredBy` to an Ability from an effect node and at most 1 from a `FormChange`, E4 at most 1 multiplier above 0 (`statMultiplier` with `affectsStat`, `powerMultiplier` and `damageMultiplier` without it, no HP target and no Critical Hit Ratio drop), E5 `hpChange` in -1 to 1 and not 0 with `hpBasis`, and `restoresStat` HP with `amount` or a positive `hpChange`, E6 `target` `move` with `setsType` or a power or damage multiplier, E7 `immuneTo` from an ability or item effect to a Type, MoveFlag or FieldCondition with `trigger` `passive`, X3 `effectText` owner |
-| Evolution and forms | V1 species links, V2 form kind, V3 evolution values (`evoTrigger` `level`, `item`, `trade`, `friendship`; `timeOfDay` `day`, `night`, `dusk`; `gender` `male`, `female`), E8 form change per `formKind` (`trigger`, `triggeredBy` and `REQUIRES` roles), R1 `REQUIRES` and `HAS_EXCEPTION` roles, their target classes and the roles each start node may use (an effect takes `move`, `field`, `self`, `foe` and `ally`, and a location `fieldMove` and `fieldItem`) |
+| Moves: flags, effects, learnset | C2 learnset entry, E1 effect values and booleans (`isOverworld`, `isProtectable`), `powerBasis` on a `MoveEffect` only, E2 1 action property per effect node, and `action` with no action edge or multiplier, E3 at most 1 `REQUIRES` edge from a `FormChange` to an Ability, E4 at most 1 multiplier above 0 (`statMultiplier` with `affectsStat`, `powerMultiplier` and `damageMultiplier` without it, no HP target and no Critical Hit Ratio drop), E5 `hpChange` in -1 to 1 and not 0 with `hpBasis`, and `restoresStat` HP with `amount` or a positive `hpChange`, E6 `target` `move` with `setsType` or a power or damage multiplier, E7 `immuneTo` from an ability or item effect to a Type, MoveFlag or FieldCondition with `trigger` `passive`, X3 `effectText` owner |
+| Evolution and forms | V1 species links, V2 form kind, V3 evolution values (`evoTrigger` `level`, `item`, `trade`, `friendship`; `timeOfDay` `day`, `night`, `dusk`; `gender` `male`, `female`), E8 form change per `formKind` (`trigger`, the ability and the `REQUIRES` roles, where `mega` needs `hold` or `knownMove`; HP limits from 0 to 1), R1 `REQUIRES` and `HAS_EXCEPTION` roles, their target classes and the roles each start node may use (an effect takes `move`, `field`, `self`, `foe` and `ally`, and a location `fieldMove` and `fieldItem`) |
 | Encounters and locations | C1 encounter links, kind, level order and chance, C3 encounter method, C4 item find links, C5 `ADJACENT_TO` direction, C6 item find method (`rock-smash`, `fishing`, `berry-tree`, `gift`), C7 `LocationArea` parent |
 
 Every shape carries `pkmn-shape:scope`, the classes it checks, or `pkmn-shape:Always` for the shapes that run on every touched node (L2). `validate(batch, scope)` runs a shape when its scope class is in the requested scope or a subclass of it. A node outside the scope may be a stub with only `id`, `name` and labels, and the Always shapes still apply to it. `scope=None` runs every shape and is the final sweep after all ingestion passes.
@@ -304,7 +302,7 @@ The Neo4j graph follows the ttl through these rules.
 (:PokemonSpecies:Species:pkmn {id:"charmander"})-[:EVOLVES_TO]->(:PokemonSpecies:Species:pkmn {id:"charmeleon"})
 (:Type:pkmn {name:"Fire"})-[:SUPER_EFFECTIVE_AGAINST]->(:Type:pkmn {name:"Grass"})
 (:Move:Power:pkmn {id:"flamethrower", power:90})-[:HAS_EFFECT]->(:MoveEffect:pkmn {probability:10})-[:INFLICTS_CONDITION]->(:StatusCondition:pkmn {name:"Burn"})
-(:Ability:pkmn {id:"iron-fist"})-[:HAS_EFFECT]->(:AbilityEffect:pkmn {trigger:"on_attack", powerMultiplier:1.2})-[:TRIGGERED_BY]->(:MoveFlag:pkmn {name:"punch"})
+(:Ability:pkmn {id:"iron-fist"})-[:HAS_EFFECT]->(:AbilityEffect:pkmn {trigger:"on_attack", powerMultiplier:1.2})-[:REQUIRES {role:"move"}]->(:MoveFlag:pkmn {name:"punch"})
 (:Evolution:pkmn {evoTrigger:"trade"})-[:REQUIRES {role:"hold"}]->(:HeldItem:Item:Object:pkmn {name:"Metal Coat"})
 (:Version:Work:pkmn {id:"diamond"})-[:PART_OF]->(:VersionGroup:Work:pkmn)-[:PART_OF]->(:Generation:Series:pkmn)
 (:TextChunk:pkmn {aspect:"biology"})-[:DESCRIBES]->(:PokemonSpecies:Species:pkmn {id:"diglett"})
