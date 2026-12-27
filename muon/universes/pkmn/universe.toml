@@ -22,6 +22,7 @@ Encounter = ["encounterKind", "method", "minLevel", "maxLevel", "chance"]
 Evolution = ["evoTrigger", "timeOfDay"]
 Machine = ["machineKind", "machineNumber"]
 
+# Do not run this entry until it can fill `requires`: its records would lose their filters.
 [[extraction]]
 name = "ability-effect"
 source = "bulbapedia"
@@ -35,9 +36,9 @@ version_range = ["introducedIn", "lastValidIn"]
 [extraction.classes]
 AbilityEffect = [
     "inflictsCondition", "curesCondition", "blocksCondition", "immuneTo", "setsField",
-    "removesField", "setsType", "affectsStat", "blocksStatDrop", "restoresStat", "triggeredBy",
+    "removesField", "setsType", "affectsStat", "blocksStatDrop", "restoresStat",
     "probability", "statStages", "statMultiplier", "powerMultiplier", "damageMultiplier",
-    "hpChange", "hpBasis", "hpThreshold", "durationTurns", "trigger", "target",
+    "hpChange", "hpBasis", "hpBelowThreshold", "durationTurns", "trigger", "target",
     "isProtectable", "isOverworld", "overworldEffect", "condition",
     "introducedIn", "lastValidIn",
 ]

@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,11 +12,17 @@ from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord
 from muon.ingestion.llm_extraction.configured import ConfiguredJob, build_job
 from muon.ingestion.llm_extraction.gold import load_gold_set
-from muon.ingestion.llm_extraction.job import JobError, SubjectFact, SubjectText, TextSection
+from muon.ingestion.llm_extraction.job import (
+    EdgeSlice,
+    JobError,
+    SubjectFact,
+    SubjectText,
+    TextSection,
+)
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.prompt import build_system_message
 from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job, run_direct
-from muon.ingestion.llm_extraction.slice import SliceSources, load_slice_sources
+from muon.ingestion.llm_extraction.slice import SliceSources, build_slice, load_slice_sources
 from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
 from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
@@ -267,6 +274,14 @@ def test_only_a_note_of_an_entry_term_changes_the_prompt(
     assert (before != after) is is_changed
 
 
+def add_requires(job: ConfiguredJob, namespace: str) -> ConfiguredJob:
+    """Return the job with `requires`, which the gold set names and no entry can declare."""
+    requires = EdgeSlice(property_iri=namespace + "requires", edge_properties=(namespace + "role",))
+    (class_slice,) = job.slice_spec.classes
+    widened = class_slice.model_copy(update={"edges": (*class_slice.edges, requires)})
+    return replace(job, slice_spec=job.slice_spec.model_copy(update={"classes": (widened,)}))
+
+
 def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
@@ -283,7 +298,9 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
     job = build_job(entry, manifest, pkmn, (text,))
     prepared = prepare_job(job, pkmn, manifest)
 
-    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", job, prepared.slice_) is not None
+    gold_job = add_requires(job, manifest.namespace)
+    gold_slice = build_slice(gold_job.slice_spec, pkmn)
+    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", gold_job, gold_slice) is not None
     system_message = build_system_message(prepared.slice_text)
     schema_text = json.dumps(prepared.schema, ensure_ascii=False)
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS

@@ -36,6 +36,13 @@ from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_EFFECT, ABILI
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
 TIME_OF_DAY = PKMN + "timeOfDay"
+NO_WEATHER_SHAPE = """
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix pkmn: <https://muon.dev/ns/pkmn#> .
+[] a sh:NodeShape ;
+    sh:targetClass pkmn:AbilityEffect ;
+    sh:property [ sh:path pkmn:setsField ; sh:not [ sh:class pkmn:Weather ] ] .
+"""
 
 
 @pytest.fixture(scope="module")
@@ -115,28 +122,39 @@ def test_the_values_of_a_property_come_from_the_shapes_of_its_class(
     target = read_effect_term(sources, "target")
 
     assert isinstance(target, PropertyTerm)
-    assert target.enum == ("ally", "field", "foe", "move", "self")
+    assert target.enum == ("all", "ally", "field", "foe", "move", "self")
 
 
 def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
     immune_to = read_effect_term(sources, "immuneTo")
 
     assert isinstance(immune_to, EdgeTerm)
-    assert immune_to.range_classes == {PKMN + "Type", PKMN + "MoveFlag"}
+    assert immune_to.range_classes == {
+        PKMN + "Type",
+        PKMN + "MoveFlag",
+        PKMN + "FieldCondition",
+        PKMN + "Weather",
+        PKMN + "Terrain",
+        PKMN + "EntryHazard",
+        PKMN + "FieldEffect",
+    }
     assert "burn" not in immune_to.abox_ids
 
 
 def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> None:
-    triggered_by = read_effect_term(sources, "triggeredBy")
+    shapes = Graph() + sources.shapes
+    shapes.parse(data=NO_WEATHER_SHAPE, format="turtle")
 
-    assert isinstance(triggered_by, EdgeTerm)
-    assert PKMN + "Ability" not in triggered_by.range_classes
-    assert PKMN + "Weather" in triggered_by.range_classes
-    assert triggered_by.target_kind is TargetKind.ABOX
+    sets_field = read_effect_term(replace(sources, shapes=shapes), "setsField")
+
+    assert isinstance(sets_field, EdgeTerm)
+    assert PKMN + "Weather" not in sets_field.range_classes
+    assert PKMN + "Terrain" in sets_field.range_classes
+    assert sets_field.target_kind is TargetKind.ABOX
 
 
 @pytest.mark.parametrize(
-    ("name", "is_list"), [("introducedIn", False), ("affectsStat", True), ("triggeredBy", True)]
+    ("name", "is_list"), [("introducedIn", False), ("affectsStat", True), ("requires", True)]
 )
 def test_a_max_count_of_1_gives_a_single_target(
     sources: SliceSources, name: str, is_list: bool

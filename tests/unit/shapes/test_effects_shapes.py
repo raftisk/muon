@@ -170,7 +170,7 @@ def test_effect_that_starts_and_ends_in_1_generation_conforms(validate_fixture):
     # Sitrus Berry restored 30 HP in Generation III only.
     scope = "pkmn:introducedIn ex:gen3 ; pkmn:lastValidIn ex:gen3"
     data = build_generation(3) + effect(
-        'pkmn:trigger "low_hp" ; pkmn:hpThreshold 0.5', "ItemEffect", scope
+        'pkmn:trigger "low_hp" ; pkmn:hpBelowThreshold 0.5', "ItemEffect", scope
     )
     assert validate_fixture(data).conforms
 
@@ -371,7 +371,7 @@ ROLE_PROPERTIES = ["requires", "hasException"]
 
 
 def effect_edges(edge_property: str, role: str, target: str) -> str:
-    data = effects(effect('pkmn:trigger "passive"', "AbilityEffect"))
+    data = effects(effect('pkmn:trigger "passive" ; pkmn:powerMultiplier 1.5', "AbilityEffect"))
     return data + NAMED_THINGS + role_edge("ex:effect", edge_property, role, target)
 
 
@@ -411,7 +411,8 @@ def test_effect_role_that_does_not_fit_fails(validate_fixture, edge_property, ro
 
 @pytest.mark.parametrize("edge_property", ROLE_PROPERTIES)
 def test_effect_edge_without_a_role_fails(validate_fixture, edge_property):
-    data = effects(effect(f"pkmn:{edge_property} ex:fire", "AbilityEffect"))
+    properties = f"pkmn:{edge_property} ex:fire ; pkmn:powerMultiplier 1.5"
+    data = effects(effect(properties, "AbilityEffect"))
     assert validate_fixture(data).rule_ids == {"R1"}
 
 
@@ -419,7 +420,7 @@ def test_effect_edge_without_a_role_fails(validate_fixture, edge_property):
     "trigger", ["on_condition_gained", "on_stat_lowered", "on_other_faint", "on_self_faint"]
 )
 def test_new_trigger_conforms(validate_fixture, trigger):
-    data = effect(f'pkmn:trigger "{trigger}"', "AbilityEffect")
+    data = effect(f'pkmn:trigger "{trigger}" ; pkmn:powerMultiplier 1.5', "AbilityEffect")
     assert validate_fixture(data).conforms
 
 
@@ -460,16 +461,18 @@ def test_power_basis_on_a_move_effect_conforms(validate_fixture):
     [("MoveEffect", "height"), ("ItemEffect", "weight"), ("AbilityEffect", "weight")],
 )
 def test_wrong_power_basis_fails(validate_fixture, effect_class, value):
-    data = effect(f'pkmn:powerBasis "{value}"', effect_class)
+    data = effect(f'pkmn:powerBasis "{value}" ; pkmn:powerMultiplier 1.5', effect_class)
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
 def test_hp_above_threshold_of_1_conforms(validate_fixture):
-    assert validate_fixture(effect("pkmn:hpAboveThreshold 1.0", "AbilityEffect")).conforms
+    assert validate_fixture(
+        effect("pkmn:hpAboveThreshold 1.0 ; pkmn:powerMultiplier 1.5", "AbilityEffect")
+    ).conforms
 
 
 def test_hp_above_threshold_above_1_fails(validate_fixture):
-    data = effect("pkmn:hpAboveThreshold 1.5", "AbilityEffect")
+    data = effect("pkmn:hpAboveThreshold 1.5 ; pkmn:powerMultiplier 1.5", "AbilityEffect")
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
@@ -530,6 +533,7 @@ FIELD = 'ex:rain a pkmn:Weather ; pkmn:id "rain" .'
         "pkmn:damageMultiplier 0.5",
         'pkmn:hpChange -0.125 ; pkmn:hpBasis "max_hp"',
         "pkmn:isProtectable false",
+        'pkmn:action "endure"',
         'pkmn:isOverworld true ; pkmn:overworldEffect "Finds items."',
     ],
 )

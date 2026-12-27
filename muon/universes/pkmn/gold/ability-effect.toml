@@ -132,7 +132,7 @@ probability = 33
 trigger = "on_hit"
 target = "foe"
 inflictsCondition = ["paralysis"]
-triggeredBy = ["contact"]
+requires = [{ id = "contact", role = "move" }]
 introducedIn = "generation-iii"
 lastValidIn = "generation-iii"
 
@@ -142,7 +142,7 @@ probability = 30
 trigger = "on_hit"
 target = "foe"
 inflictsCondition = ["paralysis"]
-triggeredBy = ["contact"]
+requires = [{ id = "contact", role = "move" }]
 introducedIn = "generation-iv"
 
 [[owner.record]]
@@ -162,7 +162,7 @@ hpChange = -0.0625
 hpBasis = "max_hp"
 trigger = "on_hit"
 target = "foe"
-triggeredBy = ["contact"]
+requires = [{ id = "contact", role = "move" }]
 introducedIn = "generation-iii"
 lastValidIn = "generation-iii"
 
@@ -172,7 +172,7 @@ hpChange = -0.125
 hpBasis = "max_hp"
 trigger = "on_hit"
 target = "foe"
-triggeredBy = ["contact"]
+requires = [{ id = "contact", role = "move" }]
 introducedIn = "generation-iv"
 
 [[owner]]
@@ -185,7 +185,7 @@ setsType = ["flying"]
 powerMultiplier = 1.3
 trigger = "on_attack"
 target = "move"
-triggeredBy = ["normal"]
+requires = [{ id = "normal", role = "move" }]
 introducedIn = "generation-vi"
 lastValidIn = "generation-vi"
 
@@ -195,7 +195,7 @@ setsType = ["flying"]
 powerMultiplier = 1.2
 trigger = "on_attack"
 target = "move"
-triggeredBy = ["normal"]
+requires = [{ id = "normal", role = "move" }]
 introducedIn = "generation-vii"
 
 [[owner]]
@@ -256,7 +256,7 @@ statMultiplier = 0.5
 affectsStat = ["attack", "special-attack"]
 trigger = "on_hit"
 target = "foe"
-triggeredBy = ["fire", "ice"]
+requires = [{ id = "fire", role = "move" }, { id = "ice", role = "move" }]
 introducedIn = "generation-iii"
 
 [[owner.record.alternative]]
@@ -273,7 +273,7 @@ statMultiplier = 0.8
 affectsStat = ["accuracy"]
 trigger = "passive"
 target = "foe"
-triggeredBy = ["sandstorm"]
+requires = [{ id = "sandstorm", role = "field" }]
 introducedIn = "generation-iii"
 
 [[owner.record.alternative]]
@@ -327,12 +327,12 @@ note = "Max Guard and held items are exceptions."
 class = "AbilityEffect"
 isProtectable = false
 trigger = "on_attack"
-triggeredBy = ["contact"]
+requires = [{ id = "contact", role = "move" }]
 introducedIn = "generation-viii"
 
 [[owner]]
 id = "poison-heal"
-note = "`triggeredBy` takes no status condition, so poison is in `condition`."
+note = "Poison and Badly Poisoned both heal the holder, so they are 2 targets of 1 role."
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -341,7 +341,7 @@ hpBasis = "max_hp"
 restoresStat = ["hp"]
 trigger = "end_of_turn"
 target = "self"
-condition = "The holder is poisoned or badly poisoned."
+requires = [{ id = "poison", class = "StatusCondition", role = "self" }, { id = "badly-poisoned", role = "self" }]
 introducedIn = "generation-iv"
 
 [[owner]]
