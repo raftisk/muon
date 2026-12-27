@@ -22,10 +22,15 @@ class JobModel(BaseModel):
 
 
 class EdgeSlice(JobModel):
-    """1 edge the model fills. `edge_properties` are the IRIs of the properties it carries."""
+    """1 edge the model fills. `edge_properties` are the IRIs of the properties it carries.
+
+    `property_values` maps such an IRI to the values the form offers. A property with no
+    entry offers all of them.
+    """
 
     property_iri: str
     edge_properties: tuple[str, ...] = ()
+    property_values: Mapping[str, tuple[str, ...]] = {}
 
 
 class ClassSlice(JobModel):

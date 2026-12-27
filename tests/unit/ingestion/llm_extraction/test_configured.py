@@ -13,8 +13,10 @@ from muon.ingestion.batch import NodeRecord
 from muon.ingestion.llm_extraction.configured import ConfiguredJob, build_job
 from muon.ingestion.llm_extraction.gold import load_gold_set
 from muon.ingestion.llm_extraction.job import (
+    ClassSlice,
     EdgeSlice,
     JobError,
+    SliceSpec,
     SubjectFact,
     SubjectText,
     TextSection,
@@ -22,7 +24,13 @@ from muon.ingestion.llm_extraction.job import (
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.prompt import build_system_message
 from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job, run_direct
-from muon.ingestion.llm_extraction.slice import SliceSources, build_slice, load_slice_sources
+from muon.ingestion.llm_extraction.slice import (
+    SliceError,
+    SliceSources,
+    TargetKind,
+    build_slice,
+    load_slice_sources,
+)
 from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
 from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
@@ -147,12 +155,12 @@ def build_text(rune_id: str = "fehu", *paths: tuple[str, ...]) -> SubjectText:
     )
 
 
-def write_ontology(root: Path, tbox: str = TBOX) -> Path:
+def write_ontology(root: Path, tbox: str = TBOX, shapes: str = SHAPES) -> Path:
     shutil.copytree(DEFAULT_ONTOLOGY_DIR / "core", root / "core")
     for folder, name, text in (
         ("universes", f"{UNIVERSE}.ttl", tbox),
         ("individuals", f"{UNIVERSE}.ttl", ABOX),
-        ("shapes", f"{UNIVERSE}.shacl.ttl", SHAPES),
+        ("shapes", f"{UNIVERSE}.shacl.ttl", shapes),
     ):
         (root / folder).mkdir()
         (root / folder / name).write_text(text, encoding="utf-8")
@@ -178,6 +186,64 @@ async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob
     artifact = read_artifact(folder, "fehu")
     assert artifact is not None
     return prepared, artifact
+
+
+PAIRED_TBOX = (
+    TBOX
+    + """
+r:sort a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:label "sort"@en ; skos:definition "How runes pair."@en .
+"""
+)
+PAIRED_SHAPES = (
+    SHAPES
+    + """
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+rs:P1_Sort a sh:NodeShape ;
+    sh:or (
+        [ sh:property [ sh:path r:sort ; sh:in ( "above" "below" ) ] ;
+          sh:property [ sh:path rdf:object ; sh:class r:Rune ] ]
+        [ sh:property [ sh:path r:sort ; sh:in ( "during" ) ] ;
+          sh:property [ sh:path rdf:object ; sh:class r:Age ] ]
+    ) .
+"""
+)
+
+
+def build_paired_spec(*values: str) -> SliceSpec:
+    edge = EdgeSlice(
+        property_iri=NS + "pairsWith",
+        edge_properties=(NS + "sort",),
+        property_values={NS + "sort": values},
+    )
+    return SliceSpec(classes=(ClassSlice(class_iri=NS + "Boon", edges=(edge,)),))
+
+
+@pytest.fixture(scope="module")
+def paired_sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
+    root = write_ontology(tmp_path_factory.mktemp("paired"), PAIRED_TBOX, PAIRED_SHAPES)
+    return load_slice_sources(root, UNIVERSE)
+
+
+def test_the_shapes_of_any_universe_give_groups(paired_sources: SliceSources) -> None:
+    tbox_ranges = paired_sources.model.ranges
+    ranges = {**tbox_ranges, NS + "pairsWith": frozenset({NS + "Rune", NS + "Age"})}
+    model = replace(paired_sources.model, ranges=ranges)
+
+    (edge,) = (
+        build_slice(build_paired_spec(), replace(paired_sources, model=model)).classes[0].edges
+    )
+
+    assert [(group.values, group.targets.kind) for group in edge.groups] == [
+        (("above", "below"), TargetKind.NAME),
+        (("during",), TargetKind.ABOX),
+    ]
+
+
+@pytest.mark.parametrize("value", ["beside", "during"])
+def test_a_value_with_no_target_raises(paired_sources: SliceSources, value: str) -> None:
+    with pytest.raises(SliceError, match=value):
+        build_slice(build_paired_spec("above", value), paired_sources)
 
 
 def test_an_input_holds_the_wanted_sections_and_inherited_facts(sources: SliceSources) -> None:

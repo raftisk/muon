@@ -6,6 +6,8 @@ holds no description: the prompt has the notes, and a docstring on a form model 
 """
 
 from collections.abc import Iterator, Mapping
+from functools import reduce
+from operator import or_
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -13,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from muon.ingestion.llm_extraction.slice import (
     ClassTerm,
     EdgeTerm,
+    LinkGroup,
     PropertyTerm,
     SchemaSlice,
     TargetKind,
@@ -104,15 +107,38 @@ def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:
 
 def build_edge_field(class_name: str, edge: EdgeTerm) -> tuple[Any, Any]:
     """Return a list of links, or a single link that may be null."""
-    prefix = f"{class_name}{edge.name[:1].upper()}{edge.name[1:]}"
-    link_type: Any = build_target_type(prefix, edge.targets)
-    if edge.edge_properties:
-        fields: FieldDefinitions = {TARGET_FIELD: (link_type, Field())}
+    prefix = f"{class_name}{capitalize_first(edge.name)}"
+    link_type: Any
+    if edge.groups:
+        link_type = reduce(or_, [build_group_model(prefix, edge, group) for group in edge.groups])
+    elif edge.edge_properties:
+        fields: FieldDefinitions = {
+            TARGET_FIELD: (build_target_type(prefix, edge.targets), Field())
+        }
         for term in edge.edge_properties:
             fields[term.name] = build_property_field(term)
         link_type = build_closed_model(f"{prefix}Link", fields)
+    else:
+        link_type = build_target_type(prefix, edge.targets)
     field_type: Any = list[link_type] if edge.is_list else link_type | None
     return field_type, Field()
+
+
+def build_group_model(prefix: str, edge: EdgeTerm, group: LinkGroup) -> type[BaseModel]:
+    """Return the link of 1 group: its targets, and its values, which cannot be null."""
+    name = f"{prefix}{capitalize_first(group.values[0])}"
+    fields: FieldDefinitions = {TARGET_FIELD: (build_target_type(name, group.targets), Field())}
+    for term in edge.edge_properties:
+        fields[term.name] = (
+            (Literal[group.values], Field())
+            if term.name == group.property_name
+            else build_property_field(term)
+        )
+    return build_closed_model(f"{name}Link", fields)
+
+
+def capitalize_first(name: str) -> str:
+    return name[:1].upper() + name[1:]
 
 
 def build_target_type(prefix: str, targets: TargetSet) -> Any:

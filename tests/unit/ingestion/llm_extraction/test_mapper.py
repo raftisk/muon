@@ -17,12 +17,14 @@ from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
     ExtractionState,
     MapTools,
+    RecordMapper,
     decide_state,
     format_extracted_by,
     map_draft,
 )
 from muon.ingestion.llm_extraction.run import PreparedJob
 from tests.unit.ingestion.llm_extraction.feebas_job import (
+    BERRY,
     FROM_SPECIES,
     INTRODUCED_IN,
     ITEM,
@@ -103,7 +105,7 @@ def test_an_abox_id_resolves_in_a_mixed_range(
     draft_model: type[BaseModel], prepared: PreparedJob
 ) -> None:
     answer = copy.deepcopy(WORKED_EXAMPLE)
-    answer["Evolution"][0]["requires"] = [{"target": {"abox_id": "water"}, "role": "partyType"}]
+    answer["Evolution"][0]["requires"] = [{"target": "water", "role": "partyType"}]
 
     mapped = run_mapper(draft_model, prepared, answer)
 
@@ -128,7 +130,7 @@ def test_an_ambiguous_name_drops_the_record_and_lists_both(
     draft_model: type[BaseModel], prepared: PreparedJob
 ) -> None:
     job = FeebasJob()
-    job.reference_index.nodes += (build_stub(PKMN + "Berry", "Prism Scale"),)
+    job.reference_index.nodes += (build_stub(BERRY, "Prism Scale"),)
 
     mapped = run_mapper(draft_model, prepared, WORKED_EXAMPLE, job)
 
@@ -282,10 +284,29 @@ def test_a_choice_with_a_class_maps_to_that_node_only(
 ) -> None:
     answer = copy.deepcopy(WORKED_EXAMPLE)
     answer["Evolution"][0]["requires"] = [
-        {"target": {"abox_id": "Type:poison"}, "role": "partyType"}
+        {"target": {"abox_id": "StatusCondition:poison"}, "role": "self"}
     ]
 
     mapped = run_mapper(draft_model, prepared, answer)
 
     ends = [edge.end for edge in mapped.records[0].edges if edge.property_iri == REQUIRES]
-    assert ends == [NodeRef(class_iri=PKMN + "Type", id="poison")]
+    assert ends == [NodeRef(class_iri=PKMN + "StatusCondition", id="poison")]
+
+
+@pytest.mark.parametrize(
+    ("target", "class_name"), [({"name": "Psychic"}, "Move"), ({"abox_id": "psychic"}, "Type")]
+)
+def test_a_name_and_a_choice_of_the_same_word_give_their_own_node(
+    draft_model: type[BaseModel], prepared: PreparedJob, target: dict[str, str], class_name: str
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [{"target": target, "role": "move"}]
+    draft = draft_model.model_validate_json(json.dumps(answer))
+    job = FeebasJob()
+    job.reference_index.nodes += (build_stub(PKMN + "Move", "Psychic"),)
+    mapper = RecordMapper(job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP))
+
+    record = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
+
+    ends = [link.target for link in record.links if link.property_iri == REQUIRES]
+    assert ends == [NodeRef(class_iri=PKMN + class_name, id="psychic")]

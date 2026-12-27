@@ -32,6 +32,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
     FeebasJob,
 )
 from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_EFFECT, ABILITY_SLICE_SPEC
+from tests.unit.ingestion.llm_extraction.link_specs import ABILITY_LINK_SPEC
 
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
@@ -218,6 +219,37 @@ def test_a_range_with_both_kinds_of_leaf_takes_either(sources: SliceSources) -> 
     assert PKMN + "Berry" in edge.targets.range_classes
 
 
+def read_link_term(sources: SliceSources) -> EdgeTerm:
+    return build_slice(ABILITY_LINK_SPEC, sources).classes[0].edges[0]
+
+
+def test_the_5_roles_of_an_effect_give_3_groups(sources: SliceSources) -> None:
+    groups = {group.values: group.targets for group in read_link_term(sources).groups}
+
+    assert {values: len(targets.choices) for values, targets in groups.items()} == {
+        ("move",): 41,
+        ("field",): 28,
+        ("ally", "foe", "self"): 55,
+    }
+
+
+def test_the_groups_show_no_class_outside_the_offered_roles(sources: SliceSources) -> None:
+    text = render_slice_text(build_slice(ABILITY_LINK_SPEC, sources))
+
+    assert "  - role move: a choice, or a name of: Move\n" in text
+    assert "  - role field: a choice\n" in text
+    assert "  - role ally, foe, self: a choice, or a name of: Ability, Item, PokemonSpecies" in text
+    assert "Location" not in text
+    assert "Berry" not in text
+
+
+def test_a_job_that_declares_no_value_gets_every_role(sources: SliceSources) -> None:
+    groups = read_edge_term(sources, REQUIRES).groups
+
+    assert len([value for group in groups for value in group.values]) == ROLE_COUNT
+    assert ("fieldItem", "hold", "use") in [group.values for group in groups]
+
+
 def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: SliceSources) -> None:
     text = render_slice_text(build_slice(FeebasJob.slice_spec, sources))
 
@@ -227,7 +259,7 @@ def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: Slic
     assert "- introducedIn (choice): " in text
     assert "- requires (list, each a choice, or a name of: " in text
     assert "generation-v" not in text
-    assert "tradedFor" not in text
+    assert "aurora-veil" not in text
 
 
 def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:

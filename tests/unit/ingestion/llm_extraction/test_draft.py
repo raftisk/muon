@@ -1,9 +1,10 @@
+import copy
 import json
 from collections.abc import Mapping
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
 from muon.ingestion.llm_extraction.draft import (
@@ -22,6 +23,7 @@ from muon.ingestion.llm_extraction.slice import (
 )
 from muon.llm.batch import build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
+from tests.unit.ingestion.llm_extraction.link_specs import ABILITY_LINK_SPEC
 
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
@@ -115,11 +117,20 @@ def test_an_optional_value_is_nullable(schema: Mapping[str, Any]) -> None:
     assert "default" not in minimum
 
 
-def test_the_role_is_an_enum_of_every_role(schema: Mapping[str, Any]) -> None:
-    link = resolve(schema, read_record_schema(schema)["properties"]["requires"]["items"])
-    role = link["properties"]["role"]["anyOf"][0]
+def list_group_links(schema: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    items = read_record_schema(schema)["properties"]["requires"]["items"]
+    return [resolve(schema, link) for link in items["anyOf"]]
 
-    assert len(role["enum"]) == ROLE_COUNT
+
+def list_roles(link: Mapping[str, Any]) -> list[str]:
+    role = link["properties"]["role"]
+    return role["enum"] if "enum" in role else [role["const"]]
+
+
+def test_every_role_is_in_1_link_and_cannot_be_null(schema: Mapping[str, Any]) -> None:
+    roles = [role for link in list_group_links(schema) for role in list_roles(link)]
+
+    assert len(roles) == len(set(roles)) == ROLE_COUNT
 
 
 def test_an_abox_target_is_an_enum_and_a_name_target_an_object(
@@ -134,10 +145,29 @@ def test_an_abox_target_is_an_enum_and_a_name_target_an_object(
 
 
 def test_a_mixed_target_is_a_choice_of_both(schema: Mapping[str, Any]) -> None:
-    link = resolve(schema, read_record_schema(schema)["properties"]["requires"]["items"])
+    (link,) = [link for link in list_group_links(schema) if "self" in list_roles(link)]
     choices = [resolve(schema, choice) for choice in link["properties"]["target"]["anyOf"]]
 
     assert [set(choice["properties"]) for choice in choices] == [{"abox_id"}, {"name"}]
+
+
+@pytest.mark.parametrize(
+    ("role", "target"), [("field", "fire"), ("holder", {"name": "Prism Scale"})]
+)
+def test_a_role_with_a_foreign_target_or_no_role_of_the_shapes_fails_the_form(
+    draft_model: type[BaseModel], role: str, target: object
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [{"target": target, "role": role}]
+
+    with pytest.raises(ValidationError):
+        draft_model.model_validate_json(json.dumps(answer))
+
+
+def test_the_form_with_both_edges_of_the_ability_entry_is_within_strict_limits() -> None:
+    sources = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
+
+    build_draft_schema(build_draft_model(build_slice(ABILITY_LINK_SPEC, sources)))
 
 
 def list_keys(node: object) -> set[str]:

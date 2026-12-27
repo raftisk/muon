@@ -3,6 +3,7 @@
 Map: `build_slice` resolves every term. A term shows its note, which is the
 `skos:scopeNote` or else the `skos:definition`. `read_class_shapes` gives the property
 shapes of a class, which limit the values, the range and the number of targets of a term.
+`build_link_groups` pairs the values of an edge property with their targets.
 `render_slice_text` writes the slice for the prompt, without the allowed values.
 """
 
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.collection import Collection
-from rdflib.namespace import SH, SKOS, XSD
+from rdflib.namespace import RDF, SH, SKOS, XSD
 from rdflib.term import Node
 
 from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef
@@ -106,8 +107,18 @@ class TargetSet:
 
 
 @dataclass(frozen=True)
+class LinkGroup:
+    """The values of an edge property that take the same targets."""
+
+    property_name: str
+    values: tuple[str, ...]
+    targets: TargetSet
+
+
+@dataclass(frozen=True)
 class EdgeTerm:
-    """An edge of an owned class."""
+    """An edge of an owned class. `groups` is empty when no shape pairs a property of the
+    edge with its targets."""
 
     iri: str
     name: str
@@ -115,6 +126,7 @@ class EdgeTerm:
     targets: TargetSet
     edge_properties: tuple[PropertyTerm, ...]
     is_list: bool
+    groups: tuple[LinkGroup, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -218,6 +230,15 @@ def build_edge_term(
     range_classes = limit_range(declared, property_shapes, sources.model)
     if not range_classes:
         raise SliceError(f"Edge {edge.property_iri} has no target class that its shapes allow")
+    groups = build_link_groups(edge, range_classes, sources)
+    if groups:
+        range_classes = frozenset().union(*(group.targets.range_classes for group in groups))
+        paired = groups[0].property_name
+        values = tuple(sorted(value for group in groups for value in group.values))
+        enums = {
+            **enums,
+            **{iri: values for iri in edge.edge_properties if extract_local_name(iri) == paired},
+        }
     return EdgeTerm(
         iri=edge.property_iri,
         name=extract_local_name(edge.property_iri),
@@ -228,7 +249,100 @@ def build_edge_term(
             for property_iri in edge.edge_properties
         ),
         is_list=not is_single(property_shapes),
+        groups=groups,
     )
+
+
+def build_link_groups(
+    edge: EdgeSlice, range_classes: frozenset[str], sources: SliceSources
+) -> tuple[LinkGroup, ...]:
+    """Return the values of the paired property of `edge`, grouped by their targets.
+
+    Raises `SliceError` when the edge has 2 paired properties or a declared value cannot
+    be offered with a target.
+    """
+    groups: tuple[LinkGroup, ...] = ()
+    for property_iri in edge.edge_properties:
+        branches = read_value_targets(sources.shapes, property_iri)
+        declared = frozenset(edge.property_values.get(property_iri, ()))
+        if not branches:
+            if declared:
+                raise SliceError(
+                    f"Edge {edge.property_iri}: no shape pairs {property_iri} with targets, "
+                    f"so its values cannot be limited: {NAME_SEPARATOR.join(sorted(declared))}"
+                )
+            continue
+        if groups:
+            raise SliceError(f"Edge {edge.property_iri} has 2 properties paired with targets")
+        groups = group_values(edge, property_iri, branches, range_classes, sources)
+    return groups
+
+
+def group_values(
+    edge: EdgeSlice,
+    property_iri: str,
+    branches: Sequence[tuple[frozenset[str], frozenset[str]]],
+    range_classes: frozenset[str],
+    sources: SliceSources,
+) -> tuple[LinkGroup, ...]:
+    declared = frozenset(edge.property_values.get(property_iri, ()))
+    values_by_range: dict[frozenset[str], set[str]] = {}
+    for values, classes in branches:
+        offered = values & declared if declared else values
+        allowed = expand_subclasses(classes, sources.model) & range_classes
+        if offered and allowed:
+            values_by_range.setdefault(allowed, set()).update(offered)
+    lost = declared - frozenset().union(*values_by_range.values())
+    if lost:
+        raise SliceError(
+            f"Edge {edge.property_iri}: {property_iri} has no target for the value "
+            f"{NAME_SEPARATOR.join(sorted(lost))}"
+        )
+    return tuple(
+        LinkGroup(
+            property_name=extract_local_name(property_iri),
+            values=tuple(sorted(values)),
+            targets=build_target_set(allowed, sources),
+        )
+        for allowed, values in values_by_range.items()
+    )
+
+
+def read_value_targets(
+    shapes: Graph, property_iri: str
+) -> tuple[tuple[frozenset[str], frozenset[str]], ...]:
+    """Return the values and target classes of each branch that pairs them.
+
+    A node shape counts when every branch of its `sh:or` limits `property_iri` with `sh:in`
+    and `rdf:object` with classes.
+    """
+    pairs: list[tuple[frozenset[str], frozenset[str]]] = []
+    for node_shape, list_node in sorted(shapes.subject_objects(SH["or"])):
+        if (node_shape, RDF.type, SH.NodeShape) not in shapes:
+            continue
+        branches = [
+            read_branch_pair(shapes, branch, property_iri)
+            for branch in Collection(shapes, list_node)
+        ]
+        found = [pair for pair in branches if pair is not None]
+        if len(found) == len(branches):
+            pairs += found
+    return tuple(pairs)
+
+
+def read_branch_pair(
+    shapes: Graph, branch: Node, property_iri: str
+) -> tuple[frozenset[str], frozenset[str]] | None:
+    by_path = {
+        shapes.value(property_shape, SH.path): read_property_shape(shapes, property_shape)
+        for property_shape in shapes.objects(branch, SH.property)
+    }
+    valued, targeted = by_path.get(URIRef(property_iri)), by_path.get(RDF.object)
+    if valued is None or targeted is None:
+        return None
+    if valued.allowed_values is None or len(targeted.class_choices) != 1:
+        return None
+    return valued.allowed_values, targeted.class_choices[0]
 
 
 def read_class_note(tbox: Graph, iri: str) -> str:
@@ -408,12 +522,21 @@ def render_class(class_term: ClassTerm) -> str:
         target = describe_target(edge.targets, is_list=edge.is_list)
         lines.append(f"- {edge.name} ({target}): {edge.note}")
         lines += [f"  {render_property(term)}" for term in edge.edge_properties]
+        lines += [f"  {render_group(group)}" for group in edge.groups]
     return "\n".join(lines)
 
 
 def render_property(term: PropertyTerm) -> str:
     value = TYPE_NAMES[term.value_type] if term.enum is None else CHOICE_TYPE_NAME
     return f"- {term.name} ({value}): {term.note}"
+
+
+def render_group(group: LinkGroup) -> str:
+    values = NAME_SEPARATOR.join(group.values)
+    target = describe_target(group.targets, is_list=False)
+    if group.targets.kind is TargetKind.ABOX:
+        target = f"a {target}"
+    return f"- {group.property_name} {values}: {target}"
 
 
 def describe_target(targets: TargetSet, *, is_list: bool) -> str:

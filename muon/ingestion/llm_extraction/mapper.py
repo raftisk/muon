@@ -8,7 +8,7 @@ a null field and its inherited value give 1 id. A record that fails
 a step is dropped with a note. `decide_state` names the outcome.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -229,7 +229,7 @@ class RecordMapper:
         if edge.edge_properties and isinstance(entry, BaseModel):
             properties = read_values(entry, edge.edge_properties, by_iri=False)
             entry = getattr(entry, TARGET_FIELD)
-        value, matches = self.find_targets(edge.targets, entry)
+        value, matches = self.find_targets(select_targets(edge, properties), entry)
         if len(matches) != 1:
             found = ", ".join(f"{node.class_iri} {node.id}" for node in matches)
             cause = f"the name matches {len(matches)} nodes: {found}" if matches else "unknown"
@@ -242,7 +242,9 @@ class RecordMapper:
         """Return the drafted value and a name-only stub per node it may refer to."""
         name = getattr(entry, NAME_FIELD, None)
         if name is not None:
-            return name, self.job.reference_index.resolve(targets.range_classes, name)
+            index = self.job.reference_index
+            matches = index.resolve(targets.name_classes, name)
+            return name, matches or index.resolve(targets.range_classes, name)
         text = entry if isinstance(entry, str) else getattr(entry, ABOX_ID_FIELD)
         refs = {choice.node_ref for choice in targets.choices if choice.text == text}
         matches = tuple(
@@ -272,6 +274,14 @@ class RecordMapper:
             for link in resolved.links
         )
         return MappedRecord(node=node, edges=edges, quote=resolved.quote)
+
+
+def select_targets(edge: EdgeTerm, properties: Mapping[str, PropertyValue]) -> TargetSet:
+    """Return the targets of the group of the drafted value, or of the edge with no group."""
+    for group in edge.groups:
+        if properties.get(group.property_name) in group.values:
+            return group.targets
+    return edge.targets
 
 
 def fill_inherited(
