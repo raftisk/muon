@@ -8,8 +8,8 @@ broken entry costs no model call. `ConfiguredJob` builds the ids and the batches
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.job import (
@@ -42,11 +42,15 @@ ID_HASH_LENGTH = 8
 
 @dataclass(frozen=True)
 class JobInputs:
-    """What the source of an entry gives its job. `build_index` reads every page, so it is
-    called only when a target takes names."""
+    """What the source and the plugin give the job of an entry.
+
+    `build_index` reads every page, so it is called only when a target takes names. `notes`
+    are the extraction notes by local name.
+    """
 
     texts: Sequence[SubjectText]
     build_index: Callable[[], ReferenceIndex] | None = None
+    notes: Mapping[str, str] = field(default_factory=dict)
 
 
 class NoReferenceIndex:
@@ -118,7 +122,9 @@ def build_job(
 ) -> ConfiguredJob:
     """Build the job of an entry. Raises `JobError` or `SliceError` for a broken one."""
     namespace = manifest.namespace
-    spec = build_slice_spec(entry, sources, namespace)
+    spec = build_slice_spec(entry, sources, namespace).model_copy(
+        update={"notes": resolve_notes(entry, sources, namespace, inputs.notes)}
+    )
     reference_index = build_index(entry, spec, sources, inputs)
     link_iri = resolve_term(entry.link, entry, sources, namespace)
     if link_iri not in sources.model.object_properties:
@@ -149,6 +155,13 @@ def resolve_term(name: str, entry: ExtractionEntry, sources: SliceSources, names
         if iri in declared:
             return iri
     raise build_entry_error(entry, f"the ontology has no term {name!r}")
+
+
+def resolve_notes(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str, notes: Mapping[str, str]
+) -> Mapping[str, str]:
+    """Return the notes by term IRI. Raises `JobError` for a name the ontology lacks."""
+    return {resolve_term(name, entry, sources, namespace): text for name, text in notes.items()}
 
 
 def build_slice_spec(entry: ExtractionEntry, sources: SliceSources, namespace: str) -> SliceSpec:

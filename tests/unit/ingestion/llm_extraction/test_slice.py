@@ -1,10 +1,11 @@
+from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
 from rdflib import Graph, URIRef
 from rdflib.namespace import SKOS
 
-from muon.config import DEFAULT_ONTOLOGY_DIR
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
@@ -24,6 +25,7 @@ from muon.ingestion.llm_extraction.slice import (
     read_class_shapes,
     render_slice_text,
 )
+from muon.plugins import read_extraction_notes, read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import (
     FROM_SPECIES,
     INTRODUCED_IN,
@@ -102,23 +104,32 @@ def test_an_undeclared_edge_property_is_named(sources: SliceSources) -> None:
         check_job(job, sources.model)
 
 
-def test_a_property_shows_its_scope_note_or_else_its_definition(sources: SliceSources) -> None:
-    term = read_effect_term(sources, "probability")
-    plain = read_effect_term(sources, "statStages")
-
-    assert term.note == str(sources.tbox.value(URIRef(term.iri), SKOS.scopeNote))
-    assert plain.note == str(sources.tbox.value(URIRef(plain.iri), SKOS.definition))
+def read_notes() -> Mapping[str, str]:
+    folder = DEFAULT_UNIVERSES_DIR / "pkmn"
+    notes = read_extraction_notes(folder, read_manifest(folder))
+    return {PKMN + name: note for name, note in notes.items()}
 
 
-def test_a_class_shows_its_definition_then_its_scope_note(sources: SliceSources) -> None:
-    class_iri = URIRef(ABILITY_EFFECT)
-    note = build_slice(ABILITY_SLICE_SPEC, sources).classes[0].note
+def test_a_property_shows_its_extraction_note_or_else_its_definition(
+    sources: SliceSources,
+) -> None:
+    notes = read_notes()
+    spec = ABILITY_SLICE_SPEC.model_copy(update={"notes": notes})
+    terms = {term.name: term for term in build_slice(spec, sources).classes[0].properties}
 
-    definition, scope_note = (
-        str(sources.tbox.value(class_iri, annotation))
-        for annotation in (SKOS.definition, SKOS.scopeNote)
-    )
-    assert note == f"{definition}\n{scope_note}"
+    plain = URIRef(terms["statStages"].iri)
+    assert terms["probability"].note == notes[PKMN + "probability"]
+    assert terms["statStages"].note == str(sources.tbox.value(plain, SKOS.definition))
+
+
+def test_a_class_shows_its_definition_then_its_extraction_note(sources: SliceSources) -> None:
+    notes = read_notes()
+    spec = ABILITY_SLICE_SPEC.model_copy(update={"notes": notes})
+
+    note = build_slice(spec, sources).classes[0].note
+
+    definition = sources.tbox.value(URIRef(ABILITY_EFFECT), SKOS.definition)
+    assert note == f"{definition}\n{notes[ABILITY_EFFECT]}"
 
 
 def test_the_values_of_a_property_come_from_the_shapes_of_its_class(

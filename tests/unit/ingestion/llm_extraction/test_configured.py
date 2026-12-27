@@ -2,7 +2,7 @@
 
 import json
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -42,7 +42,12 @@ from muon.ingestion.llm_extraction.slice import (
 )
 from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
-from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
+from muon.plugins import (
+    ExtractionEntry,
+    UniverseManifest,
+    read_extraction_notes,
+    read_manifest,
+)
 from muon.validation.projection import build_projection_rules, project_batch
 from muon.validation.shapes import run_shapes, select_shapes
 from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex
@@ -87,12 +92,12 @@ r:knownSince a owl:ObjectProperty ; rdfs:range r:Age ;
     rdfs:label "known since"@en ; skos:definition "The first age."@en .
 r:luck a owl:DatatypeProperty ; rdfs:domain r:Boon ; rdfs:range xsd:integer ;
     rdfs:label "luck"@en ; skos:definition "Luck gained."@en ;
-    skos:scopeNote "Points, not percent."@en .
+    skos:scopeNote "For readers of luck."@en .
 r:pain a owl:DatatypeProperty ; rdfs:domain r:Curse ; rdfs:range xsd:integer ;
     rdfs:label "pain"@en ; skos:definition "Pain caused."@en .
 r:weight a owl:DatatypeProperty ; rdfs:domain r:Rune ; rdfs:range xsd:integer ;
     rdfs:label "weight"@en ; skos:definition "Weight in grams."@en ;
-    skos:scopeNote "Without the box."@en .
+    skos:scopeNote "For readers of weight."@en .
 r:pairsWith a owl:ObjectProperty ; rdfs:domain r:Boon ; rdfs:range r:Rune ;
     rdfs:label "pairs with"@en ; skos:definition "A second rune."@en .
 """
@@ -183,9 +188,18 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
     return load_slice_sources(write_ontology(tmp_path_factory.mktemp("runes")), UNIVERSE)
 
 
-def build_rune_job(sources: SliceSources, *texts: SubjectText, **changes: Any) -> ConfiguredJob:
+NOTES = {"luck": "Points, not percent.", "weight": "Without the box."}
+
+
+def build_rune_job(
+    sources: SliceSources,
+    *texts: SubjectText,
+    notes: Mapping[str, str] = NOTES,
+    **changes: Any,
+) -> ConfiguredJob:
     entry = ENTRY.model_copy(update=changes)
-    return build_job(entry, MANIFEST, sources, JobInputs(texts or (build_text(),)))
+    inputs = JobInputs(texts or (build_text(),), notes=notes)
+    return build_job(entry, MANIFEST, sources, inputs)
 
 
 async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob, Artifact]:
@@ -383,22 +397,31 @@ def test_2_subjects_with_1_id_raise(sources: SliceSources) -> None:
         build_rune_job(sources, build_text(), build_text())
 
 
-@pytest.mark.parametrize(
-    ("note", "is_changed"), [("Points, not percent.", True), ("Without the box.", False)]
-)
+def label_rune_prompt(sources: SliceSources, notes: Mapping[str, str] = NOTES) -> str:
+    return prepare_job(build_rune_job(sources, notes=notes), sources, MANIFEST).prompt_label
+
+
+@pytest.mark.parametrize(("name", "is_changed"), [("luck", True), ("weight", False)])
 def test_only_a_note_of_an_entry_term_changes_the_prompt(
-    sources: SliceSources, tmp_path: Path, note: str, is_changed: bool
+    sources: SliceSources, name: str, is_changed: bool
 ) -> None:
-    changed = load_slice_sources(
-        write_ontology(tmp_path / "ontology", TBOX.replace(note, "Another note.")), UNIVERSE
-    )
+    changed = {**NOTES, name: "Another note."}
 
-    before, after = (
-        prepare_job(build_rune_job(each), each, MANIFEST).prompt_label
-        for each in (sources, changed)
-    )
+    assert (label_rune_prompt(sources) != label_rune_prompt(sources, changed)) is is_changed
 
-    assert (before != after) is is_changed
+
+def test_a_scope_note_of_the_ontology_leaves_the_prompt_as_it_is(
+    sources: SliceSources, tmp_path: Path
+) -> None:
+    tbox = TBOX.replace("For readers of luck.", "Another text.")
+    changed = load_slice_sources(write_ontology(tmp_path / "ontology", tbox), UNIVERSE)
+
+    assert label_rune_prompt(sources) == label_rune_prompt(changed)
+
+
+def test_a_note_for_an_unknown_term_stops_the_job(sources: SliceSources) -> None:
+    with pytest.raises(JobError, match="no term 'lack'"):
+        build_rune_job(sources, notes={"lack": "Text."})
 
 
 def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
@@ -414,7 +437,8 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
         sections=tuple(TextSection(path=path, text="text") for path in paths),
     )
 
-    inputs = JobInputs((text,), lambda: DictReferenceIndex(()))
+    notes = read_extraction_notes(folder, manifest)
+    inputs = JobInputs((text,), lambda: DictReferenceIndex(()), notes)
     job = build_job(entry, manifest, pkmn, inputs)
     prepared = prepare_job(job, pkmn, manifest)
 

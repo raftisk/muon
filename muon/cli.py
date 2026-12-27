@@ -216,6 +216,7 @@ from muon.plugins import (
     UniversePlugin,
     UniverseRegistry,
     discover_universes,
+    read_extraction_notes,
 )
 from muon.prompts import PromptError
 from muon.retrieval.context import (
@@ -1638,7 +1639,8 @@ def find_text_reader(entry: ExtractionEntry) -> TextReader:
 
 
 def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> ExtractTarget:
-    manifest = load_plugin(settings, arguments.universe).manifest
+    plugin = load_plugin(settings, arguments.universe)
+    manifest = plugin.manifest
     entry = find_extraction_entry(manifest, arguments.entry)
     data_dir = PROJECT_ROOT / "data"
     ontology_dir = settings.ontology.ontology_dir
@@ -1646,7 +1648,8 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     sources = load_slice_sources(ontology_dir, manifest.prefix)
     builder = REFERENCE_INDEX_BUILDERS.get(entry.source)
     index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
-    job = build_job(entry, manifest, sources, JobInputs(texts, index_builder))
+    notes = read_extraction_notes(plugin.folder, manifest)
+    job = build_job(entry, manifest, sources, JobInputs(texts, index_builder, notes))
     llm_settings = LLMSettings()
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(

@@ -1,7 +1,7 @@
 """The schema slice of a job: its spec resolved against the T-Box, the shapes and the A-Box.
 
-Map: `build_slice` resolves every term. A term shows its note, which is the
-`skos:scopeNote` or else the `skos:definition`. `read_class_shapes` gives the property
+Map: `build_slice` resolves every term. A term shows the note of the slice spec, or else
+its `skos:definition`. `read_class_shapes` gives the property
 shapes of a class, which limit the values, the range and the number of targets of a term.
 `build_link_groups` pairs the values of an edge property with their targets.
 `render_slice_text` writes the slice for the prompt, without the allowed values.
@@ -9,7 +9,7 @@ shapes of a class, which limit the values, the range and the number of targets o
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 
@@ -152,6 +152,7 @@ class SliceSources:
     model: OntologyModel
     shapes: Graph
     abox: GraphBatch
+    notes: Mapping[str, str] = field(default_factory=dict)
 
 
 def load_slice_sources(ontology_dir: Path, universe: str) -> SliceSources:
@@ -168,6 +169,7 @@ def load_slice_sources(ontology_dir: Path, universe: str) -> SliceSources:
 def build_slice(spec: SliceSpec, sources: SliceSources) -> SchemaSlice:
     """Resolve every term of `spec`. Raises `SliceError` at the first one that cannot be."""
     enums = read_enum_values(sources.shapes)
+    sources = replace(sources, notes=spec.notes)
     return SchemaSlice(
         universe=sources.model.universe,
         classes=tuple(
@@ -185,7 +187,7 @@ def build_class_term(
     return ClassTerm(
         iri=class_slice.class_iri,
         name=extract_local_name(class_slice.class_iri),
-        note=read_class_note(sources.tbox, class_slice.class_iri),
+        note=read_class_note(sources, class_slice.class_iri),
         properties=tuple(
             build_property_term(
                 property_iri, sources, read_allowed_values(class_shapes.get(property_iri, ()))
@@ -202,7 +204,7 @@ def build_class_term(
 def build_property_term(
     property_iri: str, sources: SliceSources, enum: tuple[str, ...] | None
 ) -> PropertyTerm:
-    note = read_note(sources.tbox, property_iri)
+    note = read_note(sources, property_iri)
     range_iri = sources.model.datatype_ranges.get(property_iri)
     value_type = VALUE_TYPES.get(range_iri or "")
     if value_type is None:
@@ -224,7 +226,7 @@ def build_edge_term(
     property_shapes: Sequence[PropertyShape],
     enums: Mapping[str, tuple[str, ...]],
 ) -> EdgeTerm:
-    note = read_note(sources.tbox, edge.property_iri)
+    note = read_note(sources, edge.property_iri)
     declared = sources.model.ranges.get(edge.property_iri)
     if not declared:
         raise SliceError(f"Edge {edge.property_iri} has no rdfs:range")
@@ -347,17 +349,17 @@ def read_branch_pair(
     return valued.allowed_values, targeted.class_choices[0]
 
 
-def read_class_note(tbox: Graph, iri: str) -> str:
-    """Return the definition of a class, followed by its scope note when it has one."""
-    scope_note = read_annotation(tbox, iri, SKOS.scopeNote)
-    definition = read_definition(tbox, iri)
-    return definition if scope_note is None else f"{definition}\n{scope_note}"
+def read_class_note(sources: SliceSources, iri: str) -> str:
+    """Return the definition of a class, followed by its note when it has one."""
+    note = sources.notes.get(iri)
+    definition = read_definition(sources.tbox, iri)
+    return definition if note is None else f"{definition}\n{note}"
 
 
-def read_note(tbox: Graph, iri: str) -> str:
-    """Return the scope note of a property, or its definition when it has none."""
-    scope_note = read_annotation(tbox, iri, SKOS.scopeNote)
-    return read_definition(tbox, iri) if scope_note is None else scope_note
+def read_note(sources: SliceSources, iri: str) -> str:
+    """Return the note of a property, or its definition when it has none."""
+    note = sources.notes.get(iri)
+    return read_definition(sources.tbox, iri) if note is None else note
 
 
 def read_annotation(tbox: Graph, iri: str, annotation: URIRef) -> str | None:

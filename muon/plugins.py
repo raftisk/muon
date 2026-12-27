@@ -19,6 +19,7 @@ from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ont
 
 MANIFEST_FILE_NAME = "universe.toml"
 NOTES_FIELD = "notes"
+EXTRACTION_NOTES_FIELD = "extraction_notes"
 EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 KEY_CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
@@ -146,10 +147,19 @@ class ExtractionEntry(BaseModel):
         return classes
 
 
+class ExtractionNotes(BaseModel):
+    """The contents of the extraction notes file: 1 note per term under its local name."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    notes: dict[str, str]
+
+
 class UniverseManifest(BaseModel):
     """The contents of `universe.toml`.
 
-    `notes` is a path relative to the plugin folder. `evals` is an optional table of eval set
+    `notes` is a path relative to the plugin folder, and so is `extraction_notes`, the file
+    with what the extraction model is told about each term. `evals` is an optional table of eval set
     name to the path of its question file, relative to the plugin folder. `attribution` is
     the credit line an answer prints when it cites text from the universe's source.
     `namespace` and `shapes_namespace` are the IRI prefixes of the universe T-Box and its
@@ -165,6 +175,7 @@ class UniverseManifest(BaseModel):
     prefix: str
     name: str
     notes: str
+    extraction_notes: str | None = None
     namespace: str
     shapes_namespace: str
     attribution: str | None = None
@@ -285,6 +296,20 @@ def check_plugin_file(folder: Path, field: str, relative_path: str) -> Path:
     return path
 
 
+def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[str, str]:
+    """Return the extraction notes of a plugin by local name, empty when it names no file."""
+    if manifest.extraction_notes is None:
+        return {}
+    path = check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
+    try:
+        raw_notes = tomllib.loads(path.read_text(TEXT_ENCODING))
+        return ExtractionNotes.model_validate(raw_notes).notes
+    except tomllib.TOMLDecodeError as error:
+        raise UniverseError(f"Invalid TOML in {path}: {error}") from error
+    except ValidationError as error:
+        raise UniverseError(f"Invalid extraction notes {path}: {error}") from error
+
+
 def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path) -> UniversePlugin:
     """Check a manifest against its folder and the ontology files, then read its notes."""
     if not UNIVERSE_PREFIX_PATTERN.fullmatch(manifest.prefix):
@@ -298,6 +323,8 @@ def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path
             f"differs from the folder name {folder.name!r}"
         )
     notes_path = check_plugin_file(folder, NOTES_FIELD, manifest.notes)
+    if manifest.extraction_notes is not None:
+        check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
     for relative_path in (manifest.evals or {}).values():
         check_plugin_file(folder, EVALS_FIELD, relative_path)
     try:

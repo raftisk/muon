@@ -44,7 +44,10 @@ class ClassSlice(JobModel):
 
 
 class SliceSpec(JobModel):
+    """`notes` maps a term IRI to what the model is told about it."""
+
     classes: tuple[ClassSlice, ...]
+    notes: Mapping[str, str] = {}
 
 
 class TextSection(JobModel):
