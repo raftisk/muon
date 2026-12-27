@@ -81,10 +81,30 @@ def change_facts(facts: str) -> str:
     return f"ex:change {facts} ."
 
 
+def evolution(facts: str) -> str:
+    """An evolution of Charmander with its species and `facts`."""
+    return (
+        'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
+        f"pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; {facts} ; "
+        f"{IN_FIRST_GENERATION} ."
+    )
+
+
+@pytest.mark.parametrize("facts", ['pkmn:evoTrigger "level"', 'pkmn:condition "in the rain"'])
+def test_evolution_with_a_method_conforms(validate_fixture, facts):
+    assert validate_fixture(BASE + evolution(facts)).conforms
+
+
+def test_evolution_without_a_method_fails(validate_fixture):
+    data = BASE + evolution('pkmn:timeOfDay "day"')
+    assert validate_fixture(data).rule_ids == {"V4"}
+
+
 def test_evolution_with_both_species_conforms(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
-        f"pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; {IN_FIRST_GENERATION} ."
+        "pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; "
+        f'pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).conforms
 
@@ -92,7 +112,7 @@ def test_evolution_with_both_species_conforms(validate_fixture):
 def test_evolution_without_target_species_fails(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
-        f"pkmn:fromSpecies ex:charmander ; {IN_FIRST_GENERATION} ."
+        f'pkmn:fromSpecies ex:charmander ; pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).rule_ids == {"V1"}
 
@@ -101,7 +121,7 @@ def test_evolution_with_two_source_species_fails(validate_fixture):
     data = BASE + (
         'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
         "pkmn:fromSpecies ex:charmander , ex:charmeleon ; pkmn:toSpecies ex:charmeleon ; "
-        f"{IN_FIRST_GENERATION} ."
+        f'pkmn:evoTrigger "level" ; {IN_FIRST_GENERATION} .'
     )
     assert validate_fixture(data).rule_ids == {"V1"}
 
@@ -262,10 +282,7 @@ def test_missing_role_fails(validate_fixture):
     assert validate_fixture(data).rule_ids == {"R1"}
 
 
-EVOLUTION = (
-    'ex:evolution a pkmn:Evolution ; pkmn:id "charmander:charmeleon" ; '
-    f"pkmn:fromSpecies ex:charmander ; pkmn:toSpecies ex:charmeleon ; {IN_FIRST_GENERATION} ."
-)
+EVOLUTION = evolution('pkmn:evoTrigger "level"')
 RAIN = 'ex:rain a pkmn:Weather ; pkmn:id "rain" ; pkmn:introducedIn ex:gen1 .'
 SETTLEMENT = 'ex:town a mo:Settlement ; pkmn:id "town" .'
 ROLE_OWNERS = BASE + EVOLUTION + SETTLEMENT + RAIN + ZEN_MODE + TARGETS["Item"] + TARGETS["Move"]

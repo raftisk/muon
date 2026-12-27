@@ -436,3 +436,15 @@ def test_immunity_to_a_field_condition_conforms(validate_fixture):
         GENERATION_NODE + SANDSTORM + effect(properties, "AbilityEffect", scope=IN_FIRST_GENERATION)
     )
     assert validate_fixture(data).conforms
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        'pkmn:hpChange 0.25 ; pkmn:hpBasis "max_hp"',
+        'pkmn:hpChange 0.25 ; pkmn:hpBasis "max_hp" ; pkmn:restoresStat ex:attack',
+    ],
+    ids=["no-restore", "restores-another-stat"],
+)
+def test_hp_gain_without_restoring_hp_fails(validate_fixture, properties):
+    assert validate_fixture(effects(effect(properties, "ItemEffect"))).rule_ids == {"E5"}

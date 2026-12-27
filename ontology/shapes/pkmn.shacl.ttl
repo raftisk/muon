@@ -1109,6 +1109,21 @@ pkmn-shape:E5_HP a sh:NodeShape ;
                 FILTER (?loss < 0)
             }
         """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has a positive hpChange {?gain} and needs restoresStat to hp."@en ;
+        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?gain WHERE {
+                $this pkmn:hpChange ?gain .
+                FILTER (?gain > 0)
+                FILTER NOT EXISTS {
+                    $this pkmn:restoresStat ?stat .
+                    ?stat pkmn:id "hp" .
+                }
+            }
+        """
     ] .
 
 # R5. An effect on the move itself changes its type, power or damage.
@@ -1255,6 +1270,18 @@ pkmn-shape:V3_EvolutionValues a sh:NodeShape ;
         sh:severity sh:Violation ;
         sh:in ( "male" "female" )
     ] .
+
+# A method with no event and no condition says nothing about how the species evolves.
+pkmn-shape:V4_EvolutionMethod a sh:NodeShape ;
+    sh:name "V4" ;
+    sh:message "An evolution needs evoTrigger or condition."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution ;
+    sh:targetClass pkmn:Evolution ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:evoTrigger ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:condition ; sh:minCount 1 ] ]
+    ) .
 
 # R7. Each formKind fixes the trigger, the causing ability and the REQUIRES roles.
 # The roles arrive on reified edge nodes, so SPARQL constraints check them. E3
