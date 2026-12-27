@@ -31,6 +31,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
     INTRODUCED_IN,
     PKMN,
     REQUIRES,
+    ROLE,
     FeebasJob,
 )
 from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_EFFECT, ABILITY_SLICE_SPEC
@@ -130,6 +131,18 @@ def test_a_class_shows_its_definition_then_its_extraction_note(sources: SliceSou
 
     definition = sources.tbox.value(URIRef(ABILITY_EFFECT), SKOS.definition)
     assert note == f"{definition}\n{notes[ABILITY_EFFECT]}"
+
+
+def test_the_edges_and_their_role_show_their_extraction_notes(sources: SliceSources) -> None:
+    notes = read_notes()
+    spec = ABILITY_LINK_SPEC.model_copy(update={"notes": notes})
+
+    (class_term,) = build_slice(spec, sources).classes
+
+    for edge in class_term.edges:
+        assert edge.note == notes[PKMN + edge.name]
+        assert edge.edge_properties[0].note == notes[ROLE]
+    assert "Skip the details of an effect: exceptions" not in class_term.note
 
 
 def test_the_values_of_a_property_come_from_the_shapes_of_its_class(

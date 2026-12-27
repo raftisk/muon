@@ -9,10 +9,11 @@ Fill the form with the facts the text states about its subject.
 - A statement that something has no effect is not a fact.
 
 # Facts that do not fit
-- Write a record only when its fields state the fact correctly. Never use a field or a value
-  whose meaning is only close.
+- Write a record when its fields can state what happens. A limit that no field holds goes in
+  the field for leftover limits, when the class has one.
+- Never use a field or a value whose meaning is only close.
 - Skip what the class notes tell you to skip. It goes in no list.
-- Add every other fact to unmodelled:
+- Add a fact to unmodelled only when no record states it:
   - quote: the exact passage.
   - missing: what the form cannot state, in 1 sentence.
 - For each unmodelled fact, also add a proposal, unless the class notes list it as text only:
