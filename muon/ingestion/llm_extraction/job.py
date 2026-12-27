@@ -31,6 +31,8 @@ class EdgeSlice(JobModel):
     property_iri: str
     edge_properties: tuple[str, ...] = ()
     property_values: Mapping[str, tuple[str, ...]] = {}
+    # A target that names no node loses its link, and the record stays.
+    can_skip_unknown: bool = False
 
 
 class ClassSlice(JobModel):
@@ -100,7 +102,7 @@ class MappedRecord(JobModel):
 
 
 class MapNote(JobModel):
-    """Why a drafted record was dropped."""
+    """Why a drafted record was dropped, or why 1 of its links was left out."""
 
     class_name: str
     field: str

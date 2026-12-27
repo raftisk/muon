@@ -1,5 +1,6 @@
 import copy
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -306,7 +307,42 @@ def test_a_name_and_a_choice_of_the_same_word_give_their_own_node(
     job.reference_index.nodes += (build_stub(PKMN + "Move", "Psychic"),)
     mapper = RecordMapper(job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP))
 
-    record = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
+    record, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
 
     ends = [link.target for link in record.links if link.property_iri == REQUIRES]
     assert ends == [NodeRef(class_iri=PKMN + class_name, id="psychic")]
+
+
+def allow_skipping(prepared: PreparedJob) -> PreparedJob:
+    """Return the job with `requires` as an edge whose unknown targets are left out."""
+    (class_term,) = prepared.slice_.classes
+    edges = tuple(replace(edge, can_skip_unknown=edge.iri == REQUIRES) for edge in class_term.edges)
+    slice_ = replace(prepared.slice_, classes=(replace(class_term, edges=edges),))
+    return replace(prepared, slice_=slice_)
+
+
+@pytest.mark.parametrize(
+    ("name", "cause"),
+    [
+        ("Moon Pearl", "unknown, link left out"),
+        ("Prism Scale", "the name matches 2 nodes: "),
+    ],
+)
+def test_a_target_with_no_single_node_leaves_its_link_out(
+    draft_model: type[BaseModel], prepared: PreparedJob, name: str, cause: str
+) -> None:
+    job = FeebasJob()
+    if name == "Prism Scale":
+        job.reference_index.nodes += (build_stub(BERRY, name),)
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [{"target": {"name": name}, "role": "hold"}]
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared), answer, job)
+
+    (record,) = mapped.records
+    assert REQUIRES not in {edge.property_iri for edge in record.edges}
+    (note,) = mapped.notes
+    assert (note.field, note.value) == ("requires", name)
+    assert note.cause.startswith(cause)
+    assert note.cause.endswith(", link left out")
+    assert decide_state(mapped, 0) is ExtractionState.PARTIAL

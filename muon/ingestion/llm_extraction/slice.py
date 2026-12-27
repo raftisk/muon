@@ -127,6 +127,7 @@ class EdgeTerm:
     edge_properties: tuple[PropertyTerm, ...]
     is_list: bool
     groups: tuple[LinkGroup, ...] = ()
+    can_skip_unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,7 @@ def build_edge_term(
         ),
         is_list=not is_single(property_shapes),
         groups=groups,
+        can_skip_unknown=edge.can_skip_unknown,
     )
 
 

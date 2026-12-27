@@ -5,7 +5,8 @@ job's reference index and fills in the inherited facts. It joins the records tha
 only in their versions (`merge_versions`), asks the job for each `id` and checks each record
 against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
 a null field and its inherited value give 1 id. A record that fails
-a step is dropped with a note. `decide_state` names the outcome.
+a step is dropped with a note. A target that names no node costs only its link on an edge
+that allows it. `decide_state` names the outcome.
 """
 
 from collections.abc import Mapping, Sequence
@@ -73,6 +74,9 @@ RECORD_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
 REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_IN_TEXT}
 
 
+LEFT_OUT_SUFFIX = ", link left out"
+
+
 class DroppedRecordError(Exception):
     """A drafted record cannot be mapped. `notes` say why."""
 
@@ -138,9 +142,12 @@ def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft
         resolved_records = []
         for drafted in getattr(draft, class_term.name):
             try:
-                resolved_records.append(mapper.resolve_record(class_term, drafted))
+                resolved, left_out = mapper.resolve_record(class_term, drafted)
             except DroppedRecordError as error:
                 notes.extend(error.notes)
+                continue
+            resolved_records.append(resolved)
+            notes.extend(left_out)
         for resolved in mapper.join_versions(resolved_records):
             try:
                 record, targets = mapper.finish_record(class_term.name, resolved)
@@ -176,12 +183,25 @@ class RecordMapper:
         self.extracted_by = tools.extracted_by
         self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
-    def resolve_record(self, class_term: ClassTerm, drafted: BaseModel) -> ResolvedRecord:
-        """Return the record with its targets and inherited facts."""
+    def resolve_record(
+        self, class_term: ClassTerm, drafted: BaseModel
+    ) -> tuple[ResolvedRecord, tuple[MapNote, ...]]:
+        """Return the record with its targets and inherited facts, and a note per link left
+        out."""
         links: list[ResolvedLink] = []
+        left_out: list[MapNote] = []
         for edge in class_term.edges:
             for entry in list_entries(drafted, edge):
-                link, target = self.resolve_link(class_term.name, edge, entry)
+                try:
+                    link, target = self.resolve_link(class_term.name, edge, entry)
+                except DroppedRecordError as error:
+                    if not edge.can_skip_unknown:
+                        raise
+                    left_out.extend(
+                        note.model_copy(update={"cause": note.cause + LEFT_OUT_SUFFIX})
+                        for note in error.notes
+                    )
+                    continue
                 if any(is_same_edge(link, earlier) for earlier in links):
                     cause = "the record lists this target twice"
                     raise build_drop(class_term.name, edge.name, target.id, cause)
@@ -193,7 +213,7 @@ class RecordMapper:
             links=tuple(links),
             quote=getattr(drafted, QUOTE_FIELD),
         )
-        return fill_inherited(resolved, class_term, self.item)
+        return fill_inherited(resolved, class_term, self.item), tuple(left_out)
 
     def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
         fields = self.job.version_range
