@@ -93,11 +93,21 @@ def build_closed_model(name: str, fields: FieldDefinitions) -> type[BaseModel]:
 
 def build_record_model(class_term: ClassTerm) -> type[BaseModel]:
     fields: FieldDefinitions = {QUOTE_FIELD: (str, Field())}
+    # The model writes the fields in this order. Free text comes last: written before the
+    # edges, it takes what an edge should hold.
+    free_text = [term for term in class_term.properties if is_free_text(term)]
     for term in class_term.properties:
-        fields[term.name] = build_property_field(term)
+        if not is_free_text(term):
+            fields[term.name] = build_property_field(term)
     for edge in class_term.edges:
         fields[edge.name] = build_edge_field(class_term.name, edge)
+    for term in free_text:
+        fields[term.name] = build_property_field(term)
     return build_closed_model(f"{class_term.name}Record", fields)
+
+
+def is_free_text(term: PropertyTerm) -> bool:
+    return term.value_type is str and term.enum is None
 
 
 def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:

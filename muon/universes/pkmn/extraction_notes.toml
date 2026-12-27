@@ -19,6 +19,7 @@ role = "move: the move involved. field: an active field condition. self: what th
 hpBelowThreshold = "The highest share of its maximum HP at which the effect applies to the holder."
 hpAboveThreshold = "The lowest share of its maximum HP at which the effect applies to the holder. 1 when it needs full HP."
 blocksStatDrop = "The stats that other Pokémon cannot lower. When the text says all stats, every choice except hp and critical-hit-ratio."
+blocksCondition = "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended. Drowsiness before sleep is VolatileCondition:drowsy."
 AbilityEffect = """
 The holder is the Pokémon with the ability.
 - Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, immuneTo, setsField, removesField, setsType, affectsStat, blocksStatDrop, restoresStat, action. Several values in it all apply, with the same numbers. Otherwise write 2 records.
@@ -27,10 +28,10 @@ The holder is the Pokémon with the ability.
 - When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it.
 - Effects outside of battle: 1 record per effect, with only isOverworld, overworldEffect, introducedIn and lastValidIn. The end of a battle counts as outside of battle. Skip their details.
 - Write decimals with 4 digits (1/3 is 0.3333). Ignore approximations over 4096.
-- Skip details: messages, activation order, bugs, rules of 1 game, limits at the highest stat stage, how multistrike moves count, and what suppresses, copies or replaces the ability itself.
+- Skip details: messages, activation order, bugs, rules of 1 game, limits at the highest stat stage, how multistrike moves count, what a held item adds to the effect, such as more turns or a bonus, and what suppresses, copies or replaces the ability itself.
 - Always add these to unmodelled, with no proposal and no record: a stat or type chosen during battle; 1 of several random outcomes; form and appearance changes; move priority; adding a type."""
 isOverworld = "True for an effect outside of battle. Null for a battle effect."
 overworldEffect = "What the effect does outside of battle, with its main number. Null for a battle effect."
 requires = "A named thing that must be there for the effect, with role saying whose it is. Several with the same role and the same kind are alternatives. All others must hold together. A damage class only when the text names physical, special or status moves, never for damaging moves in general."
 hasException = "A named thing that stops the effect while it is there, with role saying whose it is. Any 1 is enough. List those that hold in the last generation of the record."
-condition = "A limit of the fact that no other field holds. Never the fact itself or a detail."
+condition = "A limit of the fact that no other field holds. Never the fact itself, a detail or what requires, hasException or trigger states."
