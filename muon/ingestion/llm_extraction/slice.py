@@ -6,6 +6,7 @@ shapes of a class, which limit the values, the range and the number of targets o
 `render_slice_text` writes the slice for the prompt, without the allowed values.
 """
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -16,7 +17,7 @@ from rdflib.collection import Collection
 from rdflib.namespace import SH, SKOS, XSD
 from rdflib.term import Node
 
-from muon.ingestion.batch import GraphBatch, NodeRecord
+from muon.ingestion.batch import GraphBatch, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.job import ClassSlice, EdgeSlice, SliceSpec
 from muon.ingestion.seed import read_abox
 from muon.ontology.model import (
@@ -83,15 +84,35 @@ class PropertyTerm:
 
 
 @dataclass(frozen=True)
+class Choice:
+    """1 A-Box node the model can pick. `text` is its id, or `{Class}:{id}` for a shared id."""
+
+    text: str
+    node_ref: NodeRef
+
+
+@dataclass(frozen=True)
+class TargetSet:
+    """The targets a link may have.
+
+    `name_classes` are the classes the model gives a name for, without their subclasses.
+    `range_classes` includes every subclass.
+    """
+
+    kind: TargetKind
+    choices: tuple[Choice, ...]
+    name_classes: frozenset[str]
+    range_classes: frozenset[str]
+
+
+@dataclass(frozen=True)
 class EdgeTerm:
-    """An edge of an owned class. `range_classes` includes every subclass of the range."""
+    """An edge of an owned class."""
 
     iri: str
     name: str
     note: str
-    target_kind: TargetKind
-    range_classes: frozenset[str]
-    abox_ids: tuple[str, ...]
+    targets: TargetSet
     edge_properties: tuple[PropertyTerm, ...]
     is_list: bool
 
@@ -197,14 +218,11 @@ def build_edge_term(
     range_classes = limit_range(declared, property_shapes, sources.model)
     if not range_classes:
         raise SliceError(f"Edge {edge.property_iri} has no target class that its shapes allow")
-    target_kind, abox_ids = classify_target(range_classes, sources)
     return EdgeTerm(
         iri=edge.property_iri,
         name=extract_local_name(edge.property_iri),
         note=note,
-        target_kind=target_kind,
-        range_classes=range_classes,
-        abox_ids=abox_ids,
+        targets=build_target_set(range_classes, sources),
         edge_properties=tuple(
             build_property_term(property_iri, sources, enums.get(property_iri))
             for property_iri in edge.edge_properties
@@ -329,25 +347,48 @@ def expand_subclasses(classes: frozenset[str], model: OntologyModel) -> frozense
     return classes | descendants
 
 
-def classify_target(
-    range_classes: frozenset[str], sources: SliceSources
-) -> tuple[TargetKind, tuple[str, ...]]:
-    """Return how a target of `range_classes` is named, and the A-Box ids it may take.
+def build_target_set(range_classes: frozenset[str], sources: SliceSources) -> TargetSet:
+    """Return how the targets of `range_classes`, subclasses included, are named.
 
-    `range_classes` includes the subclasses. A leaf class is an A-Box class when an A-Box
-    node has it as its asserted class.
+    A class takes names when no A-Box node has it or a subclass of it as its class.
     """
     ancestors = sources.model.ancestors
-    parents = frozenset().union(
-        *(ancestors.get(class_iri, frozenset()) for class_iri in range_classes)
-    )
-    leaves = range_classes - parents
+    top_classes = {
+        class_iri
+        for class_iri in range_classes
+        if not ancestors.get(class_iri, frozenset()) & range_classes
+    }
     abox_classes = {node.class_iri for node in sources.abox.nodes}
-    if not leaves & abox_classes:
-        return TargetKind.NAME, ()
-    ids = sorted({node.id for node in sources.abox.nodes if node.class_iri in range_classes})
-    kind = TargetKind.ABOX if leaves <= abox_classes else TargetKind.MIXED
-    return kind, tuple(ids)
+    name_classes = frozenset(
+        class_iri
+        for class_iri in top_classes
+        if not expand_subclasses(frozenset({class_iri}), sources.model) & abox_classes
+    )
+    choices = build_choices(
+        [node for node in sources.abox.nodes if node.class_iri in range_classes]
+    )
+    if not choices:
+        kind = TargetKind.NAME
+    elif name_classes:
+        kind = TargetKind.MIXED
+    else:
+        kind = TargetKind.ABOX
+    return TargetSet(kind, choices, name_classes, range_classes)
+
+
+def build_choices(nodes: Sequence[NodeRecord]) -> tuple[Choice, ...]:
+    """Return 1 choice per node, sorted by text."""
+    id_counts = Counter(node.id for node in nodes)
+    choices = (
+        Choice(
+            text=node.id
+            if id_counts[node.id] == 1
+            else f"{extract_local_name(node.class_iri)}:{node.id}",
+            node_ref=node.node_ref,
+        )
+        for node in nodes
+    )
+    return tuple(sorted(choices, key=lambda choice: choice.text))
 
 
 def render_slice_text(slice_: SchemaSlice) -> str:
@@ -364,7 +405,8 @@ def render_class(class_term: ClassTerm) -> str:
         lines += ["", "Fields:"]
     lines += [render_property(term) for term in class_term.properties]
     for edge in class_term.edges:
-        lines.append(f"- {edge.name} ({describe_target(edge)}): {edge.note}")
+        target = describe_target(edge.targets, is_list=edge.is_list)
+        lines.append(f"- {edge.name} ({target}): {edge.note}")
         lines += [f"  {render_property(term)}" for term in edge.edge_properties]
     return "\n".join(lines)
 
@@ -374,11 +416,11 @@ def render_property(term: PropertyTerm) -> str:
     return f"- {term.name} ({value}): {term.note}"
 
 
-def describe_target(edge: EdgeTerm) -> str:
-    if edge.target_kind is TargetKind.ABOX:
-        return "list of choices" if edge.is_list else CHOICE_TYPE_NAME
-    names = NAME_SEPARATOR.join(sorted(extract_local_name(iri) for iri in edge.range_classes))
+def describe_target(targets: TargetSet, *, is_list: bool) -> str:
+    if targets.kind is TargetKind.ABOX:
+        return "list of choices" if is_list else CHOICE_TYPE_NAME
+    names = NAME_SEPARATOR.join(sorted(extract_local_name(iri) for iri in targets.name_classes))
     target = f"a name of: {names}"
-    if edge.target_kind is TargetKind.MIXED:
+    if targets.kind is TargetKind.MIXED:
         target = f"a {CHOICE_TYPE_NAME}, or {target}"
-    return f"list, each {target}" if edge.is_list else target
+    return f"list, each {target}" if is_list else target

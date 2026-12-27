@@ -275,3 +275,17 @@ def test_equal_facts_with_touching_generations_give_1_record(
     assert ends[INTRODUCED_IN] == "generation-v"
     assert PKMN + "lastValidIn" not in ends
     assert joined.notes == ()
+
+
+def test_a_choice_with_a_class_maps_to_that_node_only(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [
+        {"target": {"abox_id": "Type:poison"}, "role": "partyType"}
+    ]
+
+    mapped = run_mapper(draft_model, prepared, answer)
+
+    ends = [edge.end for edge in mapped.records[0].edges if edge.property_iri == REQUIRES]
+    assert ends == [NodeRef(class_iri=PKMN + "Type", id="poison")]

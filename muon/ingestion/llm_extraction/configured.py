@@ -160,7 +160,7 @@ def check_targets(entry: ExtractionEntry, spec: SliceSpec, sources: SliceSources
     """Raise `JobError` for an edge whose target the A-Box does not hold."""
     for class_term in build_slice(spec, sources).classes:
         for edge in class_term.edges:
-            if edge.target_kind is not TargetKind.ABOX:
+            if edge.targets.kind is not TargetKind.ABOX:
                 cause = f"field {edge.name!r} takes names, and an entry has no name lookup"
                 raise build_entry_error(entry, cause)
 

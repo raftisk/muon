@@ -63,6 +63,10 @@ def read_edge_term(sources: SliceSources, iri: str) -> EdgeTerm:
     return next(edge for edge in read_class_term(sources).edges if edge.iri == iri)
 
 
+def list_choices(edge: EdgeTerm) -> tuple[str, ...]:
+    return tuple(choice.text for choice in edge.targets.choices)
+
+
 def test_the_feebas_job_passes_the_check(sources: SliceSources) -> None:
     check_job(FeebasJob(), sources.model)
 
@@ -129,7 +133,7 @@ def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
     immune_to = read_effect_term(sources, "immuneTo")
 
     assert isinstance(immune_to, EdgeTerm)
-    assert immune_to.range_classes == {
+    assert immune_to.targets.range_classes == {
         PKMN + "Type",
         PKMN + "MoveFlag",
         PKMN + "FieldCondition",
@@ -138,7 +142,7 @@ def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
         PKMN + "EntryHazard",
         PKMN + "FieldEffect",
     }
-    assert "burn" not in immune_to.abox_ids
+    assert "burn" not in list_choices(immune_to)
 
 
 def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> None:
@@ -148,9 +152,9 @@ def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> No
     sets_field = read_effect_term(replace(sources, shapes=shapes), "setsField")
 
     assert isinstance(sets_field, EdgeTerm)
-    assert PKMN + "Weather" not in sets_field.range_classes
-    assert PKMN + "Terrain" in sets_field.range_classes
-    assert sets_field.target_kind is TargetKind.ABOX
+    assert PKMN + "Weather" not in sets_field.targets.range_classes
+    assert PKMN + "Terrain" in sets_field.targets.range_classes
+    assert sets_field.targets.kind is TargetKind.ABOX
 
 
 @pytest.mark.parametrize(
@@ -194,24 +198,24 @@ def test_the_role_enum_holds_every_role_of_the_shapes(sources: SliceSources) -> 
 def test_a_range_of_abox_leaves_gives_the_abox_ids(sources: SliceSources) -> None:
     edge = read_edge_term(sources, INTRODUCED_IN)
 
-    assert edge.target_kind is TargetKind.ABOX
-    assert len(edge.abox_ids) == GENERATION_COUNT
-    assert "generation-v" in edge.abox_ids
+    assert edge.targets.kind is TargetKind.ABOX
+    assert len(list_choices(edge)) == GENERATION_COUNT
+    assert "generation-v" in list_choices(edge)
 
 
 def test_a_range_with_no_abox_leaf_takes_a_name(sources: SliceSources) -> None:
     edge = read_edge_term(sources, FROM_SPECIES)
 
-    assert edge.target_kind is TargetKind.NAME
-    assert edge.abox_ids == ()
+    assert edge.targets.kind is TargetKind.NAME
+    assert list_choices(edge) == ()
 
 
 def test_a_range_with_both_kinds_of_leaf_takes_either(sources: SliceSources) -> None:
     edge = read_edge_term(sources, REQUIRES)
 
-    assert edge.target_kind is TargetKind.MIXED
-    assert "water" in edge.abox_ids
-    assert PKMN + "Berry" in edge.range_classes
+    assert edge.targets.kind is TargetKind.MIXED
+    assert "water" in list_choices(edge)
+    assert PKMN + "Berry" in edge.targets.range_classes
 
 
 def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: SliceSources) -> None:
@@ -232,3 +236,19 @@ def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
     assert "- immuneTo (list of choices): " in text
     assert "- powerMultiplier (number): " in text
     assert "- isOverworld (boolean): " in text
+
+
+def test_a_choice_names_its_class_only_when_2_nodes_share_its_id(sources: SliceSources) -> None:
+    blocks = read_effect_term(sources, "blocksCondition")
+
+    assert isinstance(blocks, EdgeTerm)
+    choices = list_choices(blocks)
+    assert {"poison", "StatusCondition:drowsy", "VolatileCondition:drowsy"} <= set(choices)
+    assert "drowsy" not in choices
+
+
+def test_a_range_of_statuses_and_types_offers_both_forms_of_poison(sources: SliceSources) -> None:
+    choices = list_choices(read_edge_term(sources, REQUIRES))
+
+    assert {"StatusCondition:poison", "Type:poison"} <= set(choices)
+    assert "poison" not in choices

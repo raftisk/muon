@@ -462,12 +462,12 @@ def find_nodes(reader: RecordReader, edge: EdgeTerm, target_id: str) -> tuple[No
     """Return the A-Box and reference index nodes with this `id` in the edge's range."""
     nodes = (
         *reader.slice_.abox_nodes,
-        *reader.job.reference_index.resolve(edge.range_classes, target_id),
+        *reader.job.reference_index.resolve(edge.targets.range_classes, target_id),
     )
     refs = {
         node.node_ref: None
         for node in nodes
-        if node.id == target_id and node.class_iri in edge.range_classes
+        if node.id == target_id and node.class_iri in edge.targets.range_classes
     }
     return tuple(refs)
 

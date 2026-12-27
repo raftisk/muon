@@ -44,6 +44,7 @@ from muon.ingestion.llm_extraction.slice import (
     PropertyTerm,
     SchemaSlice,
     SliceSources,
+    TargetSet,
 )
 from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
 from muon.ontology.model import CORE_NAMESPACE
@@ -228,7 +229,7 @@ class RecordMapper:
         if edge.edge_properties and isinstance(entry, BaseModel):
             properties = read_values(entry, edge.edge_properties, by_iri=False)
             entry = getattr(entry, TARGET_FIELD)
-        value, matches = self.find_targets(edge, entry)
+        value, matches = self.find_targets(edge.targets, entry)
         if len(matches) != 1:
             found = ", ".join(f"{node.class_iri} {node.id}" for node in matches)
             cause = f"the name matches {len(matches)} nodes: {found}" if matches else "unknown"
@@ -237,18 +238,19 @@ class RecordMapper:
         link = ResolvedLink(property_iri=edge.iri, target=target.node_ref, properties=properties)
         return link, target
 
-    def find_targets(self, edge: EdgeTerm, entry: object) -> tuple[str, tuple[NodeRecord, ...]]:
+    def find_targets(self, targets: TargetSet, entry: object) -> tuple[str, tuple[NodeRecord, ...]]:
         """Return the drafted value and a name-only stub per node it may refer to."""
         name = getattr(entry, NAME_FIELD, None)
         if name is not None:
-            return name, self.job.reference_index.resolve(edge.range_classes, name)
-        abox_id = entry if isinstance(entry, str) else getattr(entry, ABOX_ID_FIELD)
+            return name, self.job.reference_index.resolve(targets.range_classes, name)
+        text = entry if isinstance(entry, str) else getattr(entry, ABOX_ID_FIELD)
+        refs = {choice.node_ref for choice in targets.choices if choice.text == text}
         matches = tuple(
             NodeRecord(class_iri=node.class_iri, id=node.id, name=node.name)
             for node in self.slice_.abox_nodes
-            if node.id == abox_id and node.class_iri in edge.range_classes
+            if node.node_ref in refs
         )
-        return abox_id, matches
+        return text, matches
 
     def build_record(self, class_name: str, resolved: ResolvedRecord) -> MappedRecord:
         node_id = self.job.build_id(self.item, resolved)
