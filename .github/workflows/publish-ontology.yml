@@ -1,0 +1,76 @@
+name: Publish ontology
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: publish-ontology
+  cancel-in-progress: false
+
+env:
+  WIDOCO_URL: https://github.com/dgarijo/Widoco/releases/download/v1.4.26/widoco-1.4.26-jar-with-dependencies_JDK-17.jar
+  WIDOCO_SHA256: 6cb1efc20c213206bb2bcf0591a8c73c16c64765acb8ad411225e619b5d77b66
+  SITE_BRANCH: gh-pages
+
+jobs:
+  publish:
+    name: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Download WIDOCO
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/widoco.jar" "$WIDOCO_URL"
+          echo "$WIDOCO_SHA256  $RUNNER_TEMP/widoco.jar" | sha256sum --check
+      - name: Check out the published site
+        run: |
+          published="$(git ls-remote --heads origin "$SITE_BRANCH")"
+          if [ -n "$published" ]; then
+            git fetch --depth=1 origin "$SITE_BRANCH"
+            git worktree add -B "$SITE_BRANCH" "$RUNNER_TEMP/site" FETCH_HEAD
+          else
+            git worktree add --orphan -b "$SITE_BRANCH" "$RUNNER_TEMP/site"
+          fi
+      - name: Build the site
+        run: uv run python -m widoco.build --widoco-jar "$RUNNER_TEMP/widoco.jar" --published "$RUNNER_TEMP/site"
+      - name: Commit and push the site
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          touch "$RUNNER_TEMP/site/.nojekyll"
+          git -C "$RUNNER_TEMP/site" add --all
+          if git -C "$RUNNER_TEMP/site" diff --cached --quiet; then
+            echo "The published site is up to date."
+          else
+            git -C "$RUNNER_TEMP/site" commit --quiet --message "docs(ontology): publish ${GITHUB_SHA::7}"
+            git push origin "$SITE_BRANCH"
+          fi
+      # A push with GITHUB_TOKEN does not start a Pages build.
+      - name: Request a Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)" = "true" ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          else
+            echo "::notice::GitHub Pages is off. Turn it on for the branch $SITE_BRANCH to serve the site."
+          fi
