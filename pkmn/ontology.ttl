@@ -1,0 +1,3902 @@
+@prefix : <https://w3id.org/muon/pkmn#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@base <https://w3id.org/muon/pkmn#> .
+
+<https://w3id.org/muon/pkmn> rdf:type owl:Ontology ;
+                              owl:versionIRI <https://w3id.org/muon/pkmn/0.15.0> ;
+                              owl:imports <https://w3id.org/muon/core> ;
+                              <http://purl.org/dc/terms/created> "2026-07-26"^^xsd:date ;
+                              <http://purl.org/dc/terms/creator> "Konstantinos Raftis" ;
+                              <http://purl.org/dc/terms/description> "Extension of the muon core ontology for the Pokémon main series games. It covers species, types, moves, abilities, items, evolutions and forms, learnsets, battle effects and encounters. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
+                              <http://purl.org/dc/terms/license> <https://creativecommons.org/licenses/by/4.0/> ;
+                              <http://purl.org/dc/terms/modified> "2026-12-29"^^xsd:date ;
+                              <http://purl.org/dc/terms/title> "muon: Pokémon extension"@en ;
+                              <http://purl.org/ontology/bibo/status> <http://purl.org/ontology/bibo/status/draft> ;
+                              <http://purl.org/vocab/vann/preferredNamespacePrefix> "pkmn" ;
+                              <http://purl.org/vocab/vann/preferredNamespaceUri> "https://w3id.org/muon/pkmn#" ;
+                              owl:versionInfo "0.15.0" ;
+                              <http://www.w3.org/2004/02/skos/core#definition> "Pokémon-universe extension of the muon core ontology."@en .
+
+#################################################################
+#    Annotation properties
+#################################################################
+
+###  http://www.w3.org/2004/02/skos/core#scopeNote
+<http://www.w3.org/2004/02/skos/core#scopeNote> rdf:type owl:AnnotationProperty .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  https://w3id.org/muon/pkmn#affectsStat
+:affectsStat rdf:type owl:ObjectProperty ;
+             rdfs:range [ rdf:type owl:Class ;
+                          owl:unionOf ( :BattleStat
+                                        :Stat
+                                      )
+                        ] ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "affects stat"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "A stat or battle stat that an effect or a nature changes. An effect changes it by statStages or statMultiplier, and a nature through boostsStat and reducesStat."@en .
+
+
+###  https://w3id.org/muon/pkmn#amplifiesType
+:amplifiesType rdf:type owl:ObjectProperty ;
+               rdfs:subPropertyOf :modifiesType ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "amplifies type"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "Raises damage of a type (e.g. x1.5)."@en .
+
+
+###  https://w3id.org/muon/pkmn#atLocation
+:atLocation rdf:type owl:ObjectProperty ;
+            rdfs:domain [ rdf:type owl:Class ;
+                          owl:unionOf ( :Encounter
+                                        :ItemFind
+                                      )
+                        ] ;
+            rdfs:range <https://w3id.org/muon/core#Location> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "at location"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Where an encounter or an item find happens: the location area when one exists, else the location."@en ;
+            <http://www.w3.org/2004/02/skos/core#scopeNote> "The place of 1 encounter or 1 item find, with its version and method. To link a species or an item to a place directly, use mo:foundIn."@en .
+
+
+###  https://w3id.org/muon/pkmn#blocksCondition
+:blocksCondition rdf:type owl:ObjectProperty ;
+                 rdfs:range [ rdf:type owl:Class ;
+                              owl:unionOf ( :StatusCondition
+                                            :VolatileCondition
+                                            :Weather
+                                          )
+                            ] ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "blocks condition"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended."@en ;
+                 <http://www.w3.org/2004/02/skos/core#scopeNote> "Use blocksCondition for what prevents a condition (Misty Terrain and Confused), and curesCondition for what removes one that is already there. For a type that cannot get a condition, use immuneTo. A weather that stays on the field without effect is blocked, and a weather that ends is removed with removesField."@en .
+
+
+###  https://w3id.org/muon/pkmn#blocksStatDrop
+:blocksStatDrop rdf:type owl:ObjectProperty ;
+                rdfs:range [ rdf:type owl:Class ;
+                             owl:unionOf ( :BattleStat
+                                           :Stat
+                                         )
+                           ] ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "blocks stat drop"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Other Pokémon cannot lower this stat or battle stat of the holder. Drops the holder causes itself still apply."@en .
+
+
+###  https://w3id.org/muon/pkmn#boostsStat
+:boostsStat rdf:type owl:ObjectProperty ;
+            rdfs:subPropertyOf :affectsStat ;
+            rdfs:domain :Nature ;
+            rdfs:range :Stat ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "boosts stat"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The stat a nature raises."@en .
+
+
+###  https://w3id.org/muon/pkmn#canLearn
+:canLearn rdf:type owl:ObjectProperty ;
+          rdfs:domain :PokemonSpecies ;
+          rdfs:range :Move ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "can learn"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A move that a species can learn in at least one game: a shortcut for hasLearnsetEntry followed by teachesMove. The learnset entries say in which games and how."@en .
+
+
+###  https://w3id.org/muon/pkmn#curesCondition
+:curesCondition rdf:type owl:ObjectProperty ;
+                rdfs:range [ rdf:type owl:Class ;
+                             owl:unionOf ( :StatusCondition
+                                           :VolatileCondition
+                                         )
+                           ] ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "cures condition"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Removes a status or volatile condition from a Pokémon."@en .
+
+
+###  https://w3id.org/muon/pkmn#dampensType
+:dampensType rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf :modifiesType ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "dampens type"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "Lowers damage of a type (e.g. x0.5)."@en .
+
+
+###  https://w3id.org/muon/pkmn#designedBy
+:designedBy rdf:type owl:ObjectProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range <https://w3id.org/muon/core#Creator> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "designed by"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The real-world person who designed a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#dislikesFlavor
+:dislikesFlavor rdf:type owl:ObjectProperty ;
+                rdfs:domain :Nature ;
+                rdfs:range :Flavor ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "dislikes flavor"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "The flavor a Pokémon of this nature dislikes: the flavor of the stat the nature reduces."@en .
+
+
+###  https://w3id.org/muon/pkmn#effectiveAgainst
+:effectiveAgainst rdf:type owl:ObjectProperty ;
+                  rdfs:domain :Type ;
+                  rdfs:range :Type ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "effective against"@en ;
+                  <http://www.w3.org/2004/02/skos/core#definition> "How moves of an attacking type do against a defending type. Its 3 sub-properties hold the multiplier. A pair of types with none of them has x1."@en .
+
+
+###  https://w3id.org/muon/pkmn#evolvesTo
+:evolvesTo rdf:type owl:ObjectProperty ;
+           rdfs:domain :PokemonSpecies ;
+           rdfs:range :PokemonSpecies ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "evolves to"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A species that this species evolves into: a shortcut for the 2 species of an Evolution, which holds the method."@en .
+
+
+###  https://w3id.org/muon/pkmn#fromSpecies
+:fromSpecies rdf:type owl:ObjectProperty ;
+             rdfs:domain [ rdf:type owl:Class ;
+                           owl:unionOf ( :Evolution
+                                         :FormChange
+                                       )
+                         ] ;
+             rdfs:range :PokemonSpecies ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "from species"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The species an evolution or a form change starts from."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasAbility
+:hasAbility rdf:type owl:ObjectProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range :Ability ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "has ability"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "An ability a species can have. isHidden on the link says whether the slot is the Hidden Ability."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasDamageClass
+:hasDamageClass rdf:type owl:ObjectProperty ;
+                rdfs:domain :Move ;
+                rdfs:range :MoveDamageClass ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "has damage class"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Whether a move deals physical or special damage or deals none (Flamethrower: Special)."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasEffect
+:hasEffect rdf:type owl:ObjectProperty ;
+           rdfs:range [ rdf:type owl:Class ;
+                        owl:unionOf ( :AbilityEffect
+                                      :ItemEffect
+                                      :MoveEffect
+                                    )
+                      ] ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "has effect"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Links a move, ability or item to one of its reified effects."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasEncounter
+:hasEncounter rdf:type owl:ObjectProperty ;
+              rdfs:domain :PokemonSpecies ;
+              rdfs:range :Encounter ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "has encounter"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "Links a species to one of its encounters."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasException
+:hasException rdf:type owl:ObjectProperty ;
+              rdfs:domain [ rdf:type owl:Class ;
+                            owl:unionOf ( :AbilityEffect
+                                          :ItemEffect
+                                          :MoveEffect
+                                        )
+                          ] ;
+              rdfs:range [ rdf:type owl:Class ;
+                           owl:unionOf ( :Ability
+                                         :FieldCondition
+                                         :Item
+                                         :Move
+                                         :MoveDamageClass
+                                         :MoveFlag
+                                         :PokemonSpecies
+                                         :StatusCondition
+                                         :Type
+                                         :VolatileCondition
+                                       )
+                         ] ;
+              rdfs:comment "Each link has a role, as on requires: move, field, self, foe or ally."@en ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "has exception"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A named thing that cancels the effect while it is present. Any 1 is enough."@en ;
+              <http://www.w3.org/2004/02/skos/core#scopeNote> "Use hasException for a thing whose presence stops an effect that otherwise applies. A thing the effect cannot do without is requires. A rule that ended with a generation is lastValidIn."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasFind
+:hasFind rdf:type owl:ObjectProperty ;
+         rdfs:domain :Item ;
+         rdfs:range :ItemFind ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "has find"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Links an item to one of its finds."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasFlag
+:hasFlag rdf:type owl:ObjectProperty ;
+         rdfs:domain :Move ;
+         rdfs:range :MoveFlag ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "has flag"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A tag of a move that abilities, items and other moves react to (Thunder Punch: punch, contact)."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasFlavor
+:hasFlavor rdf:type owl:ObjectProperty ;
+           rdfs:domain :Berry ;
+           rdfs:range :Flavor ;
+           rdfs:comment "The link has a potency, an integer above 0."@en ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "has flavor"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A flavor a berry has. A flavor the berry lacks is not stated."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasForm
+:hasForm rdf:type owl:ObjectProperty ;
+         rdfs:domain :PokemonSpecies ;
+         rdfs:range :PokemonSpecies ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "has form"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A battle-distinct form of a species. How the species reaches the form, if it can, lives on FormChange."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasLearnsetEntry
+:hasLearnsetEntry rdf:type owl:ObjectProperty ;
+                  rdfs:domain :PokemonSpecies ;
+                  rdfs:range :LearnsetEntry ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "has learnset entry"@en ;
+                  <http://www.w3.org/2004/02/skos/core#definition> "Links a species to 1 of its learnset entries."@en .
+
+
+###  https://w3id.org/muon/pkmn#hasType
+:hasType rdf:type owl:ObjectProperty ;
+         rdfs:domain [ rdf:type owl:Class ;
+                       owl:unionOf ( :Move
+                                     :PokemonSpecies
+                                   )
+                     ] ;
+         rdfs:range :Type ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "has type"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "The type of a species or move: 1 or 2 for a species, exactly 1 for a move (Shadow Ball: Ghost)."@en .
+
+
+###  https://w3id.org/muon/pkmn#immuneTo
+:immuneTo rdf:type owl:ObjectProperty ;
+          rdfs:range [ rdf:type owl:Class ;
+                       owl:unionOf ( :FieldCondition
+                                     :MoveFlag
+                                     :StatusCondition
+                                     :Type
+                                     :VolatileCondition
+                                   )
+                     ] ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "immune to"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Not affected by a status or volatile condition, a field condition, or moves of a type or with a flag. From a type, the type itself is immune: to a status or volatile condition, a field condition or a flag. From an ability or item effect, the holder is immune: to a type, a flag or a field condition. Immunity to a field condition means that the condition does not harm the holder, which can still react to it."@en ;
+          <http://www.w3.org/2004/02/skos/core#scopeNote> "Use immuneTo for a type that cannot get a condition (Fire and Burn), and for an ability or an item whose holder is not affected by moves of a type, moves with a flag or a field condition. An ability, item or field condition that keeps a status or volatile condition away uses blocksCondition. Type against type is noEffectAgainst."@en .
+
+
+###  https://w3id.org/muon/pkmn#inEggGroup
+:inEggGroup rdf:type owl:ObjectProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range :EggGroup ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "in egg group"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "An egg group a species belongs to."@en .
+
+
+###  https://w3id.org/muon/pkmn#inGroup
+:inGroup rdf:type owl:ObjectProperty ;
+         rdfs:domain :PokemonSpecies ;
+         rdfs:range :SpeciesGroup ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "in group"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A species group a species is a member of."@en .
+
+
+###  https://w3id.org/muon/pkmn#inVersion
+:inVersion rdf:type owl:ObjectProperty ;
+           rdfs:domain [ rdf:type owl:Class ;
+                         owl:unionOf ( :Encounter
+                                       :ItemFind
+                                     )
+                       ] ;
+           rdfs:range :Version ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "in version"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The game version an encounter or an item find belongs to."@en .
+
+
+###  https://w3id.org/muon/pkmn#inVersionGroup
+:inVersionGroup rdf:type owl:ObjectProperty ;
+                rdfs:range :VersionGroup ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "in version group"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "The version group a learnset entry or a machine belongs to."@en .
+
+
+###  https://w3id.org/muon/pkmn#inflictsCondition
+:inflictsCondition rdf:type owl:ObjectProperty ;
+                   rdfs:range [ rdf:type owl:Class ;
+                                owl:unionOf ( :StatusCondition
+                                              :VolatileCondition
+                                            )
+                              ] ;
+                   rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                   rdfs:label "inflicts condition"@en ;
+                   <http://www.w3.org/2004/02/skos/core#definition> "Applies a status or volatile condition to a Pokémon, with the effect's probability."@en .
+
+
+###  https://w3id.org/muon/pkmn#introducedIn
+:introducedIn rdf:type owl:ObjectProperty ;
+              rdfs:range :Generation ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "introduced in"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "The generation a species, move, ability, item, location, flavor, mechanic, region, type, nature, terrain, egg group, entry hazard, status condition or weather debuted in, or the first generation in which an effect, an evolution method or a form change method applied."@en .
+
+
+###  https://w3id.org/muon/pkmn#lastValidIn
+:lastValidIn rdf:type owl:ObjectProperty ;
+             rdfs:domain [ rdf:type owl:Class ;
+                           owl:unionOf ( :AbilityEffect
+                                         :Evolution
+                                         :FormChange
+                                         :ItemEffect
+                                         :MoveEffect
+                                       )
+                         ] ;
+             rdfs:range :Generation ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "last valid in"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The last generation in which an effect, an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en .
+
+
+###  https://w3id.org/muon/pkmn#likesFlavor
+:likesFlavor rdf:type owl:ObjectProperty ;
+             rdfs:domain :Nature ;
+             rdfs:range :Flavor ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "likes flavor"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The flavor a Pokémon of this nature likes: the flavor of the stat the nature boosts."@en .
+
+
+###  https://w3id.org/muon/pkmn#modifiesType
+:modifiesType rdf:type owl:ObjectProperty ;
+              rdfs:range :Type ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "modifies type"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A type whose damage a weather or a terrain changes. Its sub-properties amplifiesType and dampensType say in which direction. An effect names the types it depends on with requires."@en .
+
+
+###  https://w3id.org/muon/pkmn#noEffectAgainst
+:noEffectAgainst rdf:type owl:ObjectProperty ;
+                 rdfs:subPropertyOf :effectiveAgainst ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "no effect against"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "Moves of the attacking type deal no damage (x0) to the defending type, which is immune to them."@en .
+
+
+###  https://w3id.org/muon/pkmn#notVeryEffectiveAgainst
+:notVeryEffectiveAgainst rdf:type owl:ObjectProperty ;
+                         rdfs:subPropertyOf :effectiveAgainst ;
+                         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                         rdfs:label "not very effective against"@en ;
+                         <http://www.w3.org/2004/02/skos/core#definition> "Moves of the attacking type deal half damage (x0.5) to the defending type."@en .
+
+
+###  https://w3id.org/muon/pkmn#primaryType
+:primaryType rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf :hasType ;
+             rdfs:domain :PokemonSpecies ;
+             rdfs:range :Type ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "primary type"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The first type of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#reducesStat
+:reducesStat rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf :affectsStat ;
+             rdfs:domain :Nature ;
+             rdfs:range :Stat ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "reduces stat"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The stat a nature lowers."@en .
+
+
+###  https://w3id.org/muon/pkmn#removesField
+:removesField rdf:type owl:ObjectProperty ;
+              rdfs:range :FieldCondition ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "removes field"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "Ends a field condition, which does not come back when the owner leaves."@en .
+
+
+###  https://w3id.org/muon/pkmn#requires
+:requires rdf:type owl:ObjectProperty ;
+          rdfs:range [ rdf:type owl:Class ;
+                       owl:unionOf ( <https://w3id.org/muon/core#Location>
+                                     :Ability
+                                     :FieldCondition
+                                     :Item
+                                     :Move
+                                     :MoveDamageClass
+                                     :MoveFlag
+                                     :PokemonSpecies
+                                     :StatusCondition
+                                     :Type
+                                     :VolatileCondition
+                                   )
+                     ] ;
+          rdfs:comment "Each link has a role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove (a move needed to reach part of a location), fieldItem (an item needed to reach part of a location), move (the move involved), field (the field, while the condition is active), self (the holder or user), foe (the other Pokémon the effect involves), ally (an ally of the holder or user). The classes of target that count as alternatives are Type, MoveFlag, MoveDamageClass, Move, StatusCondition and VolatileCondition (together, as 1 class), FieldCondition, Ability, Item, PokemonSpecies and Location."@en ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "requires"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A named thing that an effect, an evolution or a form change depends on, or a move or item needed to explore a location fully. On an effect, an evolution or a form change, edges with the same role and the same class of target are alternatives, and all other edges must hold together. On a location every edge stands alone."@en ;
+          <http://www.w3.org/2004/02/skos/core#scopeNote> "Use requires for a named thing that must be there, and trigger for the moment at which the effect happens. An effect that happens when a Fire move hits the holder has trigger on_hit and requires Fire with role move. A named thing that stops the effect is hasException, and a limit that names no such thing is condition."@en .
+
+
+###  https://w3id.org/muon/pkmn#restoresStat
+:restoresStat rdf:type owl:ObjectProperty ;
+              rdfs:range :Stat ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "restores stat"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "Restores HP or PP of the effect's recipient, by amount (fixed points) or hpChange (a share)."@en ;
+              <http://www.w3.org/2004/02/skos/core#scopeNote> "Use restoresStat to give back lost HP or PP. A stat that goes up or down, such as Attack, is affectsStat."@en .
+
+
+###  https://w3id.org/muon/pkmn#secondaryType
+:secondaryType rdf:type owl:ObjectProperty ;
+               rdfs:subPropertyOf :hasType ;
+               rdfs:domain :PokemonSpecies ;
+               rdfs:range :Type ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "secondary type"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "The second type of a species with 2 types."@en .
+
+
+###  https://w3id.org/muon/pkmn#setsField
+:setsField rdf:type owl:ObjectProperty ;
+           rdfs:range :FieldCondition ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "sets field"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Sets a field condition (weather, terrain, hazard, field effect)."@en .
+
+
+###  https://w3id.org/muon/pkmn#setsType
+:setsType rdf:type owl:ObjectProperty ;
+          rdfs:range :Type ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "sets type"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Replaces the type of the effect's recipient (target): the move its owner uses (move), the holder (self) or the Pokémon it acts on (foe)."@en ;
+          <http://www.w3.org/2004/02/skos/core#scopeNote> "Use setsType when a move or a Pokémon gets another type. When the type stays and the damage of its moves changes, use amplifiesType or dampensType."@en .
+
+
+###  https://w3id.org/muon/pkmn#superEffectiveAgainst
+:superEffectiveAgainst rdf:type owl:ObjectProperty ;
+                       rdfs:subPropertyOf :effectiveAgainst ;
+                       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                       rdfs:label "super effective against"@en ;
+                       <http://www.w3.org/2004/02/skos/core#definition> "Moves of the attacking type deal double damage (x2) to the defending type."@en .
+
+
+###  https://w3id.org/muon/pkmn#teachesMove
+:teachesMove rdf:type owl:ObjectProperty ;
+             rdfs:range :Move ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "teaches move"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The move a machine or learnset entry grants."@en .
+
+
+###  https://w3id.org/muon/pkmn#toSpecies
+:toSpecies rdf:type owl:ObjectProperty ;
+           rdfs:domain [ rdf:type owl:Class ;
+                         owl:unionOf ( :Evolution
+                                       :FormChange
+                                     )
+                       ] ;
+           rdfs:range :PokemonSpecies ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "to species"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The species or form an evolution or a form change leads to."@en .
+
+
+###  https://w3id.org/muon/pkmn#viaMachine
+:viaMachine rdf:type owl:ObjectProperty ;
+            rdfs:domain :LearnsetEntry ;
+            rdfs:range :Machine ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "via machine"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The machine through which a learnset entry with method machine teaches its move."@en .
+
+
+###  https://w3id.org/muon/pkmn#viaParent
+:viaParent rdf:type owl:ObjectProperty ;
+           rdfs:domain :LearnsetEntry ;
+           rdfs:range :PokemonSpecies ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "via parent"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The parent species of an egg move."@en .
+
+
+###  https://w3id.org/muon/pkmn#yieldsEv
+:yieldsEv rdf:type owl:ObjectProperty ;
+          rdfs:domain :PokemonSpecies ;
+          rdfs:range :Stat ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "yields EV"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A stat that defeating this species trains. The link has an amount, the number of effort values (EVs) gained."@en .
+
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  https://w3id.org/muon/pkmn#accuracy
+:accuracy rdf:type owl:DatatypeProperty ;
+          rdfs:domain :Move ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "accuracy"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Accuracy percentage (1-100). Absent for moves that bypass accuracy checks."@en .
+
+
+###  https://w3id.org/muon/pkmn#action
+:action rdf:type owl:DatatypeProperty ;
+        rdfs:domain [ rdf:type owl:Class ;
+                      owl:unionOf ( :AbilityEffect
+                                    :ItemEffect
+                                    :MoveEffect
+                                  )
+                    ] ;
+        rdfs:range xsd:string ;
+        rdfs:comment "An effect with an action has no multiplier and no other link that says what it does, such as inflictsCondition. For block_moves, requires with role move or condition says which moves. For reset_stat_stages, condition says when only the lowered stages return."@en ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "action"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "What an effect does when no action edge or multiplier says it. target names the Pokémon whose switch, item, ability, stat stages or moves it changes. One of force_switch (the target leaves battle), block_forced_switch (others cannot make the target leave battle, and it can still switch by choice), steal_item (the owner takes the held item of the target), remove_item (the target loses its held item, and nobody gets it), pass_item (a held item is given to the target or swapped with it), recover_item (the target gets back a used or lost item, or finds one), ignore_ability (the ability of the target does not hinder the move), copy_ability (the owner takes the ability of another Pokémon), replace_ability (the ability of the target becomes another one), reset_stat_stages (the stat stages of the target return to 0), copy_stat_stages (the owner takes the stat stages of another Pokémon), swap_stat_stages (the owner and the target swap stat stages), block_moves (moves do not affect the target), redirect_moves (moves aimed at others hit the owner), never_miss (the move skips the accuracy check), endure (the target keeps at least 1 HP), block_critical_hits (moves cannot land a critical hit on the target)."@en .
+
+
+###  https://w3id.org/muon/pkmn#amount
+:amount rdf:type owl:DatatypeProperty ;
+        rdfs:range xsd:integer ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "amount"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Fixed number of HP or PP points restored."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseAttack
+:baseAttack rdf:type owl:DatatypeProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range xsd:integer ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "base attack"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The base value of the Attack stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseDefense
+:baseDefense rdf:type owl:DatatypeProperty ;
+             rdfs:domain :PokemonSpecies ;
+             rdfs:range xsd:integer ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "base defense"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The base value of the Defense stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseExpYield
+:baseExpYield rdf:type owl:DatatypeProperty ;
+              rdfs:domain :PokemonSpecies ;
+              rdfs:range xsd:integer ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "base experience yield"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "The base experience a defeated Pokémon of the species gives."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseFriendship
+:baseFriendship rdf:type owl:DatatypeProperty ;
+                rdfs:domain :PokemonSpecies ;
+                rdfs:range xsd:integer ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "base friendship"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Friendship on capture."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseHp
+:baseHp rdf:type owl:DatatypeProperty ;
+        rdfs:domain :PokemonSpecies ;
+        rdfs:range xsd:integer ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "base HP"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "The base value of the HP stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseSpAttack
+:baseSpAttack rdf:type owl:DatatypeProperty ;
+              rdfs:domain :PokemonSpecies ;
+              rdfs:range xsd:integer ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "base special attack"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "The base value of the Special Attack stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseSpDefense
+:baseSpDefense rdf:type owl:DatatypeProperty ;
+               rdfs:domain :PokemonSpecies ;
+               rdfs:range xsd:integer ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "base special defense"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "The base value of the Special Defense stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#baseSpeed
+:baseSpeed rdf:type owl:DatatypeProperty ;
+           rdfs:domain :PokemonSpecies ;
+           rdfs:range xsd:integer ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "base speed"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The base value of the Speed stat of a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#buyPrice
+:buyPrice rdf:type owl:DatatypeProperty ;
+          rdfs:domain :Item ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "buy price"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "The price in Poké Dollars at which a shop sells the item in Scarlet and Violet. Absent when no shop sells it."@en .
+
+
+###  https://w3id.org/muon/pkmn#catchRate
+:catchRate rdf:type owl:DatatypeProperty ;
+           rdfs:domain :PokemonSpecies ;
+           rdfs:range xsd:integer ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "catch rate"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A number from 0 to 255 that sets how easy the species is to catch, where higher is easier."@en .
+
+
+###  https://w3id.org/muon/pkmn#category
+:category rdf:type owl:DatatypeProperty ;
+          rdfs:domain :Item ;
+          rdfs:range xsd:string ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "category"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "The item category an item is sorted under."@en .
+
+
+###  https://w3id.org/muon/pkmn#chance
+:chance rdf:type owl:DatatypeProperty ;
+        rdfs:domain :Encounter ;
+        rdfs:range xsd:integer ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "chance"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Encounter slot rate in %."@en .
+
+
+###  https://w3id.org/muon/pkmn#color
+:color rdf:type owl:DatatypeProperty ;
+       rdfs:domain :PokemonSpecies ;
+       rdfs:range xsd:string ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "color"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Pokédex colour."@en .
+
+
+###  https://w3id.org/muon/pkmn#condition
+:condition rdf:type owl:DatatypeProperty ;
+           rdfs:domain [ rdf:type owl:Class ;
+                         owl:unionOf ( :AbilityEffect
+                                       :Evolution
+                                       :ItemEffect
+                                       :MoveEffect
+                                     )
+                       ] ;
+           rdfs:range xsd:string ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "condition"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Residual free-text condition of an evolution or an effect: the limit that no trigger, link, number or closed value holds (a move's power of 60 or less). It never holds an event that has a trigger or a thing that requires or hasException can name."@en ;
+           <http://www.w3.org/2004/02/skos/core#scopeNote> "The last choice, for a limit that trigger, requires, hasException and the HP thresholds cannot state. The circumstances of an encounter are conditions, in the plural."@en .
+
+
+###  https://w3id.org/muon/pkmn#conditions
+:conditions rdf:type owl:DatatypeProperty ;
+            rdfs:domain :Encounter ;
+            rdfs:range xsd:string ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "conditions"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Encounter condition value (time-night, season-spring, swarm-yes). Repeated; absent when unconditional."@en ;
+            <http://www.w3.org/2004/02/skos/core#scopeNote> "Only for encounters. The free-text limit of an evolution or an effect is condition, in the singular."@en .
+
+
+###  https://w3id.org/muon/pkmn#critStage
+:critStage rdf:type owl:DatatypeProperty ;
+           rdfs:domain :Move ;
+           rdfs:range xsd:integer ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "critical hit stage"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Critical-hit stages the move adds to the user's stage while it is used: 1 for a high critical-hit ratio, 3 for a guaranteed critical hit. Absent means 0."@en .
+
+
+###  https://w3id.org/muon/pkmn#damageMultiplier
+:damageMultiplier rdf:type owl:DatatypeProperty ;
+                  rdfs:range xsd:decimal ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "damage multiplier"@en ;
+                  <http://www.w3.org/2004/02/skos/core#definition> "Factor on the final damage of the moves that pass the effect's filters."@en ;
+                  <http://www.w3.org/2004/02/skos/core#scopeNote> "Use damageMultiplier when the rule scales the damage itself, dealt or taken. A factor on the power of a move is powerMultiplier, and a factor on a stat is statMultiplier."@en .
+
+
+###  https://w3id.org/muon/pkmn#durationTurns
+:durationTurns rdf:type owl:DatatypeProperty ;
+               rdfs:domain [ rdf:type owl:Class ;
+                             owl:unionOf ( :AbilityEffect
+                                           :ItemEffect
+                                           :MoveEffect
+                                         )
+                           ] ;
+               rdfs:range xsd:integer ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "duration in turns"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "Turns an effect lasts once it happens. Absent means that no number is given, or that it lasts until something ends it. The usual length of a condition is minTurns and maxTurns of the condition."@en .
+
+
+###  https://w3id.org/muon/pkmn#effectText
+:effectText rdf:type owl:DatatypeProperty ;
+            rdfs:range xsd:string ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "effect text"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Short English text on what a move, ability or item does. It belongs to the move, ability or item and not to its single effects."@en .
+
+
+###  https://w3id.org/muon/pkmn#eggCycles
+:eggCycles rdf:type owl:DatatypeProperty ;
+           rdfs:domain :PokemonSpecies ;
+           rdfs:range xsd:integer ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "egg cycles"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Egg cycles to hatch."@en .
+
+
+###  https://w3id.org/muon/pkmn#encounterKind
+:encounterKind rdf:type owl:DatatypeProperty ;
+               rdfs:domain :Encounter ;
+               rdfs:range xsd:string ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "encounter kind"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "How an encounter gives the species: wild (caught in the wild, with a wild method or none), raid (caught after a raid battle), static (a fixed encounter with a set number of Pokémon), gift (received from a character), snag (a Shadow Pokémon snagged from its trainer), migration (brought over from an earlier game at a place in this one)."@en ;
+               <http://www.w3.org/2004/02/skos/core#scopeNote> "Every encounter has 1 kind, which says how the game gives the species. method is narrower and optional: the action or feature that leads to the encounter, such as surf or horde. static, gift and snag are values of both."@en .
+
+
+###  https://w3id.org/muon/pkmn#evoTrigger
+:evoTrigger rdf:type owl:DatatypeProperty ;
+            rdfs:domain :Evolution ;
+            rdfs:range xsd:string ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "evolution trigger"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The event that sets off an evolution method: level, item, trade or friendship (a level-up with high friendship)."@en ;
+            <http://www.w3.org/2004/02/skos/core#scopeNote> "Only for evolutions. Effects and form changes use trigger."@en .
+
+
+###  https://w3id.org/muon/pkmn#femaleRate
+:femaleRate rdf:type owl:DatatypeProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range xsd:decimal ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "female rate"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Share of females, 0 to 1. Absent when the species is genderless."@en .
+
+
+###  https://w3id.org/muon/pkmn#flingPower
+:flingPower rdf:type owl:DatatypeProperty ;
+            rdfs:domain :Item ;
+            rdfs:range xsd:integer ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "fling power"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "The base power of the move Fling when the holder throws the item. Absent when the item cannot be thrown."@en .
+
+
+###  https://w3id.org/muon/pkmn#formKind
+:formKind rdf:type owl:DatatypeProperty ;
+          rdfs:domain :FormChange ;
+          rdfs:range xsd:string ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "form kind"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Kind of form change: alternate (the form lasts outside battle), battle (an ability changes the form in battle), or the mechanic it belongs to: mega, primal, ultra_burst, gigantamax, terastal."@en .
+
+
+###  https://w3id.org/muon/pkmn#gender
+:gender rdf:type owl:DatatypeProperty ;
+        rdfs:domain :Evolution ;
+        rdfs:range xsd:string ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "gender"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "The gender a Pokémon must have for an evolution method: male or female."@en .
+
+
+###  https://w3id.org/muon/pkmn#genus
+:genus rdf:type owl:DatatypeProperty ;
+       rdfs:domain :PokemonSpecies ;
+       rdfs:range xsd:string ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "genus"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Pokédex category without the word Pokémon."@en .
+
+
+###  https://w3id.org/muon/pkmn#growthRate
+:growthRate rdf:type owl:DatatypeProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range xsd:string ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "growth rate"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Experience curve: erratic, fast, medium_fast, medium_slow, slow, fluctuating."@en .
+
+
+###  https://w3id.org/muon/pkmn#height
+:height rdf:type owl:DatatypeProperty ;
+        rdfs:domain :PokemonSpecies ;
+        rdfs:range xsd:decimal ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "height"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Height in metres."@en .
+
+
+###  https://w3id.org/muon/pkmn#hpAboveThreshold
+:hpAboveThreshold rdf:type owl:DatatypeProperty ;
+                  rdfs:domain [ rdf:type owl:Class ;
+                                owl:unionOf ( :AbilityEffect
+                                              :FormChange
+                                              :ItemEffect
+                                              :MoveEffect
+                                            )
+                              ] ;
+                  rdfs:range xsd:decimal ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "HP above threshold"@en ;
+                  <http://www.w3.org/2004/02/skos/core#definition> "The effect or form change applies only while the holder has at least this share of its maximum HP (0 to 1), the value included."@en .
+
+
+###  https://w3id.org/muon/pkmn#hpBasis
+:hpBasis rdf:type owl:DatatypeProperty ;
+         rdfs:range xsd:string ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "HP basis"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "What hpChange is a share of: max_hp (the recipient's maximum HP), current_hp (the recipient's current HP) or damage_dealt (the damage the move or holder just dealt)."@en .
+
+
+###  https://w3id.org/muon/pkmn#hpBelowThreshold
+:hpBelowThreshold rdf:type owl:DatatypeProperty ;
+                  rdfs:domain [ rdf:type owl:Class ;
+                                owl:unionOf ( :AbilityEffect
+                                              :FormChange
+                                              :ItemEffect
+                                              :MoveEffect
+                                            )
+                              ] ;
+                  rdfs:range xsd:decimal ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "HP below threshold"@en ;
+                  <http://www.w3.org/2004/02/skos/core#definition> "A share of the maximum HP of the holder (0 to 1), the value included. With trigger low_hp the effect fires when the HP falls to it. Otherwise the effect or form change applies only while the holder has at most this share."@en .
+
+
+###  https://w3id.org/muon/pkmn#hpChange
+:hpChange rdf:type owl:DatatypeProperty ;
+          rdfs:range xsd:decimal ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "HP change"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Signed share of HP the recipient (target) gains or loses, as a fraction of hpBasis. A positive value comes with restoresStat to HP on the same effect node."@en .
+
+
+###  https://w3id.org/muon/pkmn#isBattleOnly
+:isBattleOnly rdf:type owl:DatatypeProperty ;
+              rdfs:domain :FormChange ;
+              rdfs:range xsd:boolean ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "is battle only"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "True when the form exists only in battle and reverts at the latest when the battle ends. False only for formKind alternate."@en .
+
+
+###  https://w3id.org/muon/pkmn#isConsumable
+:isConsumable rdf:type owl:DatatypeProperty ;
+              rdfs:domain :Item ;
+              rdfs:range xsd:boolean ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "is consumable"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "True when the item is used up by its effect."@en .
+
+
+###  https://w3id.org/muon/pkmn#isDefaultForm
+:isDefaultForm rdf:type owl:DatatypeProperty ;
+               rdfs:domain :PokemonSpecies ;
+               rdfs:range xsd:boolean ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "is default form"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "True when the form is the standard form of its species."@en .
+
+
+###  https://w3id.org/muon/pkmn#isGenderless
+:isGenderless rdf:type owl:DatatypeProperty ;
+              rdfs:domain :PokemonSpecies ;
+              rdfs:range xsd:boolean ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "is genderless"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "True when the species has no gender."@en .
+
+
+###  https://w3id.org/muon/pkmn#isHidden
+:isHidden rdf:type owl:DatatypeProperty ;
+          rdfs:range xsd:boolean ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "is hidden"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Whether an item find is hidden (an item the player finds only by searching) or, on a hasAbility link, whether the ability slot is the Hidden Ability."@en .
+
+
+###  https://w3id.org/muon/pkmn#isLegendary
+:isLegendary rdf:type owl:DatatypeProperty ;
+             rdfs:domain :PokemonSpecies ;
+             rdfs:range xsd:boolean ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "is legendary"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "True when the species is a Legendary Pokémon."@en .
+
+
+###  https://w3id.org/muon/pkmn#isMirrorable
+:isMirrorable rdf:type owl:DatatypeProperty ;
+              rdfs:domain :Move ;
+              rdfs:range xsd:boolean ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "is mirrorable"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "Whether Mirror Move can copy the move (Tackle: true, Swords Dance: false)."@en .
+
+
+###  https://w3id.org/muon/pkmn#isMythical
+:isMythical rdf:type owl:DatatypeProperty ;
+            rdfs:domain :PokemonSpecies ;
+            rdfs:range xsd:boolean ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "is mythical"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "True when the species is a Mythical Pokémon."@en .
+
+
+###  https://w3id.org/muon/pkmn#isOverworld
+:isOverworld rdf:type owl:DatatypeProperty ;
+             rdfs:domain [ rdf:type owl:Class ;
+                           owl:unionOf ( :AbilityEffect
+                                         :MoveEffect
+                                       )
+                         ] ;
+             rdfs:range xsd:boolean ;
+             rdfs:comment "An effect with isOverworld true may have no link that says what it does. overworldEffect or the text on its move or ability says it. Each battle effect and each effect outside of battle of a move or ability is an effect of its own."@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "is overworld"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "Whether the effect applies outside of battle in at least 1 main-series game (Cut clears small trees, Pickup finds items). Absent means a battle effect."@en .
+
+
+###  https://w3id.org/muon/pkmn#isProtectable
+:isProtectable rdf:type owl:DatatypeProperty ;
+               rdfs:domain [ rdf:type owl:Class ;
+                             owl:unionOf ( :AbilityEffect
+                                           :Move
+                                         )
+                           ] ;
+               rdfs:range xsd:boolean ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "is protectable"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "Whether Protect and the moves that work like it block the move (Tackle: true, Feint: false). On an ability effect, the value for the moves that pass the effect's filters (Unseen Fist: false for the holder's contact moves)."@en .
+
+
+###  https://w3id.org/muon/pkmn#isReusable
+:isReusable rdf:type owl:DatatypeProperty ;
+            rdfs:domain :Machine ;
+            rdfs:range xsd:boolean ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "is reusable"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Whether the machine stays in the bag after it teaches its move."@en .
+
+
+###  https://w3id.org/muon/pkmn#isStarter
+:isStarter rdf:type owl:DatatypeProperty ;
+           rdfs:domain :PokemonSpecies ;
+           rdfs:range xsd:boolean ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "is starter"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "True when the species is offered to the player as a first partner."@en .
+
+
+###  https://w3id.org/muon/pkmn#level
+:level rdf:type owl:DatatypeProperty ;
+       rdfs:domain :LearnsetEntry ;
+       rdfs:range xsd:integer ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "level"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "The level at which a species learns the move of a level-up learnset entry."@en .
+
+
+###  https://w3id.org/muon/pkmn#machineKind
+:machineKind rdf:type owl:DatatypeProperty ;
+             rdfs:domain :Machine ;
+             rdfs:range xsd:string ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "machine kind"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "TM, HM or TR."@en .
+
+
+###  https://w3id.org/muon/pkmn#machineNumber
+:machineNumber rdf:type owl:DatatypeProperty ;
+               rdfs:domain :Machine ;
+               rdfs:range xsd:integer ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "machine number"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "The number in the machine's name: 30 for TM30, 0 for TM00."@en .
+
+
+###  https://w3id.org/muon/pkmn#maxHits
+:maxHits rdf:type owl:DatatypeProperty ;
+         rdfs:domain :Move ;
+         rdfs:range xsd:integer ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "maximum hits"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Most hits of a move that strikes several times in 1 turn."@en .
+
+
+###  https://w3id.org/muon/pkmn#maxLevel
+:maxLevel rdf:type owl:DatatypeProperty ;
+          rdfs:domain :Encounter ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "maximum level"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "The highest level a Pokémon of an encounter can have."@en .
+
+
+###  https://w3id.org/muon/pkmn#maxTurns
+:maxTurns rdf:type owl:DatatypeProperty ;
+          rdfs:domain [ rdf:type owl:Class ;
+                        owl:unionOf ( :BattleCondition
+                                      :Move
+                                    )
+                      ] ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "maximum turns"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Most turns a battle condition usually lasts once applied (Bound 5), or most turns a move keeps acting once used, with its user locked into it (Outrage 3). A charging turn does not count."@en .
+
+
+###  https://w3id.org/muon/pkmn#method
+:method rdf:type owl:DatatypeProperty ;
+        rdfs:range xsd:string ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "method"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Learnset method (level, machine, egg, tutor, evolution, reminder (a move learned only through the Move Reminder), special (event and Wild Tera moves)) or encounter method: surf, old-rod, good-rod, super-rod, fishing (a rod the game does not name), rock-smash, headbutt, sos, horde, hidden-grotto, poke-radar, mass-outbreak, wanderer, dexnav, roaming, max-raid, dynamax-adventure, tera-raid, static, gift, snag. An encounter with no method is found in the wild with no special action. An item find method is one of rock-smash, fishing, berry-tree, gift."@en .
+
+
+###  https://w3id.org/muon/pkmn#minHits
+:minHits rdf:type owl:DatatypeProperty ;
+         rdfs:domain :Move ;
+         rdfs:range xsd:integer ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "minimum hits"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Fewest hits of a move that strikes several times in 1 turn."@en .
+
+
+###  https://w3id.org/muon/pkmn#minLevel
+:minLevel rdf:type owl:DatatypeProperty ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "minimum level"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Minimum level of an evolution or an encounter."@en .
+
+
+###  https://w3id.org/muon/pkmn#minTurns
+:minTurns rdf:type owl:DatatypeProperty ;
+          rdfs:domain [ rdf:type owl:Class ;
+                        owl:unionOf ( :BattleCondition
+                                      :Move
+                                    )
+                      ] ;
+          rdfs:range xsd:integer ;
+          rdfs:comment "A change of the duration by an item or a single move (Grip Claw, Light Clay, Psychic Noise) is not counted."@en ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "minimum turns"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Fewest turns a battle condition usually lasts once applied (Bound 4), or fewest turns a move keeps acting once used, with its user locked into it (Outrage 2). A charging turn does not count. Absent means the condition lasts until something removes it, or the move acts in 1 turn."@en .
+
+
+###  https://w3id.org/muon/pkmn#overworldEffect
+:overworldEffect rdf:type owl:DatatypeProperty ;
+                 rdfs:domain [ rdf:type owl:Class ;
+                               owl:unionOf ( :AbilityEffect
+                                             :MoveEffect
+                                           )
+                             ] ;
+                 rdfs:range xsd:string ;
+                 rdfs:comment "Free text. Only on an effect with isOverworld true."@en ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "overworld effect"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "What an effect outside of battle does, in 1 short sentence (lowers the rate of wild encounters)."@en .
+
+
+###  https://w3id.org/muon/pkmn#pokedexNumber
+:pokedexNumber rdf:type owl:DatatypeProperty ;
+               rdfs:domain :PokemonSpecies ;
+               rdfs:range xsd:integer ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Pokédex number"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "National Pokédex number. Exactly one per species."@en .
+
+
+###  https://w3id.org/muon/pkmn#power
+:power rdf:type owl:DatatypeProperty ;
+       rdfs:domain :Move ;
+       rdfs:range xsd:integer ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "power"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Base power. Absent for status moves and for moves whose power varies or whose damage is fixed (Low Kick, Seismic Toss)."@en .
+
+
+###  https://w3id.org/muon/pkmn#powerBasis
+:powerBasis rdf:type owl:DatatypeProperty ;
+            rdfs:domain :MoveEffect ;
+            rdfs:range xsd:string ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "power basis"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "What the power of a move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses or random."@en .
+
+
+###  https://w3id.org/muon/pkmn#powerMultiplier
+:powerMultiplier rdf:type owl:DatatypeProperty ;
+                 rdfs:range xsd:decimal ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "power multiplier"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "Factor on the base power of the moves that pass the effect's filters."@en ;
+                 <http://www.w3.org/2004/02/skos/core#scopeNote> "Use powerMultiplier when the rule scales the power of a move, which is an input of the damage. A factor on the damage itself is damageMultiplier, and a factor on a stat is statMultiplier."@en .
+
+
+###  https://w3id.org/muon/pkmn#pp
+:pp rdf:type owl:DatatypeProperty ;
+    rdfs:domain :Move ;
+    rdfs:range xsd:integer ;
+    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+    rdfs:label "PP"@en ;
+    <http://www.w3.org/2004/02/skos/core#definition> "Base Power Points (maximum uses)."@en .
+
+
+###  https://w3id.org/muon/pkmn#priority
+:priority rdf:type owl:DatatypeProperty ;
+          rdfs:domain :Move ;
+          rdfs:range xsd:integer ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "priority"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Priority bracket of a move, from -7 to +5. A move of a higher bracket acts first in a turn; 0 for most moves (Quick Attack +1, Trick Room -7)."@en .
+
+
+###  https://w3id.org/muon/pkmn#probability
+:probability rdf:type owl:DatatypeProperty ;
+             rdfs:range xsd:integer ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "probability"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "Chance (0-100) an effect triggers."@en .
+
+
+###  https://w3id.org/muon/pkmn#role
+:role rdf:type owl:DatatypeProperty ;
+      rdfs:range xsd:string ;
+      rdfs:comment "It qualifies a requires or hasException link and no class, so it has no domain. The comment of requires lists its values."@en ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "role"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "The part the target of a requires or hasException edge plays: whose thing it is."@en ;
+      <http://www.w3.org/2004/02/skos/core#scopeNote> "role says whose thing a requirement or an exception is. Whom the effect acts on is target. An effect on the foe can require something of the holder."@en .
+
+
+###  https://w3id.org/muon/pkmn#sellPrice
+:sellPrice rdf:type owl:DatatypeProperty ;
+           rdfs:domain :Item ;
+           rdfs:range xsd:integer ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "sell price"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The price in Poké Dollars at which a shop buys the item in Scarlet and Violet. Absent when no shop buys it."@en .
+
+
+###  https://w3id.org/muon/pkmn#shape
+:shape rdf:type owl:DatatypeProperty ;
+       rdfs:domain :PokemonSpecies ;
+       rdfs:range xsd:string ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "shape"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "The body shape the species is classified under."@en .
+
+
+###  https://w3id.org/muon/pkmn#statMultiplier
+:statMultiplier rdf:type owl:DatatypeProperty ;
+                rdfs:range xsd:decimal ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "stat multiplier"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Factor on the stat or battle stat that affectsStat points at."@en ;
+                <http://www.w3.org/2004/02/skos/core#scopeNote> "Use statMultiplier when the rule scales a stat, accuracy or evasion, which affectsStat names. A rule that scales the power of moves is powerMultiplier, and one that scales their damage is damageMultiplier. A change counted in stages is statStages."@en .
+
+
+###  https://w3id.org/muon/pkmn#statStages
+:statStages rdf:type owl:DatatypeProperty ;
+            rdfs:range xsd:integer ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "stat stages"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Signed stat-stage change (-6..+6)."@en .
+
+
+###  https://w3id.org/muon/pkmn#target
+:target rdf:type owl:DatatypeProperty ;
+        rdfs:range xsd:string ;
+        rdfs:comment "Move targeting codes: any_adjacent, self, all_adjacent_foes, any, all_adjacent, entire_field, user_side, user_and_allies, random_foe, varies, all, foe_side, adjacent_ally, user_or_adjacent_ally, adjacent_foe, all_allies."@en ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "target"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "On a move, the targeting code in snake_case (any_adjacent, ...). On an effect, the recipient: self, ally, foe, field, move (the move the effect's owner uses) or all (every Pokémon on the field). It is the Pokémon that an action edge or an action changes."@en .
+
+
+###  https://w3id.org/muon/pkmn#timeOfDay
+:timeOfDay rdf:type owl:DatatypeProperty ;
+           rdfs:domain :Evolution ;
+           rdfs:range xsd:string ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "time of day"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The time of day an evolution method requires: day, night or dusk."@en .
+
+
+###  https://w3id.org/muon/pkmn#trigger
+:trigger rdf:type owl:DatatypeProperty ;
+         rdfs:range xsd:string ;
+         rdfs:comment "With on_condition_gained, requires with role self or curesCondition names the condition."@en ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "trigger"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "When an effect or a form change fires: switch_in, switch_out (holder leaves battle), on_attack (holder uses a move), on_hit (holder is hit), on_knock_out (holder knocks out a Pokémon with a move), low_hp (the HP of the holder falls to hpBelowThreshold), end_of_turn, passive, on_condition_gained (holder gets a status or volatile condition), on_stat_lowered (a stat of the holder is lowered, by anyone), on_other_faint (a Pokémon other than the holder faints, whoever causes it), on_self_faint (the holder or user faints). A move effect with no trigger applies when the move is used. A form change with no trigger is either out of battle with a used item (formKind alternate) or activated by the player (formKind mega, ultra_burst, gigantamax or terastal)."@en ;
+         <http://www.w3.org/2004/02/skos/core#scopeNote> "Use trigger for the moment at which an effect or a form change happens, and requires for what must be there at that moment. The event that sets off an evolution is evoTrigger."@en .
+
+
+###  https://w3id.org/muon/pkmn#weight
+:weight rdf:type owl:DatatypeProperty ;
+        rdfs:domain :PokemonSpecies ;
+        rdfs:range xsd:decimal ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "weight"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Weight in kilograms."@en .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  https://w3id.org/muon/pkmn#Ability
+:Ability rdf:type owl:Class ;
+         rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Ability"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A passive Pokémon Ability (Static, Levitate, ...)."@en .
+
+
+###  https://w3id.org/muon/pkmn#AbilityEffect
+:AbilityEffect rdf:type owl:Class ;
+               rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Ability Effect"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "A reified effect of an ability."@en .
+
+
+###  https://w3id.org/muon/pkmn#BattleCondition
+:BattleCondition rdf:type owl:Class ;
+                 rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Battle Condition"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "An in-battle state affecting a Pokémon or the field."@en .
+
+
+###  https://w3id.org/muon/pkmn#BattleStat
+:BattleStat rdf:type owl:Class ;
+            rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Battle Stat"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A quantity that exists only during battle and changes in stages: accuracy, evasion and critical-hit ratio. No species has a base value for it."@en .
+
+
+###  https://w3id.org/muon/pkmn#Berry
+:Berry rdf:type owl:Class ;
+       rdfs:subClassOf :Item ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Berry"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "A fruit item that a Pokémon can hold or be given, and that can be grown from itself."@en .
+
+
+###  https://w3id.org/muon/pkmn#EggGroup
+:EggGroup rdf:type owl:Class ;
+          rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Egg Group"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A breeding category: 2 species can breed if they share one. It classifies species, not individuals, so it is a Concept."@en .
+
+
+###  https://w3id.org/muon/pkmn#Encounter
+:Encounter rdf:type owl:Class ;
+           rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+           rdfs:comment "The level range, chance and conditions are optional: a coarse encounter has only its species, location, version, kind and method."@en ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Encounter"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A reified encounter fact: a species that can be caught or received at a location in a version, by a method of a kind."@en .
+
+
+###  https://w3id.org/muon/pkmn#EntryHazard
+:EntryHazard rdf:type owl:Class ;
+             rdfs:subClassOf :FieldCondition ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Entry Hazard"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "A field condition set on one side that affects Pokémon as they switch in."@en .
+
+
+###  https://w3id.org/muon/pkmn#Evolution
+:Evolution rdf:type owl:Class ;
+           rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Evolution"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A reified evolution: 1 method of a species pair, with the from-species, the to-species and its conditions."@en .
+
+
+###  https://w3id.org/muon/pkmn#FieldCondition
+:FieldCondition rdf:type owl:Class ;
+                rdfs:subClassOf :BattleCondition ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Field Condition"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "A field-wide battle condition."@en .
+
+
+###  https://w3id.org/muon/pkmn#FieldEffect
+:FieldEffect rdf:type owl:Class ;
+             rdfs:subClassOf :FieldCondition ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Field Effect"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "A field condition that is not a weather, a terrain or an entry hazard, such as Trick Room."@en .
+
+
+###  https://w3id.org/muon/pkmn#Flavor
+:Flavor rdf:type owl:Class ;
+        rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Flavor"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "One of the 5 flavors of berries, which natures like or dislike: Spicy, Dry, Sweet, Bitter and Sour."@en .
+
+
+###  https://w3id.org/muon/pkmn#FormChange
+:FormChange rdf:type owl:Class ;
+            rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Form Change"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A reified change from a species to one of its forms, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and what it requires, such as the ability that causes it, an item, a move or a species."@en .
+
+
+###  https://w3id.org/muon/pkmn#Generation
+:Generation rdf:type owl:Class ;
+            rdfs:subClassOf <https://w3id.org/muon/core#Series> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Generation"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A numbered era of the main series games. Version groups are part of it."@en .
+
+
+###  https://w3id.org/muon/pkmn#GenerationMechanic
+:GenerationMechanic rdf:type owl:Class ;
+                    rdfs:subClassOf <https://w3id.org/muon/core#Meta> ;
+                    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                    rdfs:label "Generation Mechanic"@en ;
+                    <http://www.w3.org/2004/02/skos/core#definition> "A battle mechanic of the main series games, recorded for the generation that introduced it. A form change names its mechanic with formKind."@en .
+
+
+###  https://w3id.org/muon/pkmn#HeldItem
+:HeldItem rdf:type owl:Class ;
+          rdfs:subClassOf :Item ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Held Item"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "An item that has an effect while a Pokémon holds it."@en .
+
+
+###  https://w3id.org/muon/pkmn#Item
+:Item rdf:type owl:Class ;
+      rdfs:subClassOf <https://w3id.org/muon/core#Object> ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Item"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "An in-game item."@en .
+
+
+###  https://w3id.org/muon/pkmn#ItemEffect
+:ItemEffect rdf:type owl:Class ;
+            rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Item Effect"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A reified battle effect of an item, carrying its trigger and magnitude."@en .
+
+
+###  https://w3id.org/muon/pkmn#ItemFind
+:ItemFind rdf:type owl:Class ;
+          rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+          rdfs:comment "Same shape as Encounter: atLocation, inVersion and method. An item find may be hidden."@en ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Item Find"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A reified find of an item at a location in a game version, by a method."@en .
+
+
+###  https://w3id.org/muon/pkmn#LearnsetEntry
+:LearnsetEntry rdf:type owl:Class ;
+               rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Learnset Entry"@en ;
+               <http://www.w3.org/2004/02/skos/core#definition> "A reified (species, move, version group, method, level) learn fact."@en .
+
+
+###  https://w3id.org/muon/pkmn#LegendaryGroup
+:LegendaryGroup rdf:type owl:Class ;
+                rdfs:subClassOf :SpeciesGroup ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Legendary Group"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "A group of legendary or mythical species that belong together, such as a legendary trio."@en .
+
+
+###  https://w3id.org/muon/pkmn#LocationArea
+:LocationArea rdf:type owl:Class ;
+              rdfs:subClassOf <https://w3id.org/muon/core#Location> ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Location Area"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A data-only subdivision of a location (a floor, an exterior, a Safari Zone sector) with no identity outside its parent."@en .
+
+
+###  https://w3id.org/muon/pkmn#Machine
+:Machine rdf:type owl:Class ;
+         rdfs:subClassOf :Item ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Machine"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A TM, HM or TR in 1 version group. The same number in another version group is another machine."@en .
+
+
+###  https://w3id.org/muon/pkmn#Move
+:Move rdf:type owl:Class ;
+      rdfs:subClassOf <https://w3id.org/muon/core#Power> ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Move"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "An active, learnable battle move (Thunderbolt, Tackle)."@en .
+
+
+###  https://w3id.org/muon/pkmn#MoveDamageClass
+:MoveDamageClass rdf:type owl:Class ;
+                 rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Move Damage Class"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "How a move deals (or does not deal) damage."@en .
+
+
+###  https://w3id.org/muon/pkmn#MoveEffect
+:MoveEffect rdf:type owl:Class ;
+            rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Move Effect"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A reified effect of a move, in battle or outside of it (Flamethrower's burn chance, Cut clearing small trees); carries probability and magnitude."@en .
+
+
+###  https://w3id.org/muon/pkmn#MoveFlag
+:MoveFlag rdf:type owl:Class ;
+          rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Move Flag"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A move tag gating interactions (contact, sound, punch, ...)."@en .
+
+
+###  https://w3id.org/muon/pkmn#Nature
+:Nature rdf:type owl:Class ;
+        rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Nature"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "A nature: raises one stat 10% and lowers another (5 are neutral)."@en .
+
+
+###  https://w3id.org/muon/pkmn#PokemonSpecies
+:PokemonSpecies rdf:type owl:Class ;
+                rdfs:subClassOf <https://w3id.org/muon/core#Species> ;
+                rdfs:comment "Not to be confused with an individual Pokémon, which is a mo:Creature. Individual Pokémon are instances of their species via mo:hasSpecies."@en ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Pokémon Species"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "A Pokémon species as registered in the National Pokédex."@en .
+
+
+###  https://w3id.org/muon/pkmn#SpeciesGroup
+:SpeciesGroup rdf:type owl:Class ;
+              rdfs:subClassOf <https://w3id.org/muon/core#Group> ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Species Group"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A thematic grouping of species (legendary duo/trio, starter trio)."@en .
+
+
+###  https://w3id.org/muon/pkmn#StarterTrio
+:StarterTrio rdf:type owl:Class ;
+             rdfs:subClassOf :SpeciesGroup ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Starter Trio"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The 3 species a player chooses between as a first partner."@en .
+
+
+###  https://w3id.org/muon/pkmn#Stat
+:Stat rdf:type owl:Class ;
+      rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Stat"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "A battle statistic with a base value per species."@en .
+
+
+###  https://w3id.org/muon/pkmn#StatusCondition
+:StatusCondition rdf:type owl:Class ;
+                 rdfs:subClassOf :BattleCondition ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Status Condition"@en ;
+                 <http://www.w3.org/2004/02/skos/core#definition> "A non-volatile ailment: at most one at a time, persists through switches."@en .
+
+
+###  https://w3id.org/muon/pkmn#Terrain
+:Terrain rdf:type owl:Class ;
+         rdfs:subClassOf :FieldCondition ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Terrain"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A field condition that covers the ground of the battlefield and affects grounded Pokémon."@en .
+
+
+###  https://w3id.org/muon/pkmn#Type
+:Type rdf:type owl:Class ;
+      rdfs:subClassOf <https://w3id.org/muon/core#Concept> ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Type"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "An elemental category of species and moves, such as Fire or Water. The type of a move and the types of its target raise, lower or cancel the damage the move deals."@en .
+
+
+###  https://w3id.org/muon/pkmn#Version
+:Version rdf:type owl:Class ;
+         rdfs:subClassOf <https://w3id.org/muon/core#Work> ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Version"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A single game release. Part of exactly 1 version group."@en .
+
+
+###  https://w3id.org/muon/pkmn#VersionGroup
+:VersionGroup rdf:type owl:Class ;
+              rdfs:subClassOf <https://w3id.org/muon/core#Work> ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Version Group"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A set of games sharing one data set (e.g. Diamond-Pearl)."@en .
+
+
+###  https://w3id.org/muon/pkmn#VolatileCondition
+:VolatileCondition rdf:type owl:Class ;
+                   rdfs:subClassOf :BattleCondition ;
+                   rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                   rdfs:label "Volatile Condition"@en ;
+                   <http://www.w3.org/2004/02/skos/core#definition> "An in-battle volatile state: cleared on switch-out, stackable."@en .
+
+
+###  https://w3id.org/muon/pkmn#Weather
+:Weather rdf:type owl:Class ;
+         rdfs:subClassOf :FieldCondition ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Weather"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A field condition that describes the weather over the whole battlefield, such as rain or sandstorm."@en .
+
+
+#################################################################
+#    Individuals
+#################################################################
+
+###  https://w3id.org/muon/pkmn#Bug
+:Bug rdf:type owl:NamedIndividual ,
+              :Type ;
+     :introducedIn :gen1 ;
+     :notVeryEffectiveAgainst :Fairy ,
+                              :Fighting ,
+                              :Fire ,
+                              :Flying ,
+                              :Ghost ,
+                              :Poison ,
+                              :Steel ;
+     :superEffectiveAgainst :Dark ,
+                            :Grass ,
+                            :Psychic ;
+     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+     rdfs:label "Bug"@en .
+
+
+###  https://w3id.org/muon/pkmn#Dark
+:Dark rdf:type owl:NamedIndividual ,
+               :Type ;
+      :introducedIn :gen2 ;
+      :notVeryEffectiveAgainst :Dark ,
+                               :Fairy ,
+                               :Fighting ;
+      :superEffectiveAgainst :Ghost ,
+                             :Psychic ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Dark"@en .
+
+
+###  https://w3id.org/muon/pkmn#Dragon
+:Dragon rdf:type owl:NamedIndividual ,
+                 :Type ;
+        :introducedIn :gen1 ;
+        :noEffectAgainst :Fairy ;
+        :notVeryEffectiveAgainst :Steel ;
+        :superEffectiveAgainst :Dragon ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Dragon"@en .
+
+
+###  https://w3id.org/muon/pkmn#Electric
+:Electric rdf:type owl:NamedIndividual ,
+                   :Type ;
+          :immuneTo :statusParalysis ;
+          :introducedIn :gen1 ;
+          :noEffectAgainst :Ground ;
+          :notVeryEffectiveAgainst :Dragon ,
+                                   :Electric ,
+                                   :Grass ;
+          :superEffectiveAgainst :Flying ,
+                                 :Water ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Electric"@en .
+
+
+###  https://w3id.org/muon/pkmn#Fairy
+:Fairy rdf:type owl:NamedIndividual ,
+                :Type ;
+       :introducedIn :gen6 ;
+       :notVeryEffectiveAgainst :Fire ,
+                                :Poison ,
+                                :Steel ;
+       :superEffectiveAgainst :Dark ,
+                              :Dragon ,
+                              :Fighting ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Fairy"@en .
+
+
+###  https://w3id.org/muon/pkmn#Fighting
+:Fighting rdf:type owl:NamedIndividual ,
+                   :Type ;
+          :introducedIn :gen1 ;
+          :noEffectAgainst :Ghost ;
+          :notVeryEffectiveAgainst :Bug ,
+                                   :Fairy ,
+                                   :Flying ,
+                                   :Poison ,
+                                   :Psychic ;
+          :superEffectiveAgainst :Dark ,
+                                 :Ice ,
+                                 :Normal ,
+                                 :Rock ,
+                                 :Steel ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Fighting"@en .
+
+
+###  https://w3id.org/muon/pkmn#Fire
+:Fire rdf:type owl:NamedIndividual ,
+               :Type ;
+      :immuneTo :statusBurn ;
+      :introducedIn :gen1 ;
+      :notVeryEffectiveAgainst :Dragon ,
+                               :Fire ,
+                               :Rock ,
+                               :Water ;
+      :superEffectiveAgainst :Bug ,
+                             :Grass ,
+                             :Ice ,
+                             :Steel ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Fire"@en .
+
+
+###  https://w3id.org/muon/pkmn#Flying
+:Flying rdf:type owl:NamedIndividual ,
+                 :Type ;
+        :introducedIn :gen1 ;
+        :notVeryEffectiveAgainst :Electric ,
+                                 :Rock ,
+                                 :Steel ;
+        :superEffectiveAgainst :Bug ,
+                               :Fighting ,
+                               :Grass ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Flying"@en .
+
+
+###  https://w3id.org/muon/pkmn#Ghost
+:Ghost rdf:type owl:NamedIndividual ,
+                :Type ;
+       :immuneTo :cantEscape ;
+       :introducedIn :gen1 ;
+       :noEffectAgainst :Normal ;
+       :notVeryEffectiveAgainst :Dark ;
+       :superEffectiveAgainst :Ghost ,
+                              :Psychic ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Ghost"@en .
+
+
+###  https://w3id.org/muon/pkmn#Grass
+:Grass rdf:type owl:NamedIndividual ,
+                :Type ;
+       :immuneTo :leechSeeded ,
+                 :powder ;
+       :introducedIn :gen1 ;
+       :notVeryEffectiveAgainst :Bug ,
+                                :Dragon ,
+                                :Fire ,
+                                :Flying ,
+                                :Grass ,
+                                :Poison ,
+                                :Steel ;
+       :superEffectiveAgainst :Ground ,
+                              :Rock ,
+                              :Water ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Grass"@en .
+
+
+###  https://w3id.org/muon/pkmn#Ground
+:Ground rdf:type owl:NamedIndividual ,
+                 :Type ;
+        :immuneTo :sandstorm ;
+        :introducedIn :gen1 ;
+        :noEffectAgainst :Flying ;
+        :notVeryEffectiveAgainst :Bug ,
+                                 :Grass ;
+        :superEffectiveAgainst :Electric ,
+                               :Fire ,
+                               :Poison ,
+                               :Rock ,
+                               :Steel ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Ground"@en .
+
+
+###  https://w3id.org/muon/pkmn#Ice
+:Ice rdf:type owl:NamedIndividual ,
+              :Type ;
+     :immuneTo :hail ,
+               :statusFreeze ,
+               :statusFrostbite ;
+     :introducedIn :gen1 ;
+     :notVeryEffectiveAgainst :Fire ,
+                              :Ice ,
+                              :Steel ,
+                              :Water ;
+     :superEffectiveAgainst :Dragon ,
+                            :Flying ,
+                            :Grass ,
+                            :Ground ;
+     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+     rdfs:label "Ice"@en .
+
+
+###  https://w3id.org/muon/pkmn#Normal
+:Normal rdf:type owl:NamedIndividual ,
+                 :Type ;
+        :introducedIn :gen1 ;
+        :noEffectAgainst :Ghost ;
+        :notVeryEffectiveAgainst :Rock ,
+                                 :Steel ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Normal"@en .
+
+
+###  https://w3id.org/muon/pkmn#Poison
+:Poison rdf:type owl:NamedIndividual ,
+                 :Type ;
+        :immuneTo :statusBadlyPoisoned ,
+                  :statusPoison ;
+        :introducedIn :gen1 ;
+        :noEffectAgainst :Steel ;
+        :notVeryEffectiveAgainst :Ghost ,
+                                 :Ground ,
+                                 :Poison ,
+                                 :Rock ;
+        :superEffectiveAgainst :Fairy ,
+                               :Grass ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Poison"@en .
+
+
+###  https://w3id.org/muon/pkmn#Psychic
+:Psychic rdf:type owl:NamedIndividual ,
+                  :Type ;
+         :introducedIn :gen1 ;
+         :noEffectAgainst :Dark ;
+         :notVeryEffectiveAgainst :Psychic ,
+                                  :Steel ;
+         :superEffectiveAgainst :Fighting ,
+                                :Poison ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Psychic"@en .
+
+
+###  https://w3id.org/muon/pkmn#Rock
+:Rock rdf:type owl:NamedIndividual ,
+               :Type ;
+      :immuneTo :sandstorm ;
+      :introducedIn :gen1 ;
+      :notVeryEffectiveAgainst :Fighting ,
+                               :Ground ,
+                               :Steel ;
+      :superEffectiveAgainst :Bug ,
+                             :Fire ,
+                             :Flying ,
+                             :Ice ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Rock"@en .
+
+
+###  https://w3id.org/muon/pkmn#Steel
+:Steel rdf:type owl:NamedIndividual ,
+                :Type ;
+       :immuneTo :sandstorm ,
+                 :statusBadlyPoisoned ,
+                 :statusPoison ;
+       :introducedIn :gen2 ;
+       :notVeryEffectiveAgainst :Electric ,
+                                :Fire ,
+                                :Steel ,
+                                :Water ;
+       :superEffectiveAgainst :Fairy ,
+                              :Ice ,
+                              :Rock ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Steel"@en .
+
+
+###  https://w3id.org/muon/pkmn#Water
+:Water rdf:type owl:NamedIndividual ,
+                :Type ;
+       :introducedIn :gen1 ;
+       :notVeryEffectiveAgainst :Dragon ,
+                                :Grass ,
+                                :Water ;
+       :superEffectiveAgainst :Fire ,
+                              :Ground ,
+                              :Rock ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Water"@en .
+
+
+###  https://w3id.org/muon/pkmn#adamant
+:adamant rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :boostsStat :attack ;
+         :dislikesFlavor :dry ;
+         :introducedIn :gen3 ;
+         :likesFlavor :spicy ;
+         :reducesStat :specialAttack ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Adamant"@en .
+
+
+###  https://w3id.org/muon/pkmn#alola
+:alola rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen7 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Alola"@en .
+
+
+###  https://w3id.org/muon/pkmn#attack
+:attack rdf:type owl:NamedIndividual ,
+                 :Stat ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Attack"@en .
+
+
+###  https://w3id.org/muon/pkmn#auroraVeil
+:auroraVeil rdf:type owl:NamedIndividual ,
+                     :FieldEffect ;
+            :maxTurns 5 ;
+            :minTurns 5 ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Aurora Veil"@en .
+
+
+###  https://w3id.org/muon/pkmn#ballistic
+:ballistic rdf:type owl:NamedIndividual ,
+                    :MoveFlag ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "ballistic"@en .
+
+
+###  https://w3id.org/muon/pkmn#bashful
+:bashful rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :introducedIn :gen3 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Bashful"@en .
+
+
+###  https://w3id.org/muon/pkmn#battleStatAccuracy
+:battleStatAccuracy rdf:type owl:NamedIndividual ,
+                             :BattleStat ;
+                    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                    rdfs:label "Accuracy"@en .
+
+
+###  https://w3id.org/muon/pkmn#bite
+:bite rdf:type owl:NamedIndividual ,
+               :MoveFlag ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "bite"@en .
+
+
+###  https://w3id.org/muon/pkmn#bitter
+:bitter rdf:type owl:NamedIndividual ,
+                 :Flavor ;
+        :introducedIn :gen3 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Bitter"@en .
+
+
+###  https://w3id.org/muon/pkmn#bold
+:bold rdf:type owl:NamedIndividual ,
+               :Nature ;
+      :boostsStat :defense ;
+      :dislikesFlavor :spicy ;
+      :introducedIn :gen3 ;
+      :likesFlavor :sour ;
+      :reducesStat :attack ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Bold"@en .
+
+
+###  https://w3id.org/muon/pkmn#bound
+:bound rdf:type owl:NamedIndividual ,
+                :VolatileCondition ;
+       :maxTurns 5 ;
+       :minTurns 4 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Bound"@en .
+
+
+###  https://w3id.org/muon/pkmn#brave
+:brave rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :attack ;
+       :dislikesFlavor :sweet ;
+       :introducedIn :gen3 ;
+       :likesFlavor :spicy ;
+       :reducesStat :speed ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Brave"@en .
+
+
+###  https://w3id.org/muon/pkmn#calm
+:calm rdf:type owl:NamedIndividual ,
+               :Nature ;
+      :boostsStat :specialDefense ;
+      :dislikesFlavor :spicy ;
+      :introducedIn :gen3 ;
+      :likesFlavor :bitter ;
+      :reducesStat :attack ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Calm"@en .
+
+
+###  https://w3id.org/muon/pkmn#cantEscape
+:cantEscape rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            <https://w3id.org/muon/core#aliases> "Trapped"@en ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Can't Escape"@en .
+
+
+###  https://w3id.org/muon/pkmn#careful
+:careful rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :boostsStat :specialDefense ;
+         :dislikesFlavor :dry ;
+         :introducedIn :gen3 ;
+         :likesFlavor :bitter ;
+         :reducesStat :specialAttack ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Careful"@en .
+
+
+###  https://w3id.org/muon/pkmn#concealed
+:concealed rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Concealed"@en .
+
+
+###  https://w3id.org/muon/pkmn#confused
+:confused rdf:type owl:NamedIndividual ,
+                   :VolatileCondition ;
+          <https://w3id.org/muon/core#aliases> "Confusion"@en ;
+          :maxTurns 5 ;
+          :minTurns 2 ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Confused"@en .
+
+
+###  https://w3id.org/muon/pkmn#contact
+:contact rdf:type owl:NamedIndividual ,
+                  :MoveFlag ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "contact"@en .
+
+
+###  https://w3id.org/muon/pkmn#criticalHitRatio
+:criticalHitRatio rdf:type owl:NamedIndividual ,
+                           :BattleStat ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Critical Hit Ratio"@en .
+
+
+###  https://w3id.org/muon/pkmn#dance
+:dance rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "dance"@en .
+
+
+###  https://w3id.org/muon/pkmn#defense
+:defense rdf:type owl:NamedIndividual ,
+                  :Stat ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Defense"@en .
+
+
+###  https://w3id.org/muon/pkmn#docile
+:docile rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :introducedIn :gen3 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Docile"@en .
+
+
+###  https://w3id.org/muon/pkmn#drain
+:drain rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "drain"@en .
+
+
+###  https://w3id.org/muon/pkmn#dry
+:dry rdf:type owl:NamedIndividual ,
+              :Flavor ;
+     :introducedIn :gen3 ;
+     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+     rdfs:label "Dry"@en .
+
+
+###  https://w3id.org/muon/pkmn#dynamax
+:dynamax rdf:type owl:NamedIndividual ,
+                  :GenerationMechanic ;
+         :introducedIn :gen8 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Dynamax"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupAmorphous
+:eggGroupAmorphous rdf:type owl:NamedIndividual ,
+                            :EggGroup ;
+                   :introducedIn :gen2 ;
+                   rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                   rdfs:label "Amorphous"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupBug
+:eggGroupBug rdf:type owl:NamedIndividual ,
+                      :EggGroup ;
+             :introducedIn :gen2 ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Bug"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupDitto
+:eggGroupDitto rdf:type owl:NamedIndividual ,
+                        :EggGroup ;
+               :introducedIn :gen2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Ditto"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupDragon
+:eggGroupDragon rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Dragon"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupFairy
+:eggGroupFairy rdf:type owl:NamedIndividual ,
+                        :EggGroup ;
+               :introducedIn :gen2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Fairy"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupField
+:eggGroupField rdf:type owl:NamedIndividual ,
+                        :EggGroup ;
+               :introducedIn :gen2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Field"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupFlying
+:eggGroupFlying rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Flying"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupGrass
+:eggGroupGrass rdf:type owl:NamedIndividual ,
+                        :EggGroup ;
+               :introducedIn :gen2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Grass"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupHumanLike
+:eggGroupHumanLike rdf:type owl:NamedIndividual ,
+                            :EggGroup ;
+                   :introducedIn :gen2 ;
+                   rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                   rdfs:label "Human-Like"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupMineral
+:eggGroupMineral rdf:type owl:NamedIndividual ,
+                          :EggGroup ;
+                 :introducedIn :gen2 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Mineral"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupMonster
+:eggGroupMonster rdf:type owl:NamedIndividual ,
+                          :EggGroup ;
+                 :introducedIn :gen2 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Monster"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupNoEggs
+:eggGroupNoEggs rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "No Eggs Discovered"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupWater1
+:eggGroupWater1 rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Water 1"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupWater2
+:eggGroupWater2 rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Water 2"@en .
+
+
+###  https://w3id.org/muon/pkmn#eggGroupWater3
+:eggGroupWater3 rdf:type owl:NamedIndividual ,
+                         :EggGroup ;
+                :introducedIn :gen2 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Water 3"@en .
+
+
+###  https://w3id.org/muon/pkmn#electricTerrain
+:electricTerrain rdf:type owl:NamedIndividual ,
+                          :Terrain ;
+                 :amplifiesType :Electric ;
+                 :blocksCondition :statusSleep ,
+                                  :volatileDrowsy ;
+                 :introducedIn :gen6 ;
+                 :maxTurns 5 ;
+                 :minTurns 5 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Electric Terrain"@en .
+
+
+###  https://w3id.org/muon/pkmn#embargo
+:embargo rdf:type owl:NamedIndividual ,
+                  :VolatileCondition ;
+         :maxTurns 5 ;
+         :minTurns 5 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Embargo"@en .
+
+
+###  https://w3id.org/muon/pkmn#encore
+:encore rdf:type owl:NamedIndividual ,
+                 :VolatileCondition ;
+        :maxTurns 3 ;
+        :minTurns 3 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Encore"@en .
+
+
+###  https://w3id.org/muon/pkmn#evasion
+:evasion rdf:type owl:NamedIndividual ,
+                  :BattleStat ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Evasion"@en .
+
+
+###  https://w3id.org/muon/pkmn#explosive
+:explosive rdf:type owl:NamedIndividual ,
+                    :MoveFlag ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "explosive"@en .
+
+
+###  https://w3id.org/muon/pkmn#extremelyHarshSunlight
+:extremelyHarshSunlight rdf:type owl:NamedIndividual ,
+                                 :Weather ;
+                        :amplifiesType :Fire ;
+                        :blocksCondition :hail ,
+                                         :harshSunlight ,
+                                         :rain ,
+                                         :sandstorm ;
+                        :introducedIn :gen6 ;
+                        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                        rdfs:label "Extremely Harsh Sunlight"@en .
+
+
+###  https://w3id.org/muon/pkmn#flinch
+:flinch rdf:type owl:NamedIndividual ,
+                 :VolatileCondition ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Flinch"@en .
+
+
+###  https://w3id.org/muon/pkmn#fog
+:fog rdf:type owl:NamedIndividual ,
+              :Weather ;
+     :introducedIn :gen4 ;
+     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+     rdfs:label "Fog"@en .
+
+
+###  https://w3id.org/muon/pkmn#galar
+:galar rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen8 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Galar"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen1
+:gen1 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 1 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation I"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen2
+:gen2 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 2 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation II"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen3
+:gen3 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 3 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation III"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen4
+:gen4 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 4 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation IV"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen5
+:gen5 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 5 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation V"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen6
+:gen6 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 6 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation VI"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen7
+:gen7 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 7 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation VII"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen8
+:gen8 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 8 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation VIII"@en .
+
+
+###  https://w3id.org/muon/pkmn#gen9
+:gen9 rdf:type owl:NamedIndividual ,
+               :Generation ;
+      <https://w3id.org/muon/core#sequenceNumber> 9 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Generation IX"@en .
+
+
+###  https://w3id.org/muon/pkmn#gentle
+:gentle rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :boostsStat :specialDefense ;
+        :dislikesFlavor :sour ;
+        :introducedIn :gen3 ;
+        :likesFlavor :bitter ;
+        :reducesStat :defense ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Gentle"@en .
+
+
+###  https://w3id.org/muon/pkmn#gigantamax
+:gigantamax rdf:type owl:NamedIndividual ,
+                     :GenerationMechanic ;
+            :introducedIn :gen8 ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Gigantamax"@en .
+
+
+###  https://w3id.org/muon/pkmn#grassyTerrain
+:grassyTerrain rdf:type owl:NamedIndividual ,
+                        :Terrain ;
+               :amplifiesType :Grass ;
+               :introducedIn :gen6 ;
+               :maxTurns 5 ;
+               :minTurns 5 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Grassy Terrain"@en .
+
+
+###  https://w3id.org/muon/pkmn#gravity
+:gravity rdf:type owl:NamedIndividual ,
+                  :FieldEffect ;
+         :maxTurns 5 ;
+         :minTurns 5 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Gravity"@en .
+
+
+###  https://w3id.org/muon/pkmn#hail
+:hail rdf:type owl:NamedIndividual ,
+               :Weather ;
+      :introducedIn :gen2 ;
+      :maxTurns 5 ;
+      :minTurns 5 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Hail"@en .
+
+
+###  https://w3id.org/muon/pkmn#hardy
+:hardy rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :introducedIn :gen3 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Hardy"@en .
+
+
+###  https://w3id.org/muon/pkmn#harshSunlight
+:harshSunlight rdf:type owl:NamedIndividual ,
+                        :Weather ;
+               :amplifiesType :Fire ;
+               :dampensType :Water ;
+               :introducedIn :gen2 ;
+               :maxTurns 5 ;
+               :minTurns 5 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Harsh Sunlight"@en .
+
+
+###  https://w3id.org/muon/pkmn#hasty
+:hasty rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :speed ;
+       :dislikesFlavor :sour ;
+       :introducedIn :gen3 ;
+       :likesFlavor :sweet ;
+       :reducesStat :defense ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Hasty"@en .
+
+
+###  https://w3id.org/muon/pkmn#healing
+:healing rdf:type owl:NamedIndividual ,
+                  :MoveFlag ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "healing"@en .
+
+
+###  https://w3id.org/muon/pkmn#healingPrevented
+:healingPrevented rdf:type owl:NamedIndividual ,
+                           :VolatileCondition ;
+                  <https://w3id.org/muon/core#aliases> "Heal Block"@en ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Healing Prevented"@en .
+
+
+###  https://w3id.org/muon/pkmn#heavyRain
+:heavyRain rdf:type owl:NamedIndividual ,
+                    :Weather ;
+           :amplifiesType :Water ;
+           :blocksCondition :hail ,
+                            :harshSunlight ,
+                            :rain ,
+                            :sandstorm ;
+           :introducedIn :gen6 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Heavy Rain"@en .
+
+
+###  https://w3id.org/muon/pkmn#hisui
+:hisui rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen8 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Hisui"@en .
+
+
+###  https://w3id.org/muon/pkmn#hoenn
+:hoenn rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen3 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Hoenn"@en .
+
+
+###  https://w3id.org/muon/pkmn#hp
+:hp rdf:type owl:NamedIndividual ,
+             :Stat ;
+    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+    rdfs:label "HP"@en .
+
+
+###  https://w3id.org/muon/pkmn#identified
+:identified rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Identified"@en .
+
+
+###  https://w3id.org/muon/pkmn#impish
+:impish rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :boostsStat :defense ;
+        :dislikesFlavor :dry ;
+        :introducedIn :gen3 ;
+        :likesFlavor :sour ;
+        :reducesStat :specialAttack ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Impish"@en .
+
+
+###  https://w3id.org/muon/pkmn#infatuated
+:infatuated rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            <https://w3id.org/muon/core#aliases> "Infatuation"@en ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Infatuated"@en .
+
+
+###  https://w3id.org/muon/pkmn#ingrained
+:ingrained rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           <https://w3id.org/muon/core#aliases> "Ingrain"@en ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Ingrained"@en .
+
+
+###  https://w3id.org/muon/pkmn#johto
+:johto rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen2 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Johto"@en .
+
+
+###  https://w3id.org/muon/pkmn#jolly
+:jolly rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :speed ;
+       :dislikesFlavor :dry ;
+       :introducedIn :gen3 ;
+       :likesFlavor :sweet ;
+       :reducesStat :specialAttack ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Jolly"@en .
+
+
+###  https://w3id.org/muon/pkmn#kalos
+:kalos rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen6 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Kalos"@en .
+
+
+###  https://w3id.org/muon/pkmn#kanto
+:kanto rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen1 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Kanto"@en .
+
+
+###  https://w3id.org/muon/pkmn#landed
+:landed rdf:type owl:NamedIndividual ,
+                 :VolatileCondition ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Landed"@en .
+
+
+###  https://w3id.org/muon/pkmn#lax
+:lax rdf:type owl:NamedIndividual ,
+              :Nature ;
+     :boostsStat :defense ;
+     :dislikesFlavor :bitter ;
+     :introducedIn :gen3 ;
+     :likesFlavor :sour ;
+     :reducesStat :specialDefense ;
+     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+     rdfs:label "Lax"@en .
+
+
+###  https://w3id.org/muon/pkmn#leechSeeded
+:leechSeeded rdf:type owl:NamedIndividual ,
+                      :VolatileCondition ;
+             <https://w3id.org/muon/core#aliases> "Leech Seed"@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Leech Seeded"@en .
+
+
+###  https://w3id.org/muon/pkmn#lightScreen
+:lightScreen rdf:type owl:NamedIndividual ,
+                      :FieldEffect ;
+             :maxTurns 5 ;
+             :minTurns 5 ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Light Screen"@en .
+
+
+###  https://w3id.org/muon/pkmn#lonely
+:lonely rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :boostsStat :attack ;
+        :dislikesFlavor :sour ;
+        :introducedIn :gen3 ;
+        :likesFlavor :spicy ;
+        :reducesStat :defense ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Lonely"@en .
+
+
+###  https://w3id.org/muon/pkmn#magicRoom
+:magicRoom rdf:type owl:NamedIndividual ,
+                    :FieldEffect ;
+           :maxTurns 5 ;
+           :minTurns 5 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Magic Room"@en .
+
+
+###  https://w3id.org/muon/pkmn#magnetRise
+:magnetRise rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            :maxTurns 5 ;
+            :minTurns 5 ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Magnet Rise"@en .
+
+
+###  https://w3id.org/muon/pkmn#megaEvolution
+:megaEvolution rdf:type owl:NamedIndividual ,
+                        :GenerationMechanic ;
+               :introducedIn :gen6 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Mega Evolution"@en .
+
+
+###  https://w3id.org/muon/pkmn#mild
+:mild rdf:type owl:NamedIndividual ,
+               :Nature ;
+      :boostsStat :specialAttack ;
+      :dislikesFlavor :sour ;
+      :introducedIn :gen3 ;
+      :likesFlavor :dry ;
+      :reducesStat :defense ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Mild"@en .
+
+
+###  https://w3id.org/muon/pkmn#mist
+:mist rdf:type owl:NamedIndividual ,
+               :FieldEffect ;
+      :maxTurns 5 ;
+      :minTurns 5 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Mist"@en .
+
+
+###  https://w3id.org/muon/pkmn#mistyTerrain
+:mistyTerrain rdf:type owl:NamedIndividual ,
+                       :Terrain ;
+              :blocksCondition :confused ,
+                               :statusBadlyPoisoned ,
+                               :statusBurn ,
+                               :statusFreeze ,
+                               :statusParalysis ,
+                               :statusPoison ,
+                               :statusSleep ;
+              :dampensType :Dragon ;
+              :introducedIn :gen6 ;
+              :maxTurns 5 ;
+              :minTurns 5 ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Misty Terrain"@en .
+
+
+###  https://w3id.org/muon/pkmn#modest
+:modest rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :boostsStat :specialAttack ;
+        :dislikesFlavor :spicy ;
+        :introducedIn :gen3 ;
+        :likesFlavor :dry ;
+        :reducesStat :attack ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Modest"@en .
+
+
+###  https://w3id.org/muon/pkmn#moveDisabled
+:moveDisabled rdf:type owl:NamedIndividual ,
+                       :VolatileCondition ;
+              <https://w3id.org/muon/core#aliases> "Disable"@en ;
+              :maxTurns 4 ;
+              :minTurns 4 ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Move Disabled"@en .
+
+
+###  https://w3id.org/muon/pkmn#multihit
+:multihit rdf:type owl:NamedIndividual ,
+                   :MoveFlag ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "multihit"@en .
+
+
+###  https://w3id.org/muon/pkmn#naive
+:naive rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :speed ;
+       :dislikesFlavor :bitter ;
+       :introducedIn :gen3 ;
+       :likesFlavor :sweet ;
+       :reducesStat :specialDefense ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Naive"@en .
+
+
+###  https://w3id.org/muon/pkmn#naughty
+:naughty rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :boostsStat :attack ;
+         :dislikesFlavor :bitter ;
+         :introducedIn :gen3 ;
+         :likesFlavor :spicy ;
+         :reducesStat :specialDefense ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Naughty"@en .
+
+
+###  https://w3id.org/muon/pkmn#nightmare
+:nightmare rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Nightmare"@en .
+
+
+###  https://w3id.org/muon/pkmn#noAbility
+:noAbility rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "No Ability"@en .
+
+
+###  https://w3id.org/muon/pkmn#ohko
+:ohko rdf:type owl:NamedIndividual ,
+               :MoveFlag ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "ohko"@en .
+
+
+###  https://w3id.org/muon/pkmn#orre
+:orre rdf:type owl:NamedIndividual ,
+               <https://w3id.org/muon/core#Region> ;
+      :introducedIn :gen3 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Orre"@en .
+
+
+###  https://w3id.org/muon/pkmn#paldea
+:paldea rdf:type owl:NamedIndividual ,
+                 <https://w3id.org/muon/core#Region> ;
+        :introducedIn :gen9 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Paldea"@en .
+
+
+###  https://w3id.org/muon/pkmn#perishing
+:perishing rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           <https://w3id.org/muon/core#aliases> "Counting Down"@en ,
+                                                "Perish Song"@en ;
+           :maxTurns 3 ;
+           :minTurns 3 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Perishing"@en .
+
+
+###  https://w3id.org/muon/pkmn#physical
+:physical rdf:type owl:NamedIndividual ,
+                   :MoveDamageClass ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Physical"@en .
+
+
+###  https://w3id.org/muon/pkmn#pivot
+:pivot rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "pivot"@en .
+
+
+###  https://w3id.org/muon/pkmn#pokemon
+:pokemon rdf:type owl:NamedIndividual ,
+                  <https://w3id.org/muon/core#Universe> ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Pokémon"@en .
+
+
+###  https://w3id.org/muon/pkmn#powder
+:powder rdf:type owl:NamedIndividual ,
+                 :MoveFlag ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "powder"@en .
+
+
+###  https://w3id.org/muon/pkmn#primalReversion
+:primalReversion rdf:type owl:NamedIndividual ,
+                          :GenerationMechanic ;
+                 :introducedIn :gen6 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Primal Reversion"@en .
+
+
+###  https://w3id.org/muon/pkmn#psychicTerrain
+:psychicTerrain rdf:type owl:NamedIndividual ,
+                         :Terrain ;
+                :amplifiesType :Psychic ;
+                :introducedIn :gen7 ;
+                :maxTurns 5 ;
+                :minTurns 5 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Psychic Terrain"@en .
+
+
+###  https://w3id.org/muon/pkmn#pulse
+:pulse rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "pulse"@en .
+
+
+###  https://w3id.org/muon/pkmn#punch
+:punch rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "punch"@en .
+
+
+###  https://w3id.org/muon/pkmn#quiet
+:quiet rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :specialAttack ;
+       :dislikesFlavor :sweet ;
+       :introducedIn :gen3 ;
+       :likesFlavor :dry ;
+       :reducesStat :speed ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Quiet"@en .
+
+
+###  https://w3id.org/muon/pkmn#quirky
+:quirky rdf:type owl:NamedIndividual ,
+                 :Nature ;
+        :introducedIn :gen3 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Quirky"@en .
+
+
+###  https://w3id.org/muon/pkmn#rain
+:rain rdf:type owl:NamedIndividual ,
+               :Weather ;
+      :amplifiesType :Water ;
+      :dampensType :Fire ;
+      :introducedIn :gen2 ;
+      :maxTurns 5 ;
+      :minTurns 5 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Rain"@en .
+
+
+###  https://w3id.org/muon/pkmn#rash
+:rash rdf:type owl:NamedIndividual ,
+               :Nature ;
+      :boostsStat :specialAttack ;
+      :dislikesFlavor :bitter ;
+      :introducedIn :gen3 ;
+      :likesFlavor :dry ;
+      :reducesStat :specialDefense ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Rash"@en .
+
+
+###  https://w3id.org/muon/pkmn#recoil
+:recoil rdf:type owl:NamedIndividual ,
+                 :MoveFlag ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "recoil"@en .
+
+
+###  https://w3id.org/muon/pkmn#reflect
+:reflect rdf:type owl:NamedIndividual ,
+                  :FieldEffect ;
+         :maxTurns 5 ;
+         :minTurns 5 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Reflect"@en .
+
+
+###  https://w3id.org/muon/pkmn#reflectable
+:reflectable rdf:type owl:NamedIndividual ,
+                      :MoveFlag ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "reflectable"@en .
+
+
+###  https://w3id.org/muon/pkmn#relaxed
+:relaxed rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :boostsStat :defense ;
+         :dislikesFlavor :sweet ;
+         :introducedIn :gen3 ;
+         :likesFlavor :sour ;
+         :reducesStat :speed ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Relaxed"@en .
+
+
+###  https://w3id.org/muon/pkmn#safeguard
+:safeguard rdf:type owl:NamedIndividual ,
+                    :FieldEffect ;
+           :blocksCondition :confused ,
+                            :statusBadlyPoisoned ,
+                            :statusBurn ,
+                            :statusFreeze ,
+                            :statusParalysis ,
+                            :statusPoison ,
+                            :statusSleep ;
+           :maxTurns 5 ;
+           :minTurns 5 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Safeguard"@en .
+
+
+###  https://w3id.org/muon/pkmn#sandstorm
+:sandstorm rdf:type owl:NamedIndividual ,
+                    :Weather ;
+           :introducedIn :gen2 ;
+           :maxTurns 5 ;
+           :minTurns 5 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Sandstorm"@en .
+
+
+###  https://w3id.org/muon/pkmn#sassy
+:sassy rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :specialDefense ;
+       :dislikesFlavor :sweet ;
+       :introducedIn :gen3 ;
+       :likesFlavor :bitter ;
+       :reducesStat :speed ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Sassy"@en .
+
+
+###  https://w3id.org/muon/pkmn#serious
+:serious rdf:type owl:NamedIndividual ,
+                  :Nature ;
+         :introducedIn :gen3 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Serious"@en .
+
+
+###  https://w3id.org/muon/pkmn#sinnoh
+:sinnoh rdf:type owl:NamedIndividual ,
+                 <https://w3id.org/muon/core#Region> ;
+        :introducedIn :gen4 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Sinnoh"@en .
+
+
+###  https://w3id.org/muon/pkmn#skyHigh
+:skyHigh rdf:type owl:NamedIndividual ,
+                  :VolatileCondition ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Sky-High"@en .
+
+
+###  https://w3id.org/muon/pkmn#slicing
+:slicing rdf:type owl:NamedIndividual ,
+                  :MoveFlag ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "slicing"@en .
+
+
+###  https://w3id.org/muon/pkmn#snatchable
+:snatchable rdf:type owl:NamedIndividual ,
+                     :MoveFlag ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "snatchable"@en .
+
+
+###  https://w3id.org/muon/pkmn#snow
+:snow rdf:type owl:NamedIndividual ,
+               :Weather ;
+      :introducedIn :gen8 ;
+      :maxTurns 5 ;
+      :minTurns 5 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Snow"@en .
+
+
+###  https://w3id.org/muon/pkmn#sound
+:sound rdf:type owl:NamedIndividual ,
+                :MoveFlag ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "sound"@en .
+
+
+###  https://w3id.org/muon/pkmn#sour
+:sour rdf:type owl:NamedIndividual ,
+               :Flavor ;
+      :introducedIn :gen3 ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "Sour"@en .
+
+
+###  https://w3id.org/muon/pkmn#special
+:special rdf:type owl:NamedIndividual ,
+                  :MoveDamageClass ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Special"@en .
+
+
+###  https://w3id.org/muon/pkmn#specialAttack
+:specialAttack rdf:type owl:NamedIndividual ,
+                        :Stat ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Special Attack"@en .
+
+
+###  https://w3id.org/muon/pkmn#specialDefense
+:specialDefense rdf:type owl:NamedIndividual ,
+                         :Stat ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Special Defense"@en .
+
+
+###  https://w3id.org/muon/pkmn#speed
+:speed rdf:type owl:NamedIndividual ,
+                :Stat ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Speed"@en .
+
+
+###  https://w3id.org/muon/pkmn#spicy
+:spicy rdf:type owl:NamedIndividual ,
+                :Flavor ;
+       :introducedIn :gen3 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Spicy"@en .
+
+
+###  https://w3id.org/muon/pkmn#spikes
+:spikes rdf:type owl:NamedIndividual ,
+                 :EntryHazard ;
+        :introducedIn :gen2 ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Spikes"@en .
+
+
+###  https://w3id.org/muon/pkmn#status
+:status rdf:type owl:NamedIndividual ,
+                 :MoveDamageClass ;
+        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+        rdfs:label "Status"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusBadlyPoisoned
+:statusBadlyPoisoned rdf:type owl:NamedIndividual ,
+                              :StatusCondition ;
+                     :introducedIn :gen1 ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Badly Poisoned"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusBurn
+:statusBurn rdf:type owl:NamedIndividual ,
+                     :StatusCondition ;
+            :introducedIn :gen1 ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Burn"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusDrowsy
+:statusDrowsy rdf:type owl:NamedIndividual ,
+                       :StatusCondition ;
+              <https://w3id.org/muon/core#appearsIn> :versionGroupLegendsArceus ,
+                                                     :versionGroupLegendsZA ;
+              :introducedIn :gen8 ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Drowsy"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusFreeze
+:statusFreeze rdf:type owl:NamedIndividual ,
+                       :StatusCondition ;
+              :introducedIn :gen1 ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Freeze"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusFrostbite
+:statusFrostbite rdf:type owl:NamedIndividual ,
+                          :StatusCondition ;
+                 <https://w3id.org/muon/core#appearsIn> :versionGroupLegendsArceus ;
+                 :introducedIn :gen8 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Frostbite"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusParalysis
+:statusParalysis rdf:type owl:NamedIndividual ,
+                          :StatusCondition ;
+                 :introducedIn :gen1 ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Paralysis"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusPoison
+:statusPoison rdf:type owl:NamedIndividual ,
+                       :StatusCondition ;
+              :introducedIn :gen1 ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Poison"@en .
+
+
+###  https://w3id.org/muon/pkmn#statusSleep
+:statusSleep rdf:type owl:NamedIndividual ,
+                      :StatusCondition ;
+             :introducedIn :gen1 ;
+             :maxTurns 4 ;
+             :minTurns 2 ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Sleep"@en .
+
+
+###  https://w3id.org/muon/pkmn#stealthRock
+:stealthRock rdf:type owl:NamedIndividual ,
+                      :EntryHazard ;
+             :introducedIn :gen4 ;
+             <https://w3id.org/muon/core#aliases> "Pointed Stones"@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Stealth Rock"@en .
+
+
+###  https://w3id.org/muon/pkmn#steelsurge
+:steelsurge rdf:type owl:NamedIndividual ,
+                     :EntryHazard ;
+            :introducedIn :gen8 ;
+            <https://w3id.org/muon/core#aliases> "G-Max Steelsurge"@en ,
+                                                 "Sharp Steel"@en ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Steelsurge"@en .
+
+
+###  https://w3id.org/muon/pkmn#stickyWeb
+:stickyWeb rdf:type owl:NamedIndividual ,
+                    :EntryHazard ;
+           :introducedIn :gen6 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Sticky Web"@en .
+
+
+###  https://w3id.org/muon/pkmn#strongWinds
+:strongWinds rdf:type owl:NamedIndividual ,
+                      :Weather ;
+             :blocksCondition :hail ,
+                              :harshSunlight ,
+                              :rain ,
+                              :sandstorm ;
+             :introducedIn :gen6 ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Strong Winds"@en .
+
+
+###  https://w3id.org/muon/pkmn#submerged
+:submerged rdf:type owl:NamedIndividual ,
+                    :VolatileCondition ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Submerged"@en .
+
+
+###  https://w3id.org/muon/pkmn#substitute
+:substitute rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Substitute"@en .
+
+
+###  https://w3id.org/muon/pkmn#sweet
+:sweet rdf:type owl:NamedIndividual ,
+                :Flavor ;
+       :introducedIn :gen3 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Sweet"@en .
+
+
+###  https://w3id.org/muon/pkmn#tailwind
+:tailwind rdf:type owl:NamedIndividual ,
+                   :FieldEffect ;
+          :maxTurns 4 ;
+          :minTurns 4 ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Tailwind"@en .
+
+
+###  https://w3id.org/muon/pkmn#tarShot
+:tarShot rdf:type owl:NamedIndividual ,
+                  :VolatileCondition ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Tar Shot"@en .
+
+
+###  https://w3id.org/muon/pkmn#taunted
+:taunted rdf:type owl:NamedIndividual ,
+                  :VolatileCondition ;
+         <https://w3id.org/muon/core#aliases> "Taunt"@en ;
+         :maxTurns 4 ;
+         :minTurns 3 ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "Taunted"@en .
+
+
+###  https://w3id.org/muon/pkmn#telekinesis
+:telekinesis rdf:type owl:NamedIndividual ,
+                      :VolatileCondition ;
+             :maxTurns 3 ;
+             :minTurns 3 ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Telekinesis"@en .
+
+
+###  https://w3id.org/muon/pkmn#terastallization
+:terastallization rdf:type owl:NamedIndividual ,
+                           :GenerationMechanic ;
+                  :introducedIn :gen9 ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Terastallization"@en .
+
+
+###  https://w3id.org/muon/pkmn#throatChopped
+:throatChopped rdf:type owl:NamedIndividual ,
+                        :VolatileCondition ;
+               <https://w3id.org/muon/core#aliases> "Throat Chop"@en ;
+               :maxTurns 2 ;
+               :minTurns 2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Throat Chopped"@en .
+
+
+###  https://w3id.org/muon/pkmn#timid
+:timid rdf:type owl:NamedIndividual ,
+                :Nature ;
+       :boostsStat :speed ;
+       :dislikesFlavor :spicy ;
+       :introducedIn :gen3 ;
+       :likesFlavor :sweet ;
+       :reducesStat :attack ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Timid"@en .
+
+
+###  https://w3id.org/muon/pkmn#toxicSpikes
+:toxicSpikes rdf:type owl:NamedIndividual ,
+                      :EntryHazard ;
+             :inflictsCondition :statusBadlyPoisoned ,
+                                :statusPoison ;
+             :introducedIn :gen4 ;
+             <https://w3id.org/muon/core#aliases> "Poison Spikes"@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Toxic Spikes"@en .
+
+
+###  https://w3id.org/muon/pkmn#trickRoom
+:trickRoom rdf:type owl:NamedIndividual ,
+                    :FieldEffect ;
+           :maxTurns 5 ;
+           :minTurns 5 ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "Trick Room"@en .
+
+
+###  https://w3id.org/muon/pkmn#twoTurn
+:twoTurn rdf:type owl:NamedIndividual ,
+                  :MoveFlag ;
+         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+         rdfs:label "two-turn"@en .
+
+
+###  https://w3id.org/muon/pkmn#unableToRepeat
+:unableToRepeat rdf:type owl:NamedIndividual ,
+                         :VolatileCondition ;
+                <https://w3id.org/muon/core#aliases> "Torment"@en ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Unable to Repeat"@en .
+
+
+###  https://w3id.org/muon/pkmn#underground
+:underground rdf:type owl:NamedIndividual ,
+                      :VolatileCondition ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Underground"@en .
+
+
+###  https://w3id.org/muon/pkmn#ungrounded
+:ungrounded rdf:type owl:NamedIndividual ,
+                     :VolatileCondition ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Ungrounded"@en .
+
+
+###  https://w3id.org/muon/pkmn#unova
+:unova rdf:type owl:NamedIndividual ,
+                <https://w3id.org/muon/core#Region> ;
+       :introducedIn :gen5 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Unova"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionAlphaSapphire
+:versionAlphaSapphire rdf:type owl:NamedIndividual ,
+                               :Version ;
+                      <https://w3id.org/muon/core#partOf> :versionGroupOmegaRubyAlphaSapphire ;
+                      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                      rdfs:label "Alpha Sapphire"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionBlack
+:versionBlack rdf:type owl:NamedIndividual ,
+                       :Version ;
+              <https://w3id.org/muon/core#partOf> :versionGroupBlackWhite ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Black"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionBlack2
+:versionBlack2 rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupBlack2White2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Black 2"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionBlue
+:versionBlue rdf:type owl:NamedIndividual ,
+                      :Version ;
+             <https://w3id.org/muon/core#partOf> :versionGroupRedBlue ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Blue"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionBrilliantDiamond
+:versionBrilliantDiamond rdf:type owl:NamedIndividual ,
+                                  :Version ;
+                         <https://w3id.org/muon/core#partOf> :versionGroupBrilliantDiamondAndShiningPearl ;
+                         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                         rdfs:label "Brilliant Diamond"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionColosseum
+:versionColosseum rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupColosseum ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Colosseum"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionCrystal
+:versionCrystal rdf:type owl:NamedIndividual ,
+                         :Version ;
+                <https://w3id.org/muon/core#partOf> :versionGroupCrystal ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Crystal"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionDiamond
+:versionDiamond rdf:type owl:NamedIndividual ,
+                         :Version ;
+                <https://w3id.org/muon/core#partOf> :versionGroupDiamondPearl ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Diamond"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionEmerald
+:versionEmerald rdf:type owl:NamedIndividual ,
+                         :Version ;
+                <https://w3id.org/muon/core#partOf> :versionGroupEmerald ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Emerald"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionFireRed
+:versionFireRed rdf:type owl:NamedIndividual ,
+                         :Version ;
+                <https://w3id.org/muon/core#partOf> :versionGroupFireRedLeafGreen ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "FireRed"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGold
+:versionGold rdf:type owl:NamedIndividual ,
+                      :Version ;
+             <https://w3id.org/muon/core#partOf> :versionGroupGoldSilver ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Gold"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupBlack2White2
+:versionGroupBlack2White2 rdf:type owl:NamedIndividual ,
+                                   :VersionGroup ;
+                          <https://w3id.org/muon/core#partOf> :gen5 ;
+                          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                          rdfs:label "Black 2-White 2"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupBlackWhite
+:versionGroupBlackWhite rdf:type owl:NamedIndividual ,
+                                 :VersionGroup ;
+                        <https://w3id.org/muon/core#partOf> :gen5 ;
+                        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                        rdfs:label "Black-White"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupBrilliantDiamondAndShiningPearl
+:versionGroupBrilliantDiamondAndShiningPearl rdf:type owl:NamedIndividual ,
+                                                      :VersionGroup ;
+                                             <https://w3id.org/muon/core#partOf> :gen8 ;
+                                             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                                             rdfs:label "Brilliant Diamond and Shining Pearl"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupColosseum
+:versionGroupColosseum rdf:type owl:NamedIndividual ,
+                                :VersionGroup ;
+                       <https://w3id.org/muon/core#partOf> :gen3 ;
+                       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                       rdfs:label "Colosseum"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupCrystal
+:versionGroupCrystal rdf:type owl:NamedIndividual ,
+                              :VersionGroup ;
+                     <https://w3id.org/muon/core#partOf> :gen2 ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Crystal"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupDiamondPearl
+:versionGroupDiamondPearl rdf:type owl:NamedIndividual ,
+                                   :VersionGroup ;
+                          <https://w3id.org/muon/core#partOf> :gen4 ;
+                          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                          rdfs:label "Diamond-Pearl"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupEmerald
+:versionGroupEmerald rdf:type owl:NamedIndividual ,
+                              :VersionGroup ;
+                     <https://w3id.org/muon/core#partOf> :gen3 ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Emerald"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupFireRedLeafGreen
+:versionGroupFireRedLeafGreen rdf:type owl:NamedIndividual ,
+                                       :VersionGroup ;
+                              <https://w3id.org/muon/core#partOf> :gen3 ;
+                              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                              rdfs:label "FireRed-LeafGreen"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupGoldSilver
+:versionGroupGoldSilver rdf:type owl:NamedIndividual ,
+                                 :VersionGroup ;
+                        <https://w3id.org/muon/core#partOf> :gen2 ;
+                        rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                        rdfs:label "Gold-Silver"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupHeartGoldSoulSilver
+:versionGroupHeartGoldSoulSilver rdf:type owl:NamedIndividual ,
+                                          :VersionGroup ;
+                                 <https://w3id.org/muon/core#partOf> :gen4 ;
+                                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                                 rdfs:label "HeartGold-SoulSilver"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupLegendsArceus
+:versionGroupLegendsArceus rdf:type owl:NamedIndividual ,
+                                    :VersionGroup ;
+                           <https://w3id.org/muon/core#partOf> :gen8 ;
+                           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                           rdfs:label "Legends: Arceus"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupLegendsZA
+:versionGroupLegendsZA rdf:type owl:NamedIndividual ,
+                                :VersionGroup ;
+                       <https://w3id.org/muon/core#partOf> :gen9 ;
+                       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                       rdfs:label "Legends: Z-A"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupLetsGoPikachuLetsGoEevee
+:versionGroupLetsGoPikachuLetsGoEevee rdf:type owl:NamedIndividual ,
+                                               :VersionGroup ;
+                                      <https://w3id.org/muon/core#partOf> :gen7 ;
+                                      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                                      rdfs:label "Let's Go Pikachu-Let's Go Eevee"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupOmegaRubyAlphaSapphire
+:versionGroupOmegaRubyAlphaSapphire rdf:type owl:NamedIndividual ,
+                                             :VersionGroup ;
+                                    <https://w3id.org/muon/core#partOf> :gen6 ;
+                                    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                                    rdfs:label "Omega Ruby-Alpha Sapphire"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupPlatinum
+:versionGroupPlatinum rdf:type owl:NamedIndividual ,
+                               :VersionGroup ;
+                      <https://w3id.org/muon/core#partOf> :gen4 ;
+                      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                      rdfs:label "Platinum"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupRedBlue
+:versionGroupRedBlue rdf:type owl:NamedIndividual ,
+                              :VersionGroup ;
+                     <https://w3id.org/muon/core#partOf> :gen1 ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Red-Blue"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupRubySapphire
+:versionGroupRubySapphire rdf:type owl:NamedIndividual ,
+                                   :VersionGroup ;
+                          <https://w3id.org/muon/core#partOf> :gen3 ;
+                          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                          rdfs:label "Ruby-Sapphire"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupScarletViolet
+:versionGroupScarletViolet rdf:type owl:NamedIndividual ,
+                                    :VersionGroup ;
+                           <https://w3id.org/muon/core#partOf> :gen9 ;
+                           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                           rdfs:label "Scarlet-Violet"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupSunMoon
+:versionGroupSunMoon rdf:type owl:NamedIndividual ,
+                              :VersionGroup ;
+                     <https://w3id.org/muon/core#partOf> :gen7 ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Sun-Moon"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupSwordShield
+:versionGroupSwordShield rdf:type owl:NamedIndividual ,
+                                  :VersionGroup ;
+                         <https://w3id.org/muon/core#partOf> :gen8 ;
+                         rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                         rdfs:label "Sword-Shield"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupUltraSunUltraMoon
+:versionGroupUltraSunUltraMoon rdf:type owl:NamedIndividual ,
+                                        :VersionGroup ;
+                               <https://w3id.org/muon/core#partOf> :gen7 ;
+                               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                               rdfs:label "Ultra Sun-Ultra Moon"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupXD
+:versionGroupXD rdf:type owl:NamedIndividual ,
+                         :VersionGroup ;
+                <https://w3id.org/muon/core#partOf> :gen3 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "XD"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupXY
+:versionGroupXY rdf:type owl:NamedIndividual ,
+                         :VersionGroup ;
+                <https://w3id.org/muon/core#partOf> :gen6 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "X-Y"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionGroupYellow
+:versionGroupYellow rdf:type owl:NamedIndividual ,
+                             :VersionGroup ;
+                    <https://w3id.org/muon/core#partOf> :gen1 ;
+                    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                    rdfs:label "Yellow"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionHeartGold
+:versionHeartGold rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupHeartGoldSoulSilver ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "HeartGold"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionLeafGreen
+:versionLeafGreen rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupFireRedLeafGreen ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "LeafGreen"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionLegendsArceus
+:versionLegendsArceus rdf:type owl:NamedIndividual ,
+                               :Version ;
+                      <https://w3id.org/muon/core#partOf> :versionGroupLegendsArceus ;
+                      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                      rdfs:label "Legends: Arceus"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionLegendsZA
+:versionLegendsZA rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupLegendsZA ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Legends: Z-A"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionLetsGoEevee
+:versionLetsGoEevee rdf:type owl:NamedIndividual ,
+                             :Version ;
+                    <https://w3id.org/muon/core#partOf> :versionGroupLetsGoPikachuLetsGoEevee ;
+                    rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                    rdfs:label "Let's Go Eevee"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionLetsGoPikachu
+:versionLetsGoPikachu rdf:type owl:NamedIndividual ,
+                               :Version ;
+                      <https://w3id.org/muon/core#partOf> :versionGroupLetsGoPikachuLetsGoEevee ;
+                      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                      rdfs:label "Let's Go Pikachu"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionMoon
+:versionMoon rdf:type owl:NamedIndividual ,
+                      :Version ;
+             <https://w3id.org/muon/core#partOf> :versionGroupSunMoon ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Moon"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionOmegaRuby
+:versionOmegaRuby rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupOmegaRubyAlphaSapphire ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Omega Ruby"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionPearl
+:versionPearl rdf:type owl:NamedIndividual ,
+                       :Version ;
+              <https://w3id.org/muon/core#partOf> :versionGroupDiamondPearl ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Pearl"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionPlatinum
+:versionPlatinum rdf:type owl:NamedIndividual ,
+                          :Version ;
+                 <https://w3id.org/muon/core#partOf> :versionGroupPlatinum ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Platinum"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionRed
+:versionRed rdf:type owl:NamedIndividual ,
+                     :Version ;
+            <https://w3id.org/muon/core#partOf> :versionGroupRedBlue ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Red"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionRuby
+:versionRuby rdf:type owl:NamedIndividual ,
+                      :Version ;
+             <https://w3id.org/muon/core#partOf> :versionGroupRubySapphire ;
+             rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+             rdfs:label "Ruby"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionSapphire
+:versionSapphire rdf:type owl:NamedIndividual ,
+                          :Version ;
+                 <https://w3id.org/muon/core#partOf> :versionGroupRubySapphire ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Sapphire"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionScarlet
+:versionScarlet rdf:type owl:NamedIndividual ,
+                         :Version ;
+                <https://w3id.org/muon/core#partOf> :versionGroupScarletViolet ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Scarlet"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionShield
+:versionShield rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupSwordShield ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Shield"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionShiningPearl
+:versionShiningPearl rdf:type owl:NamedIndividual ,
+                              :Version ;
+                     <https://w3id.org/muon/core#partOf> :versionGroupBrilliantDiamondAndShiningPearl ;
+                     rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                     rdfs:label "Shining Pearl"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionSilver
+:versionSilver rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupGoldSilver ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Silver"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionSoulSilver
+:versionSoulSilver rdf:type owl:NamedIndividual ,
+                            :Version ;
+                   <https://w3id.org/muon/core#partOf> :versionGroupHeartGoldSoulSilver ;
+                   rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                   rdfs:label "SoulSilver"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionSun
+:versionSun rdf:type owl:NamedIndividual ,
+                     :Version ;
+            <https://w3id.org/muon/core#partOf> :versionGroupSunMoon ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Sun"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionSword
+:versionSword rdf:type owl:NamedIndividual ,
+                       :Version ;
+              <https://w3id.org/muon/core#partOf> :versionGroupSwordShield ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "Sword"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionUltraMoon
+:versionUltraMoon rdf:type owl:NamedIndividual ,
+                           :Version ;
+                  <https://w3id.org/muon/core#partOf> :versionGroupUltraSunUltraMoon ;
+                  rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                  rdfs:label "Ultra Moon"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionUltraSun
+:versionUltraSun rdf:type owl:NamedIndividual ,
+                          :Version ;
+                 <https://w3id.org/muon/core#partOf> :versionGroupUltraSunUltraMoon ;
+                 rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                 rdfs:label "Ultra Sun"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionViolet
+:versionViolet rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupScarletViolet ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Violet"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionWhite
+:versionWhite rdf:type owl:NamedIndividual ,
+                       :Version ;
+              <https://w3id.org/muon/core#partOf> :versionGroupBlackWhite ;
+              rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+              rdfs:label "White"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionWhite2
+:versionWhite2 rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupBlack2White2 ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "White 2"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionX
+:versionX rdf:type owl:NamedIndividual ,
+                   :Version ;
+          <https://w3id.org/muon/core#partOf> :versionGroupXY ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "X"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionXD
+:versionXD rdf:type owl:NamedIndividual ,
+                    :Version ;
+           <https://w3id.org/muon/core#partOf> :versionGroupXD ;
+           rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+           rdfs:label "XD"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionY
+:versionY rdf:type owl:NamedIndividual ,
+                   :Version ;
+          <https://w3id.org/muon/core#partOf> :versionGroupXY ;
+          rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+          rdfs:label "Y"@en .
+
+
+###  https://w3id.org/muon/pkmn#versionYellow
+:versionYellow rdf:type owl:NamedIndividual ,
+                        :Version ;
+               <https://w3id.org/muon/core#partOf> :versionGroupYellow ;
+               rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+               rdfs:label "Yellow"@en .
+
+
+###  https://w3id.org/muon/pkmn#volatileDrowsy
+:volatileDrowsy rdf:type owl:NamedIndividual ,
+                         :VolatileCondition ;
+                <https://w3id.org/muon/core#aliases> "Yawn"@en ;
+                :maxTurns 1 ;
+                :minTurns 1 ;
+                rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+                rdfs:label "Drowsy"@en .
+
+
+###  https://w3id.org/muon/pkmn#wind
+:wind rdf:type owl:NamedIndividual ,
+               :MoveFlag ;
+      rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+      rdfs:label "wind"@en .
+
+
+###  https://w3id.org/muon/pkmn#wonderRoom
+:wonderRoom rdf:type owl:NamedIndividual ,
+                     :FieldEffect ;
+            :maxTurns 5 ;
+            :minTurns 5 ;
+            rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+            rdfs:label "Wonder Room"@en .
+
+
+###  https://w3id.org/muon/pkmn#zMove
+:zMove rdf:type owl:NamedIndividual ,
+                :GenerationMechanic ;
+       :introducedIn :gen7 ;
+       rdfs:isDefinedBy <https://w3id.org/muon/pkmn> ;
+       rdfs:label "Z-Move"@en .
+
+
+###  Generated by the OWL API (version 5.1.18) https://github.com/owlcs/owlapi/

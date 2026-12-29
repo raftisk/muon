@@ -1,0 +1,613 @@
+<https://w3id.org/muon/core> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .
+<https://w3id.org/muon/core> <http://www.w3.org/2002/07/owl#versionIRI> <https://w3id.org/muon/core/0.8.0> .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/created> "2026-07-04"^^<http://www.w3.org/2001/XMLSchema#date> .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/creator> "Konstantinos Raftis" .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/description> "Shared vocabulary for knowledge graphs of fictional universes. It describes what exists inside a universe, such as agents, locations, objects and events, and the real-world works and creators behind it. Each universe extends it with an ontology of its own."@en .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/license> <https://creativecommons.org/licenses/by/4.0/> .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/modified> "2026-12-29"^^<http://www.w3.org/2001/XMLSchema#date> .
+<https://w3id.org/muon/core> <http://purl.org/dc/terms/title> "muon: core ontology"@en .
+<https://w3id.org/muon/core> <http://purl.org/ontology/bibo/status> <http://purl.org/ontology/bibo/status/draft> .
+<https://w3id.org/muon/core> <http://purl.org/vocab/vann/preferredNamespacePrefix> "mo" .
+<https://w3id.org/muon/core> <http://purl.org/vocab/vann/preferredNamespaceUri> "https://w3id.org/muon/core#" .
+<https://w3id.org/muon/core> <http://www.w3.org/2002/07/owl#versionInfo> "0.8.0" .
+<https://w3id.org/muon/core> <http://www.w3.org/2004/02/skos/core#definition> "Universe-agnostic shared vocabulary (mo:) for the muon multi-universe knowledge graph."@en .
+# 
+# 
+# #################################################################
+# #
+# #    Annotation properties
+# #
+# #################################################################
+# 
+# 
+# http://purl.org/dc/terms/created
+<http://purl.org/dc/terms/created> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/dc/terms/creator
+<http://purl.org/dc/terms/creator> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/dc/terms/description
+<http://purl.org/dc/terms/description> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/dc/terms/license
+<http://purl.org/dc/terms/license> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/dc/terms/modified
+<http://purl.org/dc/terms/modified> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/dc/terms/title
+<http://purl.org/dc/terms/title> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/ontology/bibo/status
+<http://purl.org/ontology/bibo/status> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/vocab/vann/preferredNamespacePrefix
+<http://purl.org/vocab/vann/preferredNamespacePrefix> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://purl.org/vocab/vann/preferredNamespaceUri
+<http://purl.org/vocab/vann/preferredNamespaceUri> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# http://www.w3.org/2004/02/skos/core#definition
+<http://www.w3.org/2004/02/skos/core#definition> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AnnotationProperty> .
+# 
+# 
+# 
+# #################################################################
+# #
+# #    Datatypes
+# #
+# #################################################################
+# 
+# 
+# http://www.w3.org/2001/XMLSchema#date
+<http://www.w3.org/2001/XMLSchema#date> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2000/01/rdf-schema#Datatype> .
+# 
+# 
+# 
+# #################################################################
+# #
+# #    Object Properties
+# #
+# #################################################################
+# 
+# 
+# https://w3id.org/muon/core#adjacentTo
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2000/01/rdf-schema#comment> "Not symmetric: each location states its own neighbours. The link has a direction (north, south, east or west), in which the target lies as seen from the source."@en .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2000/01/rdf-schema#label> "adjacent to"@en .
+<https://w3id.org/muon/core#adjacentTo> <http://www.w3.org/2004/02/skos/core#definition> "A location that borders another one, reached from it on foot or by a direct connection."@en .
+# 
+# https://w3id.org/muon/core#affiliatedWith
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/2000/01/rdf-schema#label> "affiliated with"@en .
+<https://w3id.org/muon/core#affiliatedWith> <http://www.w3.org/2004/02/skos/core#definition> "Association of an agent with a group, without formal membership."@en .
+# 
+# https://w3id.org/muon/core#appearsIn
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/2000/01/rdf-schema#label> "appears in"@en .
+<https://w3id.org/muon/core#appearsIn> <http://www.w3.org/2004/02/skos/core#definition> "Associates an entity with the source work in which it appears."@en .
+# 
+# https://w3id.org/muon/core#childOf
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2002/07/owl#inverseOf> <https://w3id.org/muon/core#parentOf> .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2000/01/rdf-schema#label> "child of"@en .
+<https://w3id.org/muon/core#childOf> <http://www.w3.org/2004/02/skos/core#definition> "Child-parent relationship between agents."@en .
+# 
+# https://w3id.org/muon/core#createdBy
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/2000/01/rdf-schema#domain> _:genid1 .
+_:genid1 <http://www.w3.org/2002/07/owl#unionOf> _:genid4 .
+_:genid4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid3 .
+_:genid3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid2 .
+_:genid2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+_:genid2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Work> .
+_:genid2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Universe> .
+_:genid3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Series> .
+_:genid4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Creator> .
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/2000/01/rdf-schema#label> "created by"@en .
+<https://w3id.org/muon/core#createdBy> <http://www.w3.org/2004/02/skos/core#definition> "Associates a source work with its creator."@en .
+# 
+# https://w3id.org/muon/core#describes
+<https://w3id.org/muon/core#describes> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#describes> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#describes> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#describes> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#describes> <http://www.w3.org/2000/01/rdf-schema#label> "describes"@en .
+<https://w3id.org/muon/core#describes> <http://www.w3.org/2004/02/skos/core#definition> "The diegetic item a chunk of text is about. A chunk describes exactly 1 entity; other entities it names link to it through mo:mentionedIn."@en .
+# 
+# https://w3id.org/muon/core#foundIn
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2000/01/rdf-schema#domain> _:genid5 .
+_:genid5 <http://www.w3.org/2002/07/owl#unionOf> _:genid8 .
+_:genid8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid7 .
+_:genid7 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid6 .
+_:genid6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+_:genid6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Species> .
+_:genid6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid7 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Object> .
+_:genid7 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Agent> .
+_:genid8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid5 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2002/07/owl#propertyChainAxiom> _:genid10 .
+_:genid10 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid9 .
+_:genid9 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+_:genid9 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#locatedIn> .
+_:genid9 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid10 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#foundIn> .
+_:genid10 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2000/01/rdf-schema#comment> "Not transitive; inherits geographic reach via locatedIn."@en .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2000/01/rdf-schema#label> "found in"@en .
+<https://w3id.org/muon/core#foundIn> <http://www.w3.org/2004/02/skos/core#definition> "Position of an agent, object or species at a location in-universe."@en .
+# 
+# https://w3id.org/muon/core#fromWork
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Work> .
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/2000/01/rdf-schema#label> "from work"@en .
+<https://w3id.org/muon/core#fromWork> <http://www.w3.org/2004/02/skos/core#definition> "The work a chunk of text was sourced from."@en .
+# 
+# https://w3id.org/muon/core#hasPower
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Power> .
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/2000/01/rdf-schema#label> "has power"@en .
+<https://w3id.org/muon/core#hasPower> <http://www.w3.org/2004/02/skos/core#definition> "A power possessed by an agent."@en .
+# 
+# https://w3id.org/muon/core#hasSpecies
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Species> .
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/2000/01/rdf-schema#label> "has species"@en .
+<https://w3id.org/muon/core#hasSpecies> <http://www.w3.org/2004/02/skos/core#definition> "Species of an agent."@en .
+# 
+# https://w3id.org/muon/core#inUniverse
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Universe> .
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/2000/01/rdf-schema#label> "in universe"@en .
+<https://w3id.org/muon/core#inUniverse> <http://www.w3.org/2004/02/skos/core#definition> "Associates a diegetic item with the universe it belongs to."@en .
+# 
+# https://w3id.org/muon/core#locatedIn
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#TransitiveProperty> .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2000/01/rdf-schema#comment> "Transitive property: if A is located in B, and B is located in C, then A is located in C."@en .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2000/01/rdf-schema#label> "located in"@en .
+<https://w3id.org/muon/core#locatedIn> <http://www.w3.org/2004/02/skos/core#definition> "Containment of one location within a larger one."@en .
+# 
+# https://w3id.org/muon/core#memberOf
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/2000/01/rdf-schema#label> "member of"@en .
+<https://w3id.org/muon/core#memberOf> <http://www.w3.org/2004/02/skos/core#definition> "Membership of an agent in a group."@en .
+# 
+# https://w3id.org/muon/core#mentionedIn
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2000/01/rdf-schema#comment> "Weaker than appearsIn: used for references, not depictions."@en .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2000/01/rdf-schema#label> "mentioned in"@en .
+<https://w3id.org/muon/core#mentionedIn> <http://www.w3.org/2004/02/skos/core#definition> "Associates an entity with a source that names it: a work, or a text chunk that describes another entity."@en .
+# 
+# https://w3id.org/muon/core#occursAt
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Event> .
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/2000/01/rdf-schema#label> "occurs at"@en .
+<https://w3id.org/muon/core#occursAt> <http://www.w3.org/2004/02/skos/core#definition> "The location where an event takes place."@en .
+# 
+# https://w3id.org/muon/core#ofUniverse
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Universe> .
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/2000/01/rdf-schema#label> "of universe"@en .
+<https://w3id.org/muon/core#ofUniverse> <http://www.w3.org/2004/02/skos/core#definition> "Associates a source work with the fictional universe it belongs to."@en .
+# 
+# https://w3id.org/muon/core#owns
+<https://w3id.org/muon/core#owns> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2000/01/rdf-schema#comment> "Range is intentionally open to allow various types of ownership."@en .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2000/01/rdf-schema#label> "owns"@en .
+<https://w3id.org/muon/core#owns> <http://www.w3.org/2004/02/skos/core#definition> "Ownership of an entity by an agent."@en .
+# 
+# https://w3id.org/muon/core#parentOf
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/2000/01/rdf-schema#label> "parent of"@en .
+<https://w3id.org/muon/core#parentOf> <http://www.w3.org/2004/02/skos/core#definition> "Parent-child relationship between agents."@en .
+# 
+# https://w3id.org/muon/core#partOf
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#TransitiveProperty> .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/2000/01/rdf-schema#label> "part of"@en .
+<https://w3id.org/muon/core#partOf> <http://www.w3.org/2004/02/skos/core#definition> "Associates a source with the larger source it is part of: a chapter with its work, a work with the series or the larger work that groups it."@en .
+# 
+# https://w3id.org/muon/core#participatesIn
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Event> .
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/2000/01/rdf-schema#label> "participates in"@en .
+<https://w3id.org/muon/core#participatesIn> <http://www.w3.org/2004/02/skos/core#definition> "Participation of an agent in an event."@en .
+# 
+# https://w3id.org/muon/core#speaks
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#ObjectProperty> .
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/2000/01/rdf-schema#range> <https://w3id.org/muon/core#Language> .
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/2000/01/rdf-schema#label> "speaks"@en .
+<https://w3id.org/muon/core#speaks> <http://www.w3.org/2004/02/skos/core#definition> "Language spoken by an agent."@en .
+# 
+# 
+# 
+# #################################################################
+# #
+# #    Data properties
+# #
+# #################################################################
+# 
+# 
+# https://w3id.org/muon/core#aliases
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/2000/01/rdf-schema#label> "aliases"@en .
+<https://w3id.org/muon/core#aliases> <http://www.w3.org/2004/02/skos/core#definition> "Other names of an entity: other languages, trademark and beta names. Repeated, with 1 name per value."@en .
+# 
+# https://w3id.org/muon/core#aspect
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/2000/01/rdf-schema#label> "aspect"@en .
+<https://w3id.org/muon/core#aspect> <http://www.w3.org/2004/02/skos/core#definition> "The kind of content a chunk holds: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. A universe can add its own values. Pokémon adds pokedex, evolution and form."@en .
+# 
+# https://w3id.org/muon/core#extractedBy
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2000/01/rdf-schema#comment> "The value has the format {job}:{prompt version}:{model}."@en .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2000/01/rdf-schema#label> "extracted by"@en .
+<https://w3id.org/muon/core#extractedBy> <http://www.w3.org/2004/02/skos/core#definition> "The run in which a language model extracted an entity from source text: its job, prompt version and model."@en .
+# 
+# https://w3id.org/muon/core#section
+<https://w3id.org/muon/core#section> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#section> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#section> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#section> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#section> <http://www.w3.org/2000/01/rdf-schema#label> "section"@en .
+<https://w3id.org/muon/core#section> <http://www.w3.org/2004/02/skos/core#definition> "Heading path of a chunk inside its source page, e.g. 'Biology > Forms'."@en .
+# 
+# https://w3id.org/muon/core#sequenceNumber
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#integer> .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2000/01/rdf-schema#comment> "Orders the sources under 1 partOf parent."@en .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2000/01/rdf-schema#label> "sequence number"@en .
+<https://w3id.org/muon/core#sequenceNumber> <http://www.w3.org/2004/02/skos/core#definition> "The position of a source among the sources of the same parent, in publication order, starting at 1. Sources released together share a number."@en .
+# 
+# https://w3id.org/muon/core#source
+<https://w3id.org/muon/core#source> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2000/01/rdf-schema#comment> "Not to be confused with the class mo:Source."@en .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2000/01/rdf-schema#label> "source"@en .
+<https://w3id.org/muon/core#source> <http://www.w3.org/2004/02/skos/core#definition> "The non-canon origin a chunk's text was taken from, such as a fan wiki. A canon origin uses mo:fromWork."@en .
+# 
+# https://w3id.org/muon/core#sourceUrl
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/2000/01/rdf-schema#domain> _:genid11 .
+_:genid11 <http://www.w3.org/2002/07/owl#unionOf> _:genid13 .
+_:genid13 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:genid12 .
+_:genid12 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+_:genid12 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#TextChunk> .
+_:genid12 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid13 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <https://w3id.org/muon/core#Entity> .
+_:genid13 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+_:genid11 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/2000/01/rdf-schema#label> "source URL"@en .
+<https://w3id.org/muon/core#sourceUrl> <http://www.w3.org/2004/02/skos/core#definition> "Permanent link to the revision of the web page that an entity or a text chunk was taken from."@en .
+# 
+# https://w3id.org/muon/core#text
+<https://w3id.org/muon/core#text> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#DatatypeProperty> .
+<https://w3id.org/muon/core#text> <http://www.w3.org/2000/01/rdf-schema#domain> <https://w3id.org/muon/core#TextChunk> .
+<https://w3id.org/muon/core#text> <http://www.w3.org/2000/01/rdf-schema#range> <http://www.w3.org/2001/XMLSchema#string> .
+<https://w3id.org/muon/core#text> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#text> <http://www.w3.org/2000/01/rdf-schema#label> "text"@en .
+<https://w3id.org/muon/core#text> <http://www.w3.org/2004/02/skos/core#definition> "The verbatim text content of a chunk."@en .
+# 
+# 
+# 
+# #################################################################
+# #
+# #    Classes
+# #
+# #################################################################
+# 
+# 
+# https://w3id.org/muon/core#Agent
+<https://w3id.org/muon/core#Agent> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Agent> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Agent> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Agent> <http://www.w3.org/2000/01/rdf-schema#label> "Agent"@en .
+<https://w3id.org/muon/core#Agent> <http://www.w3.org/2004/02/skos/core#definition> "An entity with agency: it can act, perceive, hold intent."@en .
+# 
+# https://w3id.org/muon/core#Chapter
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/2000/01/rdf-schema#comment> "Distinct from TextChunk; Chapter is a stable, citable unit recognizable by the audience and creators."@en .
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/2000/01/rdf-schema#label> "Chapter"@en .
+<https://w3id.org/muon/core#Chapter> <http://www.w3.org/2004/02/skos/core#definition> "A structural subdivision of a Work: a book chapter, episode, etc."@en .
+# 
+# https://w3id.org/muon/core#Collective
+<https://w3id.org/muon/core#Collective> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Collective> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#Collective> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Collective> <http://www.w3.org/2000/01/rdf-schema#label> "Collective"@en .
+<https://w3id.org/muon/core#Collective> <http://www.w3.org/2004/02/skos/core#definition> "A named group of individuals with minimal or zero formal structure."@en .
+# 
+# https://w3id.org/muon/core#Community
+<https://w3id.org/muon/core#Community> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Community> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#Community> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Community> <http://www.w3.org/2000/01/rdf-schema#label> "Community"@en .
+<https://w3id.org/muon/core#Community> <http://www.w3.org/2004/02/skos/core#definition> "A whole people or population with shared identity or interests."@en .
+# 
+# https://w3id.org/muon/core#Concept
+<https://w3id.org/muon/core#Concept> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Concept> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Concept> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Concept> <http://www.w3.org/2000/01/rdf-schema#label> "Concept"@en .
+<https://w3id.org/muon/core#Concept> <http://www.w3.org/2004/02/skos/core#definition> "An in-world abstraction such as a system, classification, language, attribute, ability, or taxon."@en .
+# 
+# https://w3id.org/muon/core#Creator
+<https://w3id.org/muon/core#Creator> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Creator> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Meta> .
+<https://w3id.org/muon/core#Creator> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Creator> <http://www.w3.org/2000/01/rdf-schema#label> "Creator"@en .
+<https://w3id.org/muon/core#Creator> <http://www.w3.org/2004/02/skos/core#definition> "A real-world person or collective that creates works."@en .
+# 
+# https://w3id.org/muon/core#Creature
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/2002/07/owl#disjointWith> <https://w3id.org/muon/core#Person> .
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/2000/01/rdf-schema#label> "Creature"@en .
+<https://w3id.org/muon/core#Creature> <http://www.w3.org/2004/02/skos/core#definition> "A living agent with limited sapience or cognition, often bounded by instinct. Typically non-human."@en .
+# 
+# https://w3id.org/muon/core#Deity
+<https://w3id.org/muon/core#Deity> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Deity> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#Deity> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Deity> <http://www.w3.org/2000/01/rdf-schema#label> "Deity"@en .
+<https://w3id.org/muon/core#Deity> <http://www.w3.org/2004/02/skos/core#definition> "A god-tier agent. Immortal or quasi-immortal, often associated with supernatural powers."@en .
+# 
+# https://w3id.org/muon/core#Entity
+<https://w3id.org/muon/core#Entity> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Entity> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Entity> <http://www.w3.org/2000/01/rdf-schema#label> "Entity"@en .
+<https://w3id.org/muon/core#Entity> <http://www.w3.org/2004/02/skos/core#definition> "Root of the diegetic hierarchy: anything that exists or holds inside a fictional universe, concrete or abstract."@en .
+# 
+# https://w3id.org/muon/core#Event
+<https://w3id.org/muon/core#Event> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Event> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Event> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Event> <http://www.w3.org/2000/01/rdf-schema#label> "Event"@en .
+<https://w3id.org/muon/core#Event> <http://www.w3.org/2004/02/skos/core#definition> "Any distinct event, process or action that happens in-universe."@en .
+# 
+# https://w3id.org/muon/core#GeoFeature
+<https://w3id.org/muon/core#GeoFeature> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#GeoFeature> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#GeoFeature> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#GeoFeature> <http://www.w3.org/2000/01/rdf-schema#label> "Geographic Feature"@en .
+<https://w3id.org/muon/core#GeoFeature> <http://www.w3.org/2004/02/skos/core#definition> "Any natural geographic feature: a mountain, river, lake, cave, etc."@en .
+# 
+# https://w3id.org/muon/core#Group
+<https://w3id.org/muon/core#Group> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Group> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Group> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Group> <http://www.w3.org/2000/01/rdf-schema#label> "Group"@en .
+<https://w3id.org/muon/core#Group> <http://www.w3.org/2004/02/skos/core#definition> "An in-universe social collective."@en .
+# 
+# https://w3id.org/muon/core#Kin
+<https://w3id.org/muon/core#Kin> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Kin> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#Kin> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Kin> <http://www.w3.org/2000/01/rdf-schema#label> "Kin"@en .
+<https://w3id.org/muon/core#Kin> <http://www.w3.org/2004/02/skos/core#definition> "A family or clan."@en .
+# 
+# https://w3id.org/muon/core#Language
+<https://w3id.org/muon/core#Language> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Language> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Concept> .
+<https://w3id.org/muon/core#Language> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Language> <http://www.w3.org/2000/01/rdf-schema#label> "Language"@en .
+<https://w3id.org/muon/core#Language> <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe system of communication, spoken, written or signed, used by agents."@en .
+# 
+# https://w3id.org/muon/core#Location
+<https://w3id.org/muon/core#Location> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Location> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Location> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Location> <http://www.w3.org/2000/01/rdf-schema#label> "Location"@en .
+<https://w3id.org/muon/core#Location> <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe locale, region or container where entities exist or act."@en .
+# 
+# https://w3id.org/muon/core#Meta
+<https://w3id.org/muon/core#Meta> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Meta> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Meta> <http://www.w3.org/2000/01/rdf-schema#label> "Meta"@en .
+<https://w3id.org/muon/core#Meta> <http://www.w3.org/2004/02/skos/core#definition> "Root of the non-diegetic hierarchy: anything that exists outside and describes a fictional universe."@en .
+# 
+# https://w3id.org/muon/core#Object
+<https://w3id.org/muon/core#Object> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Object> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#Object> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Object> <http://www.w3.org/2000/01/rdf-schema#label> "Object"@en .
+<https://w3id.org/muon/core#Object> <http://www.w3.org/2004/02/skos/core#definition> "A physical tangible object."@en .
+# 
+# https://w3id.org/muon/core#Organization
+<https://w3id.org/muon/core#Organization> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Organization> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#Organization> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Organization> <http://www.w3.org/2000/01/rdf-schema#label> "Organization"@en .
+<https://w3id.org/muon/core#Organization> <http://www.w3.org/2004/02/skos/core#definition> "A formalized group or institution with a defined structure and purpose."@en .
+# 
+# https://w3id.org/muon/core#Party
+<https://w3id.org/muon/core#Party> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Party> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Group> .
+<https://w3id.org/muon/core#Party> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Party> <http://www.w3.org/2000/01/rdf-schema#label> "Party"@en .
+<https://w3id.org/muon/core#Party> <http://www.w3.org/2004/02/skos/core#definition> "A small ad-hoc band with a shared goal or purpose."@en .
+# 
+# https://w3id.org/muon/core#Person
+<https://w3id.org/muon/core#Person> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Person> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Agent> .
+<https://w3id.org/muon/core#Person> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Person> <http://www.w3.org/2000/01/rdf-schema#label> "Person"@en .
+<https://w3id.org/muon/core#Person> <http://www.w3.org/2004/02/skos/core#definition> "An individual with sapience, moral agency, culture and sufficient reasoning capacity. Can include humans, humanoids or non-human sapient beings."@en .
+# 
+# https://w3id.org/muon/core#Power
+<https://w3id.org/muon/core#Power> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Power> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Concept> .
+<https://w3id.org/muon/core#Power> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Power> <http://www.w3.org/2000/01/rdf-schema#label> "Power"@en .
+<https://w3id.org/muon/core#Power> <http://www.w3.org/2004/02/skos/core#definition> "Any discrete, invocable capability or supernatural act."@en .
+# 
+# https://w3id.org/muon/core#Region
+<https://w3id.org/muon/core#Region> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Region> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#Region> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Region> <http://www.w3.org/2000/01/rdf-schema#label> "Region"@en .
+<https://w3id.org/muon/core#Region> <http://www.w3.org/2004/02/skos/core#definition> "A sub-world location: a country, state, or province."@en .
+# 
+# https://w3id.org/muon/core#Route
+<https://w3id.org/muon/core#Route> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Route> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#Route> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Route> <http://www.w3.org/2000/01/rdf-schema#label> "Route"@en .
+<https://w3id.org/muon/core#Route> <http://www.w3.org/2004/02/skos/core#definition> "Any path or route between locations."@en .
+# 
+# https://w3id.org/muon/core#Series
+<https://w3id.org/muon/core#Series> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Series> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#Series> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Series> <http://www.w3.org/2000/01/rdf-schema#label> "Series"@en .
+<https://w3id.org/muon/core#Series> <http://www.w3.org/2004/02/skos/core#definition> "A series of works."@en .
+# 
+# https://w3id.org/muon/core#Settlement
+<https://w3id.org/muon/core#Settlement> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Settlement> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#Settlement> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Settlement> <http://www.w3.org/2000/01/rdf-schema#label> "Settlement"@en .
+<https://w3id.org/muon/core#Settlement> <http://www.w3.org/2004/02/skos/core#definition> "Any inhabited location or area: a city, town, etc."@en .
+# 
+# https://w3id.org/muon/core#Source
+<https://w3id.org/muon/core#Source> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Source> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Meta> .
+<https://w3id.org/muon/core#Source> <http://www.w3.org/2000/01/rdf-schema#comment> "An abstract class, so that a property can point at any kind of source."@en .
+<https://w3id.org/muon/core#Source> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Source> <http://www.w3.org/2000/01/rdf-schema#label> "Source"@en .
+<https://w3id.org/muon/core#Source> <http://www.w3.org/2004/02/skos/core#definition> "Any source material treated as canon."@en .
+# 
+# https://w3id.org/muon/core#Species
+<https://w3id.org/muon/core#Species> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Species> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Concept> .
+<https://w3id.org/muon/core#Species> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Species> <http://www.w3.org/2000/01/rdf-schema#label> "Species"@en .
+<https://w3id.org/muon/core#Species> <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe classification of being that an agent instantiates, whether biological or constructed."@en .
+# 
+# https://w3id.org/muon/core#Structure
+<https://w3id.org/muon/core#Structure> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Structure> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#Structure> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Structure> <http://www.w3.org/2000/01/rdf-schema#label> "Structure"@en .
+<https://w3id.org/muon/core#Structure> <http://www.w3.org/2004/02/skos/core#definition> "Any constructed location, typically with a defined enclosed shape or form: a building, monument, etc."@en .
+# 
+# https://w3id.org/muon/core#System
+<https://w3id.org/muon/core#System> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#System> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Concept> .
+<https://w3id.org/muon/core#System> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#System> <http://www.w3.org/2000/01/rdf-schema#label> "System"@en .
+<https://w3id.org/muon/core#System> <http://www.w3.org/2004/02/skos/core#definition> "An organized in-world framework of interrelated rules, principles, or mechanisms governing a domain; most often a power framework."@en .
+# 
+# https://w3id.org/muon/core#TextChunk
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/2000/01/rdf-schema#comment> "The minimum unit of text that may describe in-universe entities."@en .
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/2000/01/rdf-schema#label> "Text Chunk"@en .
+<https://w3id.org/muon/core#TextChunk> <http://www.w3.org/2004/02/skos/core#definition> "A short passage of source text that can be found and cited on its own."@en .
+# 
+# https://w3id.org/muon/core#TimePeriod
+<https://w3id.org/muon/core#TimePeriod> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#TimePeriod> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Entity> .
+<https://w3id.org/muon/core#TimePeriod> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#TimePeriod> <http://www.w3.org/2000/01/rdf-schema#label> "Time Period"@en .
+<https://w3id.org/muon/core#TimePeriod> <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe span of time with distinct beginning and end."@en .
+# 
+# https://w3id.org/muon/core#Universe
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Meta> .
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/2000/01/rdf-schema#comment> "Represents a fictional universe as a set of real-world works, not the Universe as diegetic entity."@en .
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/2000/01/rdf-schema#label> "Universe"@en .
+<https://w3id.org/muon/core#Universe> <http://www.w3.org/2004/02/skos/core#definition> "A fictional universe or canon."@en .
+# 
+# https://w3id.org/muon/core#Work
+<https://w3id.org/muon/core#Work> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#Work> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Source> .
+<https://w3id.org/muon/core#Work> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#Work> <http://www.w3.org/2000/01/rdf-schema#label> "Work"@en .
+<https://w3id.org/muon/core#Work> <http://www.w3.org/2004/02/skos/core#definition> "A source work that establishes canon: a book, film, game, etc."@en .
+# 
+# https://w3id.org/muon/core#World
+<https://w3id.org/muon/core#World> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+<https://w3id.org/muon/core#World> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://w3id.org/muon/core#Location> .
+<https://w3id.org/muon/core#World> <http://www.w3.org/2000/01/rdf-schema#isDefinedBy> <https://w3id.org/muon/core> .
+<https://w3id.org/muon/core#World> <http://www.w3.org/2000/01/rdf-schema#label> "World"@en .
+<https://w3id.org/muon/core#World> <http://www.w3.org/2004/02/skos/core#definition> "A planetary-scale location."@en .
+# 
+# Generated by the OWL API (version 5.1.18) https://github.com/owlcs/owlapi/

@@ -1,0 +1,1827 @@
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
+@prefix pkmn-shape: <https://w3id.org/muon/pkmn-shapes#> .
+@prefix mo: <https://w3id.org/muon/core#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
+
+# Shapes for the pkmn universe, validated against the projection of a Neo4j
+# write transaction. Sections follow ontology/universes/pkmn.ttl. The ttl
+# sections without rules (base stats, abilities, egg groups, species groups)
+# have no banner here.
+
+<https://w3id.org/muon/pkmn-shapes> a owl:Ontology ;
+    owl:versionIRI <https://w3id.org/muon/pkmn-shapes/0.10.0> ;
+    owl:versionInfo "0.10.0" ;
+    owl:imports <https://w3id.org/muon/pkmn> ;
+    dcterms:title "muon: Pokémon SHACL shapes"@en ;
+    dcterms:description "SHACL shapes that check data described with the muon Pokémon extension: required values, value ranges, closed value lists and the links between nodes. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
+    dcterms:creator "Konstantinos Raftis" ;
+    dcterms:created "2026-10-03"^^xsd:date ;
+    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    vann:preferredNamespacePrefix "pkmn-shape" ;
+    vann:preferredNamespaceUri "https://w3id.org/muon/pkmn-shapes#" ;
+    bibo:status <http://purl.org/ontology/bibo/status/draft> ;
+    sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://w3id.org/muon/pkmn#"^^xsd:anyURI ] ,
+               [ sh:prefix "mo" ; sh:namespace "https://w3id.org/muon/core#"^^xsd:anyURI ] ,
+               [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,
+               [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ] ,
+               [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] .
+
+# `pkmn-shape:scope` names the classes a shape checks. validate(batch, scope)
+# runs a shape when one of its scope classes is in the requested scope or a
+# subclass of it. `pkmn-shape:Always` shapes run for every touched node.
+pkmn-shape:scope a rdf:Property ;
+    rdfs:label "scope"@en ;
+    rdfs:comment "A class whose nodes the shape checks, or pkmn-shape:Always."@en .
+
+pkmn-shape:Always rdfs:label "Always"@en ;
+    rdfs:comment "Scope value of a shape that runs for every touched node whatever the requested scope."@en .
+
+#################################################################
+#  Node keys and edge typing
+#################################################################
+
+# Node keys. `pkmn:id` is the projection of the Neo4j node key, which the ttl
+# does not declare. Reified nodes build their id from their participants and
+# join the segments with a colon.
+pkmn-shape:L2_NodeKey a sh:NodeShape ;
+    sh:name "L2" ;
+    sh:message "Node has no valid pkmn:id: exactly 1 lowercase hyphenated slug, with colon-separated segments for reified nodes."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn-shape:Always ;
+    sh:targetClass mo:Entity , mo:Meta ;
+    sh:property [
+        sh:path pkmn:id ;
+        sh:name "L2" ;
+        sh:message "pkmn:id must appear exactly once and match a lowercase hyphenated slug, with colon-separated segments for reified nodes."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)*$"
+    ] .
+
+# Edge typing (T1) is not a shape. The Validator checks it in code against the
+# rdfs:domain and rdfs:range of the T-Box, because a SPARQL constraint on
+# mo:Entity and mo:Meta costs 2 queries per node.
+
+#################################################################
+#  Species
+#################################################################
+
+# Forms are PokemonSpecies nodes, so every shape here applies to them too.
+pkmn-shape:S1_PokedexNumber a sh:NodeShape ;
+    sh:name "S1" ;
+    sh:message "A species needs exactly 1 pokedexNumber, an integer of at least 1."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:PokemonSpecies ;
+    sh:targetClass pkmn:PokemonSpecies ;
+    sh:property [
+        sh:path pkmn:pokedexNumber ;
+        sh:name "S1" ;
+        sh:message "A species needs exactly 1 pokedexNumber, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] .
+
+# In Neo4j both properties are HAS_TYPE edges, slot 1 and slot 2. The
+# projection maps the slots back to these two properties.
+pkmn-shape:S2_SpeciesTypes a sh:NodeShape ;
+    sh:name "S2" ;
+    sh:message "A species has 1 primaryType and at most 1 secondaryType, and they differ."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:PokemonSpecies ;
+    sh:targetClass pkmn:PokemonSpecies ;
+    sh:property [
+        sh:path pkmn:primaryType ;
+        sh:name "S2" ;
+        sh:message "A species needs exactly 1 primaryType, a Type, different from its secondaryType."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Type ;
+        sh:disjoint pkmn:secondaryType
+    ] ;
+    sh:property [
+        sh:path pkmn:secondaryType ;
+        sh:name "S2" ;
+        sh:message "A species has at most 1 secondaryType, a Type."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Type
+    ] .
+
+# An absent isGenderless counts as false.
+pkmn-shape:S3_GenderAndGrowth a sh:NodeShape ;
+    sh:name "S3" ;
+    sh:message "femaleRate is absent if and only if isGenderless is true; growthRate comes from the ttl list."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:PokemonSpecies ;
+    sh:targetClass pkmn:PokemonSpecies ;
+    sh:property [
+        sh:path pkmn:femaleRate ;
+        sh:name "S3" ;
+        sh:message "femaleRate is a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:growthRate ;
+        sh:name "S3" ;
+        sh:message "growthRate must be one of erratic, fast, medium_fast, medium_slow, slow, fluctuating."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "erratic" "fast" "medium_fast" "medium_slow" "slow" "fluctuating" )
+    ] ;
+    sh:or (
+        [
+            sh:property [ sh:path pkmn:isGenderless ; sh:hasValue true ] ;
+            sh:property [ sh:path pkmn:femaleRate ; sh:maxCount 0 ]
+        ]
+        [
+            sh:property [ sh:path pkmn:isGenderless ; sh:not [ sh:hasValue true ] ] ;
+            sh:property [ sh:path pkmn:femaleRate ; sh:minCount 1 ]
+        ]
+    ) .
+
+# The amount is a Neo4j edge property, so it arrives on a reified edge node.
+pkmn-shape:S4_YieldsEvAmount a sh:NodeShape ;
+    sh:name "S4" ;
+    sh:message "A YIELDS_EV edge needs exactly 1 amount, an integer from 1 to 3."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:PokemonSpecies ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select "SELECT ?this WHERE { ?this rdf:predicate pkmn:yieldsEv }"
+    ] ;
+    sh:property [
+        sh:path pkmn:amount ;
+        sh:name "S4" ;
+        sh:message "A YIELDS_EV edge needs exactly 1 amount, an integer from 1 to 3."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 3
+    ] .
+
+#################################################################
+#  Natures
+#################################################################
+
+# A non-neutral nature boosts 1 stat and reduces a different 1, never HP. A
+# neutral nature has neither edge. The query lists the 4 ways to break this.
+pkmn-shape:N1_NatureStats a sh:NodeShape ;
+    sh:name "N1" ;
+    sh:message "A nature has a boostsStat and a reducesStat to 2 different stats other than HP, or neither."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Nature ;
+    sh:targetClass pkmn:Nature ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Nature {$this} must boost and reduce 2 different stats other than HP, or have no stat edges."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this WHERE {
+                {
+                    $this pkmn:boostsStat ?boosted .
+                    FILTER NOT EXISTS { $this pkmn:reducesStat ?anyReduced }
+                } UNION {
+                    $this pkmn:reducesStat ?reduced .
+                    FILTER NOT EXISTS { $this pkmn:boostsStat ?anyBoosted }
+                } UNION {
+                    $this pkmn:boostsStat ?sameStat .
+                    $this pkmn:reducesStat ?sameStat .
+                } UNION {
+                    $this pkmn:boostsStat|pkmn:reducesStat pkmn:hp .
+                }
+            }
+        """
+    ] .
+
+# A nature likes the flavor of the stat it boosts and dislikes the flavor of the stat it
+# reduces, so a nature has both flavor edges or neither, to 2 different flavors.
+pkmn-shape:N2_NatureFlavors a sh:NodeShape ;
+    sh:name "N2" ;
+    sh:message "A nature has a likesFlavor and a dislikesFlavor to 2 different flavors, or neither."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Nature ;
+    sh:targetClass pkmn:Nature ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Nature {$this} must like and dislike 2 different flavors, or have no flavor edges."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this WHERE {
+                {
+                    $this pkmn:likesFlavor ?liked .
+                    FILTER NOT EXISTS { $this pkmn:dislikesFlavor ?anyDisliked }
+                } UNION {
+                    $this pkmn:dislikesFlavor ?disliked .
+                    FILTER NOT EXISTS { $this pkmn:likesFlavor ?anyLiked }
+                } UNION {
+                    $this pkmn:likesFlavor ?sameFlavor .
+                    $this pkmn:dislikesFlavor ?sameFlavor .
+                }
+            }
+        """
+    ] .
+
+#################################################################
+#  Moves and types
+#################################################################
+
+pkmn-shape:M1_MoveTypeAndClass a sh:NodeShape ;
+    sh:name "M1" ;
+    sh:message "A move has exactly 1 hasType and exactly 1 hasDamageClass."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Move ;
+    sh:targetClass pkmn:Move ;
+    sh:property [
+        sh:path pkmn:hasType ;
+        sh:name "M1" ;
+        sh:message "A move needs exactly 1 hasType, a Type."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Type
+    ] ;
+    sh:property [
+        sh:path pkmn:hasDamageClass ;
+        sh:name "M1" ;
+        sh:message "A move needs exactly 1 hasDamageClass, a MoveDamageClass."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:MoveDamageClass
+    ] .
+
+# Move values. Hit counts need the multihit flag; the query reads the flag by its id,
+# because the projection holds the flag node with its key.
+pkmn-shape:M2_MoveValues a sh:NodeShape ;
+    sh:name "M2" ;
+    sh:message "A move has exactly 1 pp, priority, target and introducedIn, and its other values are in range."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Move ;
+    sh:targetClass pkmn:Move ;
+    sh:property [
+        sh:path pkmn:pp ;
+        sh:name "M2" ;
+        sh:message "A move needs exactly 1 pp, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:priority ;
+        sh:name "M2" ;
+        sh:message "A move needs exactly 1 priority, an integer from -7 to 5."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive -7 ;
+        sh:maxInclusive 5
+    ] ;
+    sh:property [
+        sh:path pkmn:target ;
+        sh:name "M2" ;
+        sh:message "A move needs exactly 1 target, one of any_adjacent, self, all_adjacent_foes, any, all_adjacent, entire_field, user_side, user_and_allies, random_foe, varies, all, foe_side, adjacent_ally, user_or_adjacent_ally, adjacent_foe, all_allies."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "any_adjacent" "self" "all_adjacent_foes" "any" "all_adjacent" "entire_field" "user_side" "user_and_allies" "random_foe" "varies" "all" "foe_side" "adjacent_ally" "user_or_adjacent_ally" "adjacent_foe" "all_allies" )
+    ] ;
+    sh:property [
+        sh:path pkmn:introducedIn ;
+        sh:name "M2" ;
+        sh:message "A move needs exactly 1 introducedIn, a Generation."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Generation
+    ] ;
+    sh:property [
+        sh:path pkmn:power ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 power, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:accuracy ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 accuracy, an integer from 1 to 100."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 100
+    ] ;
+    sh:property [
+        sh:path pkmn:critStage ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 critStage, an integer from 1 to 3."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 3
+    ] ;
+    sh:property [
+        sh:path pkmn:isProtectable ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 isProtectable, a boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] ;
+    sh:property [
+        sh:path pkmn:isMirrorable ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 isMirrorable, a boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] ;
+    sh:property [
+        sh:path pkmn:minTurns ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 minTurns, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:maxTurns ;
+        sh:name "M2" ;
+        sh:message "A move has at most 1 maxTurns, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Move {$this} needs minHits and maxHits together, minHits from 1 to maxHits, and a hasFlag edge to multihit."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                {
+                    $this pkmn:minHits ?bound .
+                    FILTER NOT EXISTS { $this pkmn:maxHits ?other }
+                } UNION {
+                    $this pkmn:maxHits ?bound .
+                    FILTER NOT EXISTS { $this pkmn:minHits ?other }
+                } UNION {
+                    $this pkmn:minHits ?fewest ;
+                          pkmn:maxHits ?most .
+                    FILTER (?fewest < 1 || ?fewest > ?most)
+                } UNION {
+                    { $this pkmn:minHits ?bound } UNION { $this pkmn:maxHits ?bound }
+                    FILTER NOT EXISTS { $this pkmn:hasFlag ?flag . ?flag pkmn:id "multihit" }
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Move {$this} needs minTurns and maxTurns together, minTurns at most maxTurns."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                {
+                    $this pkmn:minTurns ?bound .
+                    FILTER NOT EXISTS { $this pkmn:maxTurns ?other }
+                } UNION {
+                    $this pkmn:maxTurns ?bound .
+                    FILTER NOT EXISTS { $this pkmn:minTurns ?other }
+                } UNION {
+                    $this pkmn:minTurns ?fewest ;
+                          pkmn:maxTurns ?most .
+                    FILTER (?fewest > ?most)
+                }
+            }
+        """
+    ] .
+
+# A type pair has at most 1 effectiveness. The query names the 3 sub-properties
+# of effectiveAgainst, because the shapes run without RDFS inference.
+pkmn-shape:K1_TypePairEffectiveness a sh:NodeShape ;
+    sh:name "K1" ;
+    sh:message "An attacking type holds at most 1 of superEffectiveAgainst, notVeryEffectiveAgainst and noEffectAgainst towards a defending type."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Type ;
+    sh:targetClass pkmn:Type ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Type {$this} has 2 effectiveness edges towards {?defender}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?defender WHERE {
+                $this ?first ?defender .
+                $this ?second ?defender .
+                FILTER (?first != ?second)
+                FILTER (?first IN (pkmn:superEffectiveAgainst, pkmn:notVeryEffectiveAgainst, pkmn:noEffectAgainst))
+                FILTER (?second IN (pkmn:superEffectiveAgainst, pkmn:notVeryEffectiveAgainst, pkmn:noEffectAgainst))
+            }
+        """
+    ] .
+
+#################################################################
+#  Battle conditions
+#################################################################
+
+# Condition durations. The target class reaches every subclass of BattleCondition
+# through the T-Box.
+pkmn-shape:B1_ConditionDurations a sh:NodeShape ;
+    sh:name "B1" ;
+    sh:message "A battle condition has minTurns and maxTurns together, minTurns at most maxTurns."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:BattleCondition ;
+    sh:targetClass pkmn:BattleCondition ;
+    sh:property [
+        sh:path pkmn:minTurns ;
+        sh:name "B1" ;
+        sh:message "A battle condition has at most 1 minTurns, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:maxTurns ;
+        sh:name "B1" ;
+        sh:message "A battle condition has at most 1 maxTurns, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Condition {$this} needs minTurns and maxTurns together, minTurns at most maxTurns."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                {
+                    $this pkmn:minTurns ?bound .
+                    FILTER NOT EXISTS { $this pkmn:maxTurns ?other }
+                } UNION {
+                    $this pkmn:maxTurns ?bound .
+                    FILTER NOT EXISTS { $this pkmn:minTurns ?other }
+                } UNION {
+                    $this pkmn:minTurns ?fewest ;
+                          pkmn:maxTurns ?most .
+                    FILTER (?fewest > ?most)
+                }
+            }
+        """
+    ] .
+
+#################################################################
+#  Items
+#################################################################
+
+# Machines are items too, and a move batch selects this shape through them. Their
+# generation comes from the version group, so a Machine passes without introducedIn.
+pkmn-shape:I1_ItemValues a sh:NodeShape ;
+    sh:name "I1" ;
+    sh:message "An item has at most 1 category, buyPrice, sellPrice and flingPower, and exactly 1 introducedIn Generation."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Item ;
+    sh:targetClass pkmn:Item ;
+    sh:property [
+        sh:path pkmn:category ;
+        sh:name "I1" ;
+        sh:message "An item has at most 1 category."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path pkmn:buyPrice ;
+        sh:name "I1" ;
+        sh:message "buyPrice is at most 1 integer of at least 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0
+    ] ;
+    sh:property [
+        sh:path pkmn:sellPrice ;
+        sh:name "I1" ;
+        sh:message "sellPrice is at most 1 integer of at least 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0
+    ] ;
+    sh:property [
+        sh:path pkmn:flingPower ;
+        sh:name "I1" ;
+        sh:message "flingPower is at most 1 integer above 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minExclusive 0
+    ] ;
+    sh:or (
+        [ sh:class pkmn:Machine ]
+        [
+            sh:property [
+                sh:path pkmn:introducedIn ;
+                sh:minCount 1 ;
+                sh:maxCount 1 ;
+                sh:class pkmn:Generation
+            ]
+        ]
+    ) .
+
+# The potency is a Neo4j edge property, so it arrives on a reified edge node.
+pkmn-shape:I2_FlavorPotency a sh:NodeShape ;
+    sh:name "I2" ;
+    sh:message "A HAS_FLAVOR edge needs exactly 1 potency, an integer above 0."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Berry ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select "SELECT ?this WHERE { ?this rdf:predicate pkmn:hasFlavor }"
+    ] ;
+    sh:property [
+        sh:path pkmn:potency ;
+        sh:name "I2" ;
+        sh:message "A HAS_FLAVOR edge needs exactly 1 potency, an integer above 0."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minExclusive 0
+    ] .
+
+pkmn-shape:C2_MachineLinks a sh:NodeShape ;
+    sh:name "C2" ;
+    sh:message "A machine has exactly 1 inVersionGroup, teachesMove, machineKind and machineNumber."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Machine ;
+    sh:targetClass pkmn:Machine ;
+    sh:property [
+        sh:path pkmn:inVersionGroup ;
+        sh:name "C2" ;
+        sh:message "A machine needs exactly 1 inVersionGroup, a VersionGroup."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:VersionGroup
+    ] ;
+    sh:property [
+        sh:path pkmn:teachesMove ;
+        sh:name "C2" ;
+        sh:message "A machine needs exactly 1 teachesMove, a Move."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Move
+    ] ;
+    sh:property [
+        sh:path pkmn:machineKind ;
+        sh:name "C2" ;
+        sh:message "A machine needs exactly 1 machineKind, one of TM, HM, TR."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "TM" "HM" "TR" )
+    ] ;
+    sh:property [
+        sh:path pkmn:machineNumber ;
+        sh:name "C2" ;
+        sh:message "A machine needs exactly 1 machineNumber, an integer of at least 0."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0
+    ] .
+
+#################################################################
+#  Meta and text
+#################################################################
+
+# A version is part of exactly 1 version group, and a version group of exactly 1
+# generation. The two shapes check the chain that learnsets, machines and text point at.
+pkmn-shape:G1_VersionPartOf a sh:NodeShape ;
+    sh:name "G1" ;
+    sh:message "A version is part of exactly 1 version group."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Version ;
+    sh:targetClass pkmn:Version ;
+    sh:property [
+        sh:path mo:partOf ;
+        sh:name "G1" ;
+        sh:message "A version needs exactly 1 partOf, a VersionGroup."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:VersionGroup
+    ] .
+
+pkmn-shape:G2_VersionGroupPartOf a sh:NodeShape ;
+    sh:name "G2" ;
+    sh:message "A version group is part of exactly 1 generation."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:VersionGroup ;
+    sh:targetClass pkmn:VersionGroup ;
+    sh:property [
+        sh:path mo:partOf ;
+        sh:name "G2" ;
+        sh:message "A version group needs exactly 1 partOf, a Generation."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Generation
+    ] .
+
+# Generations are compared through sequenceNumber.
+pkmn-shape:G4_GenerationSequence a sh:NodeShape ;
+    sh:name "G4" ;
+    sh:message "A generation has exactly 1 sequenceNumber, an integer of at least 1."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Generation ;
+    sh:targetClass pkmn:Generation ;
+    sh:property [
+        sh:path mo:sequenceNumber ;
+        sh:name "G4" ;
+        sh:message "A generation needs exactly 1 sequenceNumber, an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] .
+
+# The scope of a fact that changes between generations. Both ends are inclusive.
+pkmn-shape:G3_GenerationScope a sh:NodeShape ;
+    sh:name "G3" ;
+    sh:message "A fact starts in exactly 1 generation and ends in at most 1, not before its start."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect , pkmn:Evolution , pkmn:FormChange ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect , pkmn:Evolution , pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:introducedIn ;
+        sh:name "G3" ;
+        sh:message "A fact needs exactly 1 introducedIn, a Generation."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Generation
+    ] ;
+    sh:property [
+        sh:path pkmn:lastValidIn ;
+        sh:name "G3" ;
+        sh:message "A fact has at most 1 lastValidIn, a Generation."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Generation
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} ends in {?endId}, before it starts in {?startId}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?startId ?endId WHERE {
+                $this pkmn:introducedIn ?start .
+                $this pkmn:lastValidIn ?end .
+                ?start pkmn:id ?startId ;
+                    mo:sequenceNumber ?startNumber .
+                ?end pkmn:id ?endId ;
+                    mo:sequenceNumber ?endNumber .
+                FILTER (?endNumber < ?startNumber)
+            }
+        """
+    ] .
+
+# Text chunks. `aspect` takes the core values plus `pokedex`, `evolution` and `form`, which
+# only a universe can describe. A canon chunk names its work with fromWork; every other
+# chunk names its origin with source.
+pkmn-shape:X1_TextChunk a sh:NodeShape ;
+    sh:name "X1" ;
+    sh:message "A text chunk needs 1 describes, 1 aspect from the vocabulary and exactly 1 of source or fromWork."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope mo:TextChunk ;
+    sh:targetClass mo:TextChunk ;
+    sh:property [
+        sh:path mo:describes ;
+        sh:name "X1" ;
+        sh:message "A text chunk needs exactly 1 describes."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path mo:aspect ;
+        sh:name "X1" ;
+        sh:message "A text chunk needs exactly 1 aspect: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game, pokedex, evolution or form."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "biology" "effect" "flavor" "trivia" "origin" "profile" "geography" "anime" "manga" "side_game" "pokedex" "evolution" "form" )
+    ] ;
+    sh:xone (
+        [ sh:property [ sh:path mo:source ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path mo:fromWork ; sh:minCount 1 ] ]
+    ) .
+
+pkmn-shape:X2_FromWorkByAspect a sh:NodeShape ;
+    sh:name "X2" ;
+    sh:message "fromWork depends on the aspect: pokedex needs Versions, flavor needs VersionGroups, any other aspect has none."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope mo:TextChunk ;
+    sh:targetClass mo:TextChunk ;
+    sh:or (
+        [
+            sh:property [ sh:path mo:aspect ; sh:hasValue "pokedex" ] ;
+            sh:property [ sh:path mo:fromWork ; sh:minCount 1 ; sh:class pkmn:Version ] ;
+            sh:property [ sh:path mo:describes ; sh:class pkmn:PokemonSpecies ]
+        ]
+        [
+            sh:property [ sh:path mo:aspect ; sh:hasValue "flavor" ] ;
+            sh:property [ sh:path mo:fromWork ; sh:minCount 1 ; sh:class pkmn:VersionGroup ]
+        ]
+        [
+            sh:property [ sh:path mo:aspect ; sh:not [ sh:in ( "pokedex" "flavor" ) ] ] ;
+            sh:property [ sh:path mo:fromWork ; sh:maxCount 0 ]
+        ]
+    ) .
+
+# The write policy decides which nodes must carry the value, so no minCount.
+pkmn-shape:X5_ExtractedBy a sh:NodeShape ;
+    sh:name "X5" ;
+    sh:message "extractedBy has the format {job}:{prompt version}:{model}."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect , pkmn:Evolution , pkmn:FormChange ;
+    sh:targetSubjectsOf mo:extractedBy ;
+    sh:property [
+        sh:path mo:extractedBy ;
+        sh:name "X5" ;
+        sh:message "A node has at most 1 extractedBy, a string {job}:{prompt version}:{model}."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[^:]+:[^:]+:.+$"
+    ] .
+
+#################################################################
+#  Moves: flags, effects, learnset
+#################################################################
+
+pkmn-shape:C2_LearnsetEntryVersionGroup a sh:NodeShape ;
+    sh:name "C2" ;
+    sh:message "A learnset entry has exactly 1 inVersionGroup."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:LearnsetEntry ;
+    sh:targetClass pkmn:LearnsetEntry ;
+    sh:property [
+        sh:path pkmn:inVersionGroup ;
+        sh:name "C2" ;
+        sh:message "A learnset entry needs exactly 1 inVersionGroup, a VersionGroup."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:VersionGroup
+    ] .
+
+# Effect values. Shared by the Abilities: effects and Items sections of the ttl,
+# which add no properties of their own. `trigger` applies to ability and item
+# effects; `target` names the recipient on an effect, unlike the targeting code
+# on a Move.
+pkmn-shape:E1_EffectValues a sh:NodeShape ;
+    sh:name "E1" ;
+    sh:message "Effect values are out of range or outside their vocabulary."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:probability ;
+        sh:name "E1" ;
+        sh:message "probability is an integer from 0 to 100."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 100
+    ] ;
+    sh:property [
+        sh:path pkmn:statStages ;
+        sh:name "E1" ;
+        sh:message "statStages is an integer from -6 to 6."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive -6 ;
+        sh:maxInclusive 6
+    ] ;
+    sh:property [
+        sh:path pkmn:hpBelowThreshold ;
+        sh:name "E1" ;
+        sh:message "hpBelowThreshold is a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:hpAboveThreshold ;
+        sh:name "E1" ;
+        sh:message "hpAboveThreshold is a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:durationTurns ;
+        sh:name "E1" ;
+        sh:message "durationTurns is an integer of at least 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:trigger ;
+        sh:name "E1" ;
+        sh:message "trigger must be one of switch_in, switch_out, on_attack, on_hit, on_knock_out, low_hp, end_of_turn, passive, on_condition_gained, on_stat_lowered, on_other_faint, on_self_faint."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "switch_in" "switch_out" "on_attack" "on_hit" "on_knock_out" "low_hp" "end_of_turn" "passive" "on_condition_gained" "on_stat_lowered" "on_other_faint" "on_self_faint" )
+    ] ;
+    sh:property [
+        sh:path pkmn:action ;
+        sh:name "E1" ;
+        sh:message "action must be one of force_switch, block_forced_switch, steal_item, remove_item, pass_item, recover_item, ignore_ability, copy_ability, replace_ability, reset_stat_stages, copy_stat_stages, swap_stat_stages, block_moves, redirect_moves, never_miss, endure, block_critical_hits."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "force_switch" "block_forced_switch" "steal_item" "remove_item" "pass_item" "recover_item" "ignore_ability" "copy_ability" "replace_ability" "reset_stat_stages" "copy_stat_stages" "swap_stat_stages" "block_moves" "redirect_moves" "never_miss" "endure" "block_critical_hits" )
+    ] ;
+    sh:property [
+        sh:path pkmn:powerBasis ;
+        sh:name "E1" ;
+        sh:message "powerBasis must be one of hp, weight, speed, stat_stages, friendship, consecutive_uses, random."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "hp" "weight" "speed" "stat_stages" "friendship" "consecutive_uses" "random" )
+    ] ;
+    sh:property [
+        sh:path pkmn:target ;
+        sh:name "E1" ;
+        sh:message "An effect target must be one of self, ally, foe, field, move, all."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "self" "ally" "foe" "field" "move" "all" )
+    ] ;
+    sh:property [
+        sh:path pkmn:isOverworld ;
+        sh:name "E1" ;
+        sh:message "An effect has at most 1 isOverworld, a boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] ;
+    sh:property [
+        sh:path pkmn:overworldEffect ;
+        sh:name "E1" ;
+        sh:message "An effect has at most 1 overworldEffect, a text of at least 1 character."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 1
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:overworldEffect ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path pkmn:isOverworld ; sh:hasValue true ] ]
+    ) ;
+    sh:property [
+        sh:path pkmn:isProtectable ;
+        sh:name "E1" ;
+        sh:message "An effect has at most 1 isProtectable, a boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] .
+
+# Only the power of a move has a basis.
+pkmn-shape:E1_PowerBasisOwner a sh:NodeShape ;
+    sh:name "E1" ;
+    sh:message "Only a MoveEffect has powerBasis."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:powerBasis ;
+        sh:name "E1" ;
+        sh:message "Only a MoveEffect has powerBasis."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 0
+    ] .
+
+# R1. Several action edges of 1 property apply together. A node may have none.
+# `action` stands for an effect that no edge or multiplier states, so it excludes them.
+pkmn-shape:E2_ActionKind a sh:NodeShape ;
+    sh:name "E2" ;
+    sh:message "An effect node has edges of at most 1 action property, and action excludes them and the multipliers."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has action edges of both {?first} and {?second}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?first ?second WHERE {
+                $this ?first ?firstTarget .
+                $this ?second ?secondTarget .
+                FILTER (?first IN (pkmn:inflictsCondition, pkmn:curesCondition, pkmn:blocksCondition,
+                    pkmn:immuneTo, pkmn:setsField, pkmn:removesField, pkmn:setsType,
+                    pkmn:affectsStat, pkmn:blocksStatDrop, pkmn:restoresStat))
+                FILTER (?second IN (pkmn:inflictsCondition, pkmn:curesCondition, pkmn:blocksCondition,
+                    pkmn:immuneTo, pkmn:setsField, pkmn:removesField, pkmn:setsType,
+                    pkmn:affectsStat, pkmn:blocksStatDrop, pkmn:restoresStat))
+                FILTER (STR(?first) < STR(?second))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has action {?action} and also {?property}; action stands alone."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?action ?property WHERE {
+                $this pkmn:action ?action .
+                $this ?property ?value .
+                FILTER (?property IN (pkmn:inflictsCondition, pkmn:curesCondition, pkmn:blocksCondition,
+                    pkmn:immuneTo, pkmn:setsField, pkmn:removesField, pkmn:setsType,
+                    pkmn:affectsStat, pkmn:blocksStatDrop, pkmn:restoresStat,
+                    pkmn:statMultiplier, pkmn:powerMultiplier, pkmn:damageMultiplier))
+            }
+        """
+    ] .
+
+# R2. 1 ability at most causes a form change. R1 allows an Ability on a FormChange
+# only with the role self, so the targets of REQUIRES are enough.
+pkmn-shape:E3_FormChangeAbility a sh:NodeShape ;
+    sh:name "E3" ;
+    sh:message "A form change requires at most 1 ability."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:FormChange ;
+    sh:targetClass pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:requires ;
+        sh:name "E3" ;
+        sh:message "A form change has at most 1 REQUIRES edge to an Ability."@en ;
+        sh:severity sh:Violation ;
+        sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
+        sh:qualifiedMaxCount 1
+    ] .
+
+# R3. Each multiplier names what it scales. The stat targets are stubs, so the
+# constraint reads their id.
+pkmn-shape:E4_Multipliers a sh:NodeShape ;
+    sh:name "E4" ;
+    sh:message "statMultiplier needs affectsStat, and powerMultiplier and damageMultiplier exclude it."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:statMultiplier ;
+        sh:name "E4" ;
+        sh:message "An effect has at most 1 statMultiplier, above 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:minExclusive 0
+    ] ;
+    sh:property [
+        sh:path pkmn:powerMultiplier ;
+        sh:name "E4" ;
+        sh:message "An effect has at most 1 powerMultiplier, above 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:minExclusive 0
+    ] ;
+    sh:property [
+        sh:path pkmn:damageMultiplier ;
+        sh:name "E4" ;
+        sh:message "An effect has at most 1 damageMultiplier, above 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:minExclusive 0
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:statMultiplier ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path pkmn:affectsStat ; sh:minCount 1 ] ]
+    ) ;
+    sh:or (
+        [
+            sh:property [ sh:path pkmn:powerMultiplier ; sh:maxCount 0 ] ;
+            sh:property [ sh:path pkmn:damageMultiplier ; sh:maxCount 0 ]
+        ]
+        [ sh:property [ sh:path pkmn:affectsStat ; sh:maxCount 0 ] ]
+    ) ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has both {?first} and {?second}; an effect has at most 1 multiplier."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?first ?second WHERE {
+                $this ?first ?firstFactor .
+                $this ?second ?secondFactor .
+                FILTER (?first IN (pkmn:statMultiplier, pkmn:powerMultiplier, pkmn:damageMultiplier))
+                FILTER (?second IN (pkmn:statMultiplier, pkmn:powerMultiplier, pkmn:damageMultiplier))
+                FILTER (STR(?first) < STR(?second))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has {?property} to the stat {?statId}, which it cannot target."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?property ?statId WHERE {
+                $this ?property ?stat .
+                ?stat pkmn:id ?statId .
+                FILTER (
+                    (?property IN (pkmn:affectsStat, pkmn:blocksStatDrop) && ?statId = "hp")
+                    || (?property = pkmn:blocksStatDrop && ?statId = "critical-hit-ratio")
+                )
+            }
+        """
+    ] .
+
+# R4. hpChange is a signed share of hpBasis. A heal restores HP, a loss restores
+# nothing.
+pkmn-shape:E5_HP a sh:NodeShape ;
+    sh:name "E5" ;
+    sh:message "hpChange and hpBasis come together."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:hpChange ;
+        sh:name "E5" ;
+        sh:message "An effect has at most 1 hpChange, from -1 to 1 and not 0."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:minInclusive -1 ;
+        sh:maxInclusive 1 ;
+        sh:or ( [ sh:maxExclusive 0 ] [ sh:minExclusive 0 ] )
+    ] ;
+    sh:property [
+        sh:path pkmn:hpBasis ;
+        sh:name "E5" ;
+        sh:message "An effect has at most 1 hpBasis, one of max_hp, current_hp, damage_dealt."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "max_hp" "current_hp" "damage_dealt" )
+    ] ;
+    sh:or (
+        [
+            sh:property [ sh:path pkmn:hpChange ; sh:maxCount 0 ] ;
+            sh:property [ sh:path pkmn:hpBasis ; sh:maxCount 0 ]
+        ]
+        [
+            sh:property [ sh:path pkmn:hpChange ; sh:minCount 1 ] ;
+            sh:property [ sh:path pkmn:hpBasis ; sh:minCount 1 ]
+        ]
+    ) ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} restores {?statId} and needs exactly 1 of amount or a positive hpChange."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?statId WHERE {
+                $this pkmn:restoresStat ?stat .
+                ?stat pkmn:id ?statId .
+                FILTER (?statId = "hp")
+                OPTIONAL { $this pkmn:amount ?amount }
+                OPTIONAL { $this pkmn:hpChange ?gain . FILTER (?gain > 0) }
+                FILTER (BOUND(?amount) = BOUND(?gain))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has hpChange {?loss} and restores {?statId}; a loss restores nothing."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?loss ?statId WHERE {
+                $this pkmn:hpChange ?loss .
+                $this pkmn:restoresStat ?stat .
+                ?stat pkmn:id ?statId .
+                FILTER (?loss < 0)
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has a positive hpChange {?gain} and needs restoresStat to hp."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?gain WHERE {
+                $this pkmn:hpChange ?gain .
+                FILTER (?gain > 0)
+                FILTER NOT EXISTS {
+                    $this pkmn:restoresStat ?stat .
+                    ?stat pkmn:id "hp" .
+                }
+            }
+        """
+    ] .
+
+# R5. An effect on the move itself changes its type, power or damage.
+pkmn-shape:E6_MoveTarget a sh:NodeShape ;
+    sh:name "E6" ;
+    sh:message "An effect with target move needs setsType, powerMultiplier or damageMultiplier."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:target ; sh:not [ sh:hasValue "move" ] ] ]
+        [ sh:property [ sh:path pkmn:setsType ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:powerMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
+    ) .
+
+# R6. An ability or item grants immunity to a type, a flag or a field condition. A
+# status or volatile condition is blocked with blocksCondition.
+pkmn-shape:E7_Immunity a sh:NodeShape ;
+    sh:name "E7" ;
+    sh:message "A node with immuneTo has trigger passive."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:property [
+        sh:path pkmn:immuneTo ;
+        sh:name "E7" ;
+        sh:message "immuneTo from an ability or item effect targets a Type, a MoveFlag or a FieldCondition."@en ;
+        sh:severity sh:Violation ;
+        sh:or ( [ sh:class pkmn:Type ] [ sh:class pkmn:MoveFlag ] [ sh:class pkmn:FieldCondition ] )
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:immuneTo ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path pkmn:trigger ; sh:hasValue "passive" ] ]
+    ) .
+
+# The action edges are those of E2. An overworld effect needs no action edge:
+# overworldEffect says what it does, and tells 2 overworld effects of 1 ability apart.
+pkmn-shape:E9_AbilityAction a sh:NodeShape ;
+    sh:name "E9" ;
+    sh:message "The effect states no action: it has no action edge, multiplier, action, hpChange, isProtectable or overworldEffect."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect ;
+    sh:targetClass pkmn:AbilityEffect ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:inflictsCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:curesCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:blocksCondition ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:immuneTo ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:setsField ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:removesField ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:setsType ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:affectsStat ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:blocksStatDrop ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:restoresStat ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:statMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:powerMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:action ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:hpChange ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:isProtectable ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:overworldEffect ; sh:minCount 1 ] ]
+    ) .
+
+# Without hpBelowThreshold the node would say that the HP is low and lose how low.
+pkmn-shape:E10_LowHPThreshold a sh:NodeShape ;
+    sh:name "E10" ;
+    sh:message "An ability or item effect with trigger low_hp needs hpBelowThreshold."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path pkmn:trigger ; sh:hasValue "low_hp" ] ] ]
+        [ sh:property [ sh:path pkmn:hpBelowThreshold ; sh:minCount 1 ] ]
+    ) .
+
+# `embedding` is not in the ttl, so the Validator checks that only a TextChunk
+# carries one.
+pkmn-shape:X3_EffectTextOwner a sh:NodeShape ;
+    sh:name "X3" ;
+    sh:message "effectText belongs only on a Move, an Ability or an Item."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Move , pkmn:Ability , pkmn:Item ;
+    sh:targetSubjectsOf pkmn:effectText ;
+    sh:or ( [ sh:class pkmn:Move ] [ sh:class pkmn:Ability ] [ sh:class pkmn:Item ] ) ;
+    sh:property [
+        sh:path pkmn:effectText ;
+        sh:name "X3" ;
+        sh:message "A node has at most 1 effectText, a string."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string
+    ] .
+
+#################################################################
+#  Evolution and forms
+#################################################################
+
+pkmn-shape:V1_FromAndToSpecies a sh:NodeShape ;
+    sh:name "V1" ;
+    sh:message "An evolution or form change has exactly 1 fromSpecies and 1 toSpecies."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange ;
+    sh:targetClass pkmn:Evolution , pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:fromSpecies ;
+        sh:name "V1" ;
+        sh:message "An evolution or form change needs exactly 1 fromSpecies, a PokemonSpecies."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:PokemonSpecies
+    ] ;
+    sh:property [
+        sh:path pkmn:toSpecies ;
+        sh:name "V1" ;
+        sh:message "An evolution or form change needs exactly 1 toSpecies, a PokemonSpecies."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:PokemonSpecies
+    ] .
+
+# isBattleOnly is false if and only if formKind is alternate.
+pkmn-shape:V2_FormKind a sh:NodeShape ;
+    sh:name "V2" ;
+    sh:message "A form change has 1 formKind from the vocabulary and 1 isBattleOnly, false only for alternate."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:FormChange ;
+    sh:targetClass pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:formKind ;
+        sh:name "V2" ;
+        sh:message "formKind must be exactly 1 of alternate, battle, mega, primal, ultra_burst, gigantamax, terastal."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "alternate" "battle" "mega" "primal" "ultra_burst" "gigantamax" "terastal" )
+    ] ;
+    sh:property [
+        sh:path pkmn:isBattleOnly ;
+        sh:name "V2" ;
+        sh:message "A form change needs exactly 1 isBattleOnly, a boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] ;
+    sh:or (
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "alternate" ] ;
+            sh:property [ sh:path pkmn:isBattleOnly ; sh:hasValue false ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:not [ sh:hasValue "alternate" ] ] ;
+            sh:property [ sh:path pkmn:isBattleOnly ; sh:hasValue true ]
+        ]
+    ) .
+
+pkmn-shape:V3_EvolutionValues a sh:NodeShape ;
+    sh:name "V3" ;
+    sh:message "evoTrigger, timeOfDay and gender of an evolution come from their vocabularies."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution ;
+    sh:targetClass pkmn:Evolution ;
+    sh:property [
+        sh:path pkmn:evoTrigger ;
+        sh:name "V3" ;
+        sh:message "evoTrigger must be one of level, item, trade, friendship."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "level" "item" "trade" "friendship" )
+    ] ;
+    sh:property [
+        sh:path pkmn:timeOfDay ;
+        sh:name "V3" ;
+        sh:message "timeOfDay must be one of day, night, dusk."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "day" "night" "dusk" )
+    ] ;
+    sh:property [
+        sh:path pkmn:gender ;
+        sh:name "V3" ;
+        sh:message "gender must be one of male, female."@en ;
+        sh:severity sh:Violation ;
+        sh:in ( "male" "female" )
+    ] .
+
+# A method with no event and no condition says nothing about how the species evolves.
+pkmn-shape:V4_EvolutionMethod a sh:NodeShape ;
+    sh:name "V4" ;
+    sh:message "An evolution needs evoTrigger or condition."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution ;
+    sh:targetClass pkmn:Evolution ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:evoTrigger ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:condition ; sh:minCount 1 ] ]
+    ) .
+
+# R7. Each formKind fixes the trigger, the causing ability and the REQUIRES roles.
+# The roles arrive on reified edge nodes, so SPARQL constraints check them. E3
+# caps the abilities of a change at 1. The HP limits of a change are checked here,
+# since E1 targets effects only.
+pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
+    sh:name "E8" ;
+    sh:message "The trigger and the ability of a form change must match its formKind: battle needs a trigger and an ability, primal needs trigger switch_in, mega, ultra_burst and gigantamax have no trigger, and terastal has no trigger or has both a trigger and an ability. An HP limit is a decimal from 0 to 1."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:FormChange ;
+    sh:targetClass pkmn:FormChange ;
+    sh:property [
+        sh:path pkmn:hpBelowThreshold ;
+        sh:name "E8" ;
+        sh:message "A form change has at most 1 hpBelowThreshold, a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:property [
+        sh:path pkmn:hpAboveThreshold ;
+        sh:name "E8" ;
+        sh:message "A form change has at most 1 hpAboveThreshold, a decimal from 0 to 1."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path pkmn:formKind ; sh:hasValue "alternate" ] ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "battle" ] ;
+            sh:property [ sh:path pkmn:trigger ; sh:minCount 1 ] ;
+            sh:property [
+                sh:path pkmn:requires ;
+                sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
+                sh:qualifiedMinCount 1
+            ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "mega" ] ;
+            sh:property [ sh:path pkmn:trigger ; sh:maxCount 0 ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "ultra_burst" ] ;
+            sh:property [ sh:path pkmn:trigger ; sh:maxCount 0 ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "primal" ] ;
+            sh:property [ sh:path pkmn:trigger ; sh:hasValue "switch_in" ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "gigantamax" ] ;
+            sh:property [ sh:path pkmn:trigger ; sh:maxCount 0 ]
+        ]
+        [
+            sh:property [ sh:path pkmn:formKind ; sh:hasValue "terastal" ] ;
+            sh:or (
+                [ sh:property [ sh:path pkmn:trigger ; sh:maxCount 0 ] ]
+                [
+                    sh:property [ sh:path pkmn:trigger ; sh:minCount 1 ] ;
+                    sh:property [
+                        sh:path pkmn:requires ;
+                        sh:qualifiedValueShape [ sh:class pkmn:Ability ] ;
+                        sh:qualifiedMinCount 1
+                    ]
+                ]
+            )
+        ]
+    ) ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is an alternate form change and needs REQUIRES use with no trigger, or REQUIRES hold with trigger passive."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this WHERE {
+                $this pkmn:formKind "alternate" .
+                OPTIONAL {
+                    ?use rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "use" .
+                }
+                OPTIONAL {
+                    ?hold rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "hold" .
+                }
+                OPTIONAL { $this pkmn:trigger ?trigger }
+                FILTER (!(
+                    (BOUND(?use) && !BOUND(?trigger))
+                    || (BOUND(?hold) && COALESCE(?trigger = "passive", false))
+                ))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has REQUIRES fusesWith and needs a REQUIRES use edge too."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                ?fusion rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "fusesWith" .
+                FILTER NOT EXISTS {
+                    ?use rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "use" .
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is a mega form change and needs a REQUIRES hold or knownMove edge."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this WHERE {
+                $this pkmn:formKind "mega" .
+                FILTER NOT EXISTS {
+                    ?hold rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "hold" .
+                }
+                FILTER NOT EXISTS {
+                    ?known rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "knownMove" .
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is a {?kind} form change and needs a REQUIRES hold edge."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?kind WHERE {
+                $this pkmn:formKind ?kind .
+                FILTER (?kind IN ("ultra_burst", "primal"))
+                FILTER NOT EXISTS {
+                    ?hold rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "hold" .
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is a gigantamax form change and requires nothing, but requires {?required}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT $this ?required WHERE {
+                $this pkmn:formKind "gigantamax" ;
+                    pkmn:requires ?required .
+            }
+        """
+    ] .
+
+# A REQUIRES or HAS_EXCEPTION edge carries its role in Neo4j, so it arrives as a
+# reified edge node. Each role pairs with the class its target must have.
+pkmn-shape:R1_RequiresRole a sh:NodeShape ;
+    sh:name "R1" ;
+    sh:message "A REQUIRES or HAS_EXCEPTION edge needs a role from the table, and its target class must match the role."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange , mo:Location ,
+        pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select "SELECT ?this WHERE { { ?this rdf:predicate pkmn:requires } UNION { ?this rdf:predicate pkmn:hasException } }"
+    ] ;
+    sh:property [
+        sh:path pkmn:role ;
+        sh:name "R1" ;
+        sh:message "A REQUIRES or HAS_EXCEPTION edge needs exactly 1 role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove, fieldItem, move, field, self, foe, ally."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:or (
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "use" "hold" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:Item ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "fieldMove" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:Move ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "fieldItem" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:Item ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "knownMove" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:Move ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "knownMoveType" "partyType" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:Type ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "atLocation" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class mo:Location ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "partySpecies" "tradedFor" "fusesWith" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:PokemonSpecies ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "move" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:or ( [ sh:class pkmn:Type ] [ sh:class pkmn:MoveFlag ] [ sh:class pkmn:MoveDamageClass ] [ sh:class pkmn:Move ] ) ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "field" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:class pkmn:FieldCondition ]
+        ]
+        [
+            sh:property [ sh:path pkmn:role ; sh:in ( "self" "foe" "ally" ) ] ;
+            sh:property [ sh:path rdf:object ; sh:or ( [ sh:class pkmn:StatusCondition ] [ sh:class pkmn:VolatileCondition ] [ sh:class pkmn:Type ] [ sh:class pkmn:Ability ] [ sh:class pkmn:Item ] [ sh:class pkmn:PokemonSpecies ] ) ]
+        ]
+    ) .
+
+# Which roles the start node of the edge may use. An edge with no role is not
+# reified, so R1_RequiresRole never sees it; the last constraint catches it on effects.
+pkmn-shape:R1_RoleOwner a sh:NodeShape ;
+    sh:name "R1" ;
+    sh:message "The role of a REQUIRES or HAS_EXCEPTION edge must fit the class of its start node."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Evolution , pkmn:FormChange , mo:Location ,
+        pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetSubjectsOf pkmn:requires , pkmn:hasException ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is an effect and takes the role move, field, self, foe or ally, not {?role}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:MoveEffect, pkmn:AbilityEffect, pkmn:ItemEffect))
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("move", "field", "self", "foe", "ally"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is an evolution or a form change and cannot take the role {?role}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:Evolution, pkmn:FormChange))
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("use", "hold", "knownMove", "knownMoveType", "atLocation",
+                    "partySpecies", "partyType", "tradedFor", "fusesWith", "field", "self"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has the role self to {?target}; on an evolution or a form change self takes an Ability, a StatusCondition or a VolatileCondition."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?target WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:Evolution, pkmn:FormChange))
+                ?edge rdf:subject $this ; rdf:object ?target ; pkmn:role "self" .
+                FILTER NOT EXISTS {
+                    ?target rdf:type/rdfs:subClassOf* ?targetClass .
+                    FILTER (?targetClass IN (pkmn:Ability, pkmn:StatusCondition, pkmn:VolatileCondition))
+                }
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} is a location and takes the role fieldMove or fieldItem, not {?role}."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?role WHERE {
+                $this rdf:type/rdfs:subClassOf* mo:Location .
+                ?edge rdf:subject $this ; pkmn:role ?role .
+                FILTER (?role NOT IN ("fieldMove", "fieldItem"))
+            }
+        """
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "{$this} has {?property} to {?target} with no role."@en ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select """
+            SELECT DISTINCT $this ?property ?target WHERE {
+                $this rdf:type/rdfs:subClassOf* ?class .
+                FILTER (?class IN (pkmn:MoveEffect, pkmn:AbilityEffect, pkmn:ItemEffect))
+                $this ?property ?target .
+                FILTER (?property IN (pkmn:requires, pkmn:hasException))
+                FILTER NOT EXISTS {
+                    ?edge rdf:subject $this ; rdf:predicate ?property ; rdf:object ?target ; pkmn:role ?role .
+                }
+            }
+        """
+    ] .
+
+#################################################################
+#  Encounters and locations
+#################################################################
+
+# The incoming hasEncounter edge makes the validator project the incoming side
+# of every touched Encounter.
+pkmn-shape:C1_Encounter a sh:NodeShape ;
+    sh:name "C1" ;
+    sh:message "An encounter has 1 atLocation, 1 inVersion, 1 incoming hasEncounter and 1 encounterKind, minLevel at most maxLevel and a chance from 1 to 100."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Encounter ;
+    sh:targetClass pkmn:Encounter ;
+    sh:property [
+        sh:path pkmn:atLocation ;
+        sh:name "C1" ;
+        sh:message "An encounter needs exactly 1 atLocation, a Location."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class mo:Location
+    ] ;
+    sh:property [
+        sh:path pkmn:inVersion ;
+        sh:name "C1" ;
+        sh:message "An encounter needs exactly 1 inVersion, a Version."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Version
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath pkmn:hasEncounter ] ;
+        sh:name "C1" ;
+        sh:message "An encounter needs exactly 1 species pointing at it with hasEncounter."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:PokemonSpecies
+    ] ;
+    sh:property [
+        sh:path pkmn:encounterKind ;
+        sh:name "C1" ;
+        sh:message "An encounter needs exactly 1 encounterKind: wild, raid, static, gift, snag or migration."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "wild" "raid" "static" "gift" "snag" "migration" )
+    ] ;
+    sh:property [
+        sh:path pkmn:minLevel ;
+        sh:name "C1" ;
+        sh:message "minLevel must not exceed maxLevel."@en ;
+        sh:severity sh:Violation ;
+        sh:lessThanOrEquals pkmn:maxLevel
+    ] ;
+    sh:property [
+        sh:path pkmn:chance ;
+        sh:name "C1" ;
+        sh:message "chance is an integer from 1 to 100."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 100
+    ] .
+
+# Encounter methods. The learnset methods share the property, so the list is a
+# shape of its own on Encounter.
+pkmn-shape:C3_EncounterMethod a sh:NodeShape ;
+    sh:name "C3" ;
+    sh:message "An encounter has at most 1 method, from the encounter method list."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:Encounter ;
+    sh:targetClass pkmn:Encounter ;
+    sh:property [
+        sh:path pkmn:method ;
+        sh:name "C3" ;
+        sh:message "An encounter method is 1 of the encounter methods of the method definition."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in (
+            "surf" "old-rod" "good-rod" "super-rod" "fishing" "rock-smash" "headbutt"
+            "sos" "horde" "hidden-grotto" "poke-radar" "mass-outbreak" "wanderer"
+            "dexnav" "roaming" "max-raid" "dynamax-adventure" "tera-raid"
+            "static" "gift" "snag"
+        )
+    ] .
+
+# An item find is a reified fact like an encounter, found at 1 location in 1 version.
+pkmn-shape:C4_ItemFindLinks a sh:NodeShape ;
+    sh:name "C4" ;
+    sh:message "An item find has 1 atLocation, 1 inVersion and at most 1 isHidden."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:ItemFind ;
+    sh:targetClass pkmn:ItemFind ;
+    sh:property [
+        sh:path pkmn:atLocation ;
+        sh:name "C4" ;
+        sh:message "An item find needs exactly 1 atLocation, a Location."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class mo:Location
+    ] ;
+    sh:property [
+        sh:path pkmn:inVersion ;
+        sh:name "C4" ;
+        sh:message "An item find needs exactly 1 inVersion, a Version."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class pkmn:Version
+    ] ;
+    sh:property [
+        sh:path pkmn:isHidden ;
+        sh:name "C4" ;
+        sh:message "isHidden is at most 1 boolean."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean
+    ] .
+
+# The direction is a Neo4j edge property, so it arrives on a reified edge node.
+pkmn-shape:C5_AdjacencyDirection a sh:NodeShape ;
+    sh:name "C5" ;
+    sh:message "An ADJACENT_TO edge needs exactly 1 direction: north, south, east or west."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope mo:Location ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
+        sh:select "SELECT ?this WHERE { ?this rdf:predicate mo:adjacentTo }"
+    ] ;
+    sh:property [
+        sh:path pkmn:direction ;
+        sh:name "C5" ;
+        sh:message "An ADJACENT_TO edge needs exactly 1 direction: north, south, east or west."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "north" "south" "east" "west" )
+    ] .
+
+# Item find methods. The other methods of pkmn:method belong to learnsets and encounters.
+pkmn-shape:C6_ItemFindMethod a sh:NodeShape ;
+    sh:name "C6" ;
+    sh:message "An item find has at most 1 method, from the item find method list."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:ItemFind ;
+    sh:targetClass pkmn:ItemFind ;
+    sh:property [
+        sh:path pkmn:method ;
+        sh:name "C6" ;
+        sh:message "An item find method is 1 of rock-smash, fishing, berry-tree or gift."@en ;
+        sh:severity sh:Violation ;
+        sh:maxCount 1 ;
+        sh:in ( "rock-smash" "fishing" "berry-tree" "gift" )
+    ] .
+
+# A location area sits inside exactly 1 place, never inside another area.
+pkmn-shape:C7_LocationAreaParent a sh:NodeShape ;
+    sh:name "C7" ;
+    sh:message "A location area has exactly 1 locatedIn, a Location that is not a location area."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:LocationArea ;
+    sh:targetClass pkmn:LocationArea ;
+    sh:property [
+        sh:path mo:locatedIn ;
+        sh:name "C7" ;
+        sh:message "A location area needs exactly 1 locatedIn, a Location that is not a location area."@en ;
+        sh:severity sh:Violation ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class mo:Location ;
+        sh:not [ sh:class pkmn:LocationArea ]
+    ] .

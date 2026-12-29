@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+<link rel="stylesheet" href="resources/primer.css" media="screen"/>
+<link rel="stylesheet" href="resources/rec.css" media="screen"/>
+<link rel="stylesheet" href="resources/extra.css" media="screen"/>
+<link rel="stylesheet" href="resources/owl.css" media="screen"/>
+<link rel="stylesheet" href="resources/dark.css" media="(prefers-color-scheme: dark)"/>
+<link rel="stylesheet" href="resources/light.css" media="(prefers-color-scheme: light)"/>
+<link rel="stylesheet" href="resources/slider.css" media="screen"/>
+<meta name="color-scheme" content="dark light">
+<script type="module" src="resources/dark-mode-toggle.mjs"></script><div class="darkmode">
+	<dark-mode-toggle class="slider"></dark-mode-toggle>
+</div>
+ <title>muon: core ontology</title>
+
+
+<!-- SCHEMA.ORG METADATA -->
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","url":"https://w3id.org/muon/core#","image":"http://vowl.visualdataweb.org/webvowl/#iri=https://w3id.org/muon/core#","name":"muon: core ontology", "headline":"Document describing the ontology https://w3id.org/muon/core#", "datePublished":"2026-07-04", "dateModified":"2026-12-29", "version":"0.8.0", "license":"https://creativecommons.org/licenses/by/4.0/", "author":[{"@type":"Person","name":"Konstantinos Raftis"}]}</script>
+
+<script src="resources/jquery.js"></script> 
+<script src="https://cdn.jsdelivr.net/npm/marked@18.0.1/lib/marked.umd.min.js"></script> 
+<script type="module">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.14.0/+esm';mermaid.initialize({startOnLoad:false});window.mermaid=mermaid;</script> 
+    <script> 
+function scrollToHash() {
+  var h = location.hash;
+  if (!h || h.length < 2) return;
+  var id;
+  try { id = decodeURIComponent(h.slice(1)); } catch (e) { id = h.slice(1); }
+  var el = document.getElementById(id);
+  if (el) el.scrollIntoView();
+}
+function loadHash() {
+  jQuery(".markdown").each(function(el){jQuery(this).after(marked.parse(jQuery(this).text())).remove()});
+  if (typeof window.mermaid !== 'undefined') { window.mermaid.run({ querySelector: 'pre code.language-mermaid' }); }
+  loadTOC();
+  scrollToHash();
+  if (document.readyState === 'complete') { setTimeout(scrollToHash, 300); }
+  else { window.addEventListener('load', function(){ setTimeout(scrollToHash, 300); }); }
+}
+function loadTOC(){
+	//process toc dynamically
+	  var t='<h2>Table of contents</h2><ul>';i = 1;j=0;
+	  jQuery(".list").each(function(){
+		if(jQuery(this).is('h2')){
+			if(j>0){
+				t+='</ul>';
+				j=0;
+			}
+			t+= '<li>'+i+'. <a href=#'+ jQuery(this).attr('id')+'>'+ jQuery(this).ignore("span").text()+'</a></li>';
+			i++;
+		}
+		if(jQuery(this).is('h3')){
+			if(j==0){
+				t+='<ul>';
+			}
+			j++;
+			t+= '<li>'+(i-1)+'.'+j+'. '+'<a href=#'+ jQuery(this).attr('id')+'>'+ jQuery(this).ignore("span").text()+'</a></li>';
+		}
+	  });
+	  t+='</ul>';
+	  $("#toc").html(t); 
+}
+$(function(){
+    loadHash();
+}); $.fn.ignore = function(sel){
+        return this.clone().find(sel||">*").remove().end();
+ }; 
+   </script> 
+  </head> 
+
+<body>
+<div class="container">
+<div class="head">
+<div style="float:right">language <a href="index-en.html"><b>en</b></a> </div>
+<h1>muon: core ontology</h1>
+<h2>Release: 2026-12-29</h2>
+
+
+<dl>
+<dt>Modified on: 2026-12-29</dt>
+<dt>This version:</dt>
+<dd><a href="https://w3id.org/muon/core/0.8.0">https://w3id.org/muon/core/0.8.0</a></dd>
+<dt>Latest version:</dt>
+<dd><a href="https://w3id.org/muon/core#">https://w3id.org/muon/core#</a></dd>
+<dt>Revision:</dt>
+<dd>0.8.0</dd>
+<dt>Authors:</dt>
+<dd>Konstantinos Raftis</dd>
+
+<dt>Preferred prefix:</dt>
+<dd>mo</dd>
+<dt>Download serialization:</dt><dd><span><a href="ontology.jsonld" target="_blank"><img src="https://img.shields.io/badge/Format-JSON_LD-blue.svg" alt="JSON-LD" /></a> </span><span><a href="ontology.owl" target="_blank"><img src="https://img.shields.io/badge/Format-RDF/XML-blue.svg" alt="RDF/XML" /></a> </span><span><a href="ontology.nt" target="_blank"><img src="https://img.shields.io/badge/Format-N_Triples-blue.svg" alt="N-Triples" /></a> </span><span><a href="ontology.ttl" target="_blank"><img src="https://img.shields.io/badge/Format-TTL-blue.svg" alt="TTL" /></a> </span></dd><dt>License:</dt><dd><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank"><img src="https://img.shields.io/badge/License-https://creativecommons.org/licenses/by/4.0/-blue.svg" alt="https://creativecommons.org/licenses/by/4.0/" /></a>
+</dd><dt>Visualization:</dt><dd><a href="webvowl/index.html#" target="_blank"><img src="https://img.shields.io/badge/Visualize_with-WebVowl-blue.svg" alt="Visualize with WebVowl" /></a></dd>
+<!-- <dt>Evaluation:</dt><dd><a href="OOPSevaluation/oopsEval.html#" target="_blank"><img src="https://img.shields.io/badge/Evaluate_with-OOPS! (OntOlogy Pitfall Scanner!)-blue.svg" alt="Evaluate with OOPS!" /></a></dd> --><dt>Cite as:</dt>
+<dd>Konstantinos Raftis. muon: core ontology. Revision: 0.8.0. Retrieved from: https://w3id.org/muon/core/0.8.0</dd>
+</dl>
+
+<a href="provenance/provenance-en.html" target="_blank">Provenance of this page</a><hr/>
+</div>
+<div class="status">
+<div>
+<span>draft</span>
+</div>
+</div><div id="toc"></div>  
+
+<!--OVERVIEW SECTION-->
+    <div id="overview"><h2 id="overv" class="list">muon: core ontology: Overview <span class="backlink"> back to <a href="#toc">ToC</a></span></h2>
+<span class="markdown">
+This ontology has the following classes and properties.</span>
+<h4>Classes</h4>
+<ul xmlns=""
+    xmlns:widoco="https://w3id.org/widoco/vocab#"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    class="hlist">
+   <li>
+      <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a>
+   </li>
+   <li>
+      <a href="#Chapter" title="https://w3id.org/muon/core#Chapter">Chapter</a>
+   </li>
+   <li>
+      <a href="#Collective" title="https://w3id.org/muon/core#Collective">Collective</a>
+   </li>
+   <li>
+      <a href="#Community" title="https://w3id.org/muon/core#Community">Community</a>
+   </li>
+   <li>
+      <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a>
+   </li>
+   <li>
+      <a href="#Creator" title="https://w3id.org/muon/core#Creator">Creator</a>
+   </li>
+   <li>
+      <a href="#Creature" title="https://w3id.org/muon/core#Creature">Creature</a>
+   </li>
+   <li>
+      <a href="#Deity" title="https://w3id.org/muon/core#Deity">Deity</a>
+   </li>
+   <li>
+      <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a>
+   </li>
+   <li>
+      <a href="#Event" title="https://w3id.org/muon/core#Event">Event</a>
+   </li>
+   <li>
+      <a href="#GeoFeature" title="https://w3id.org/muon/core#GeoFeature">Geographic Feature</a>
+   </li>
+   <li>
+      <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a>
+   </li>
+   <li>
+      <a href="#Kin" title="https://w3id.org/muon/core#Kin">Kin</a>
+   </li>
+   <li>
+      <a href="#Language" title="https://w3id.org/muon/core#Language">Language</a>
+   </li>
+   <li>
+      <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a>
+   </li>
+   <li>
+      <a href="#Meta" title="https://w3id.org/muon/core#Meta">Meta</a>
+   </li>
+   <li>
+      <a href="#Object" title="https://w3id.org/muon/core#Object">Object</a>
+   </li>
+   <li>
+      <a href="#Organization" title="https://w3id.org/muon/core#Organization">Organization</a>
+   </li>
+   <li>
+      <a href="#Party" title="https://w3id.org/muon/core#Party">Party</a>
+   </li>
+   <li>
+      <a href="#Person" title="https://w3id.org/muon/core#Person">Person</a>
+   </li>
+   <li>
+      <a href="#Power" title="https://w3id.org/muon/core#Power">Power</a>
+   </li>
+   <li>
+      <a href="#Region" title="https://w3id.org/muon/core#Region">Region</a>
+   </li>
+   <li>
+      <a href="#Route" title="https://w3id.org/muon/core#Route">Route</a>
+   </li>
+   <li>
+      <a href="#Series" title="https://w3id.org/muon/core#Series">Series</a>
+   </li>
+   <li>
+      <a href="#Settlement" title="https://w3id.org/muon/core#Settlement">Settlement</a>
+   </li>
+   <li>
+      <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a>
+   </li>
+   <li>
+      <a href="#Species" title="https://w3id.org/muon/core#Species">Species</a>
+   </li>
+   <li>
+      <a href="#Structure" title="https://w3id.org/muon/core#Structure">Structure</a>
+   </li>
+   <li>
+      <a href="#System" title="https://w3id.org/muon/core#System">System</a>
+   </li>
+   <li>
+      <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a>
+   </li>
+   <li>
+      <a href="#TimePeriod" title="https://w3id.org/muon/core#TimePeriod">Time Period</a>
+   </li>
+   <li>
+      <a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a>
+   </li>
+   <li>
+      <a href="#Work" title="https://w3id.org/muon/core#Work">Work</a>
+   </li>
+   <li>
+      <a href="#World" title="https://w3id.org/muon/core#World">World</a>
+   </li>
+</ul>
+<h4>Object Properties</h4><ul xmlns=""
+    xmlns:widoco="https://w3id.org/widoco/vocab#"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    class="hlist">
+   <li>
+      <a href="#adjacentTo" title="https://w3id.org/muon/core#adjacentTo">adjacent to</a>
+   </li>
+   <li>
+      <a href="#affiliatedWith" title="https://w3id.org/muon/core#affiliatedWith">affiliated with</a>
+   </li>
+   <li>
+      <a href="#appearsIn" title="https://w3id.org/muon/core#appearsIn">appears in</a>
+   </li>
+   <li>
+      <a href="#childOf" title="https://w3id.org/muon/core#childOf">child of</a>
+   </li>
+   <li>
+      <a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a>
+   </li>
+   <li>
+      <a href="#describes" title="https://w3id.org/muon/core#describes">describes</a>
+   </li>
+   <li>
+      <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a>
+   </li>
+   <li>
+      <a href="#fromWork" title="https://w3id.org/muon/core#fromWork">from work</a>
+   </li>
+   <li>
+      <a href="#hasPower" title="https://w3id.org/muon/core#hasPower">has power</a>
+   </li>
+   <li>
+      <a href="#hasSpecies" title="https://w3id.org/muon/core#hasSpecies">has species</a>
+   </li>
+   <li>
+      <a href="#inUniverse" title="https://w3id.org/muon/core#inUniverse">in universe</a>
+   </li>
+   <li>
+      <a href="#locatedIn" title="https://w3id.org/muon/core#locatedIn">located in</a>
+   </li>
+   <li>
+      <a href="#memberOf" title="https://w3id.org/muon/core#memberOf">member of</a>
+   </li>
+   <li>
+      <a href="#mentionedIn" title="https://w3id.org/muon/core#mentionedIn">mentioned in</a>
+   </li>
+   <li>
+      <a href="#occursAt" title="https://w3id.org/muon/core#occursAt">occurs at</a>
+   </li>
+   <li>
+      <a href="#ofUniverse" title="https://w3id.org/muon/core#ofUniverse">of universe</a>
+   </li>
+   <li>
+      <a href="#owns" title="https://w3id.org/muon/core#owns">owns</a>
+   </li>
+   <li>
+      <a href="#parentOf" title="https://w3id.org/muon/core#parentOf">parent of</a>
+   </li>
+   <li>
+      <a href="#partOf" title="https://w3id.org/muon/core#partOf">part of</a>
+   </li>
+   <li>
+      <a href="#participatesIn" title="https://w3id.org/muon/core#participatesIn">participates in</a>
+   </li>
+   <li>
+      <a href="#speaks" title="https://w3id.org/muon/core#speaks">speaks</a>
+   </li>
+</ul>
+<h4>Data Properties</h4><ul xmlns=""
+    xmlns:widoco="https://w3id.org/widoco/vocab#"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    class="hlist">
+   <li>
+      <a href="#aliases" title="https://w3id.org/muon/core#aliases">aliases</a>
+   </li>
+   <li>
+      <a href="#aspect" title="https://w3id.org/muon/core#aspect">aspect</a>
+   </li>
+   <li>
+      <a href="#extractedBy" title="https://w3id.org/muon/core#extractedBy">extracted by</a>
+   </li>
+   <li>
+      <a href="#section" title="https://w3id.org/muon/core#section">section</a>
+   </li>
+   <li>
+      <a href="#sequenceNumber" title="https://w3id.org/muon/core#sequenceNumber">sequence number</a>
+   </li>
+   <li>
+      <a href="#source" title="https://w3id.org/muon/core#source">source</a>
+   </li>
+   <li>
+      <a href="#sourceUrl" title="https://w3id.org/muon/core#sourceUrl">source URL</a>
+   </li>
+   <li>
+      <a href="#text" title="https://w3id.org/muon/core#text">text</a>
+   </li>
+</ul>
+<iframe src="webvowl/index.html"></iframe> 
+</div>
+  
+
+<!--DESCRIPTION SECTION-->
+    <div id="description"><h2 id="desc" class="list">muon: core ontology: Description <span class="backlink"> back to <a href="#toc">ToC</a></span></h2>
+
+<span class="markdown">Shared vocabulary for knowledge graphs of fictional universes. It describes what exists inside a universe, such as agents, locations, objects and events, and the real-world works and creators behind it. Each universe extends it with an ontology of its own.</span></div>
+   
+
+<!--CROSSREF SECTION-->
+   <div id="crossref"><h2 id="crossreference" class="list">Cross-reference for muon: core ontology classes, object properties and data properties <span class="backlink"> back to <a href="#toc">ToC</a></span></h2>
+This section provides details for each class and property defined by muon: core ontology.
+<div xmlns="" xmlns:widoco="https://w3id.org/widoco/vocab#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="classes">
+ <h3 id="classes-headline" class="list">Classes</h3>
+ <ul class="hlist">
+  <li><a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a></li>
+  <li><a href="#Chapter" title="https://w3id.org/muon/core#Chapter">Chapter</a></li>
+  <li><a href="#Collective" title="https://w3id.org/muon/core#Collective">Collective</a></li>
+  <li><a href="#Community" title="https://w3id.org/muon/core#Community">Community</a></li>
+  <li><a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a></li>
+  <li><a href="#Creator" title="https://w3id.org/muon/core#Creator">Creator</a></li>
+  <li><a href="#Creature" title="https://w3id.org/muon/core#Creature">Creature</a></li>
+  <li><a href="#Deity" title="https://w3id.org/muon/core#Deity">Deity</a></li>
+  <li><a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a></li>
+  <li><a href="#Event" title="https://w3id.org/muon/core#Event">Event</a></li>
+  <li><a href="#GeoFeature" title="https://w3id.org/muon/core#GeoFeature">Geographic Feature</a></li>
+  <li><a href="#Group" title="https://w3id.org/muon/core#Group">Group</a></li>
+  <li><a href="#Kin" title="https://w3id.org/muon/core#Kin">Kin</a></li>
+  <li><a href="#Language" title="https://w3id.org/muon/core#Language">Language</a></li>
+  <li><a href="#Location" title="https://w3id.org/muon/core#Location">Location</a></li>
+  <li><a href="#Meta" title="https://w3id.org/muon/core#Meta">Meta</a></li>
+  <li><a href="#Object" title="https://w3id.org/muon/core#Object">Object</a></li>
+  <li><a href="#Organization" title="https://w3id.org/muon/core#Organization">Organization</a></li>
+  <li><a href="#Party" title="https://w3id.org/muon/core#Party">Party</a></li>
+  <li><a href="#Person" title="https://w3id.org/muon/core#Person">Person</a></li>
+  <li><a href="#Power" title="https://w3id.org/muon/core#Power">Power</a></li>
+  <li><a href="#Region" title="https://w3id.org/muon/core#Region">Region</a></li>
+  <li><a href="#Route" title="https://w3id.org/muon/core#Route">Route</a></li>
+  <li><a href="#Series" title="https://w3id.org/muon/core#Series">Series</a></li>
+  <li><a href="#Settlement" title="https://w3id.org/muon/core#Settlement">Settlement</a></li>
+  <li><a href="#Source" title="https://w3id.org/muon/core#Source">Source</a></li>
+  <li><a href="#Species" title="https://w3id.org/muon/core#Species">Species</a></li>
+  <li><a href="#Structure" title="https://w3id.org/muon/core#Structure">Structure</a></li>
+  <li><a href="#System" title="https://w3id.org/muon/core#System">System</a></li>
+  <li><a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a></li>
+  <li><a href="#TimePeriod" title="https://w3id.org/muon/core#TimePeriod">Time Period</a></li>
+  <li><a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a></li>
+  <li><a href="#Work" title="https://w3id.org/muon/core#Work">Work</a></li>
+  <li><a href="#World" title="https://w3id.org/muon/core#World">World</a></li>
+ </ul>
+ <div class="entity" id="Agent">
+  <h3>Agent<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Agent</p>
+  <div class="comment">
+   <span class="markdown">An entity with agency: it can act, perceive, hold intent.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Creature" title="https://w3id.org/muon/core#Creature">Creature</a> <sup class="type-c" title="class">c</sup>, <a href="#Deity" title="https://w3id.org/muon/core#Deity">Deity</a> <sup class="type-c" title="class">c</sup>, <a href="#Person" title="https://w3id.org/muon/core#Person">Person</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#affiliatedWith" title="https://w3id.org/muon/core#affiliatedWith">affiliated with</a> <sup class="type-op" title="object property">op</sup>, <a href="#childOf" title="https://w3id.org/muon/core#childOf">child of</a> <sup class="type-op" title="object property">op</sup>, <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a> <sup class="type-op" title="object property">op</sup>, <a href="#hasPower" title="https://w3id.org/muon/core#hasPower">has power</a> <sup class="type-op" title="object property">op</sup>, <a href="#hasSpecies" title="https://w3id.org/muon/core#hasSpecies">has species</a> <sup class="type-op" title="object property">op</sup>, <a href="#memberOf" title="https://w3id.org/muon/core#memberOf">member of</a> <sup class="type-op" title="object property">op</sup>, <a href="#owns" title="https://w3id.org/muon/core#owns">owns</a> <sup class="type-op" title="object property">op</sup>, <a href="#parentOf" title="https://w3id.org/muon/core#parentOf">parent of</a> <sup class="type-op" title="object property">op</sup>, <a href="#participatesIn" title="https://w3id.org/muon/core#participatesIn">participates in</a> <sup class="type-op" title="object property">op</sup>, <a href="#speaks" title="https://w3id.org/muon/core#speaks">speaks</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#childOf" title="https://w3id.org/muon/core#childOf">child of</a> <sup class="type-op" title="object property">op</sup>, <a href="#parentOf" title="https://w3id.org/muon/core#parentOf">parent of</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Chapter">
+  <h3>Chapter<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Chapter</p>
+  <div class="comment">
+   <span class="markdown">Distinct from TextChunk; Chapter is a stable, citable unit recognizable by the audience and creators.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">A structural subdivision of a Work: a book chapter, episode, etc.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Collective">
+  <h3>Collective<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Collective</p>
+  <div class="comment">
+   <span class="markdown">A named group of individuals with minimal or zero formal structure.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Community">
+  <h3>Community<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Community</p>
+  <div class="comment">
+   <span class="markdown">A whole people or population with shared identity or interests.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Concept">
+  <h3>Concept<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Concept</p>
+  <div class="comment">
+   <span class="markdown">An in-world abstraction such as a system, classification, language, attribute, ability, or taxon.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Language" title="https://w3id.org/muon/core#Language">Language</a> <sup class="type-c" title="class">c</sup>, <a href="#Power" title="https://w3id.org/muon/core#Power">Power</a> <sup class="type-c" title="class">c</sup>, <a href="#Species" title="https://w3id.org/muon/core#Species">Species</a> <sup class="type-c" title="class">c</sup>, <a href="#System" title="https://w3id.org/muon/core#System">System</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Creator">
+  <h3>Creator<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Creator</p>
+  <div class="comment">
+   <span class="markdown">A real-world person or collective that creates works.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Meta" title="https://w3id.org/muon/core#Meta">Meta</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Creature">
+  <h3>Creature<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Creature</p>
+  <div class="comment">
+   <span class="markdown">A living agent with limited sapience or cognition, often bounded by instinct. Typically non-human.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is disjoint with</dt>
+   <dd>
+    <a href="#Person" title="https://w3id.org/muon/core#Person">Person</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Deity">
+  <h3>Deity<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Deity</p>
+  <div class="comment">
+   <span class="markdown">A god-tier agent. Immortal or quasi-immortal, often associated with supernatural powers.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Entity">
+  <h3>Entity<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Entity</p>
+  <div class="comment">
+   <span class="markdown">Root of the diegetic hierarchy: anything that exists or holds inside a fictional universe, concrete or abstract.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>, <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a> <sup class="type-c" title="class">c</sup>, <a href="#Event" title="https://w3id.org/muon/core#Event">Event</a> <sup class="type-c" title="class">c</sup>, <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>, <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>, <a href="#Object" title="https://w3id.org/muon/core#Object">Object</a> <sup class="type-c" title="class">c</sup>, <a href="#TimePeriod" title="https://w3id.org/muon/core#TimePeriod">Time Period</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#aliases" title="https://w3id.org/muon/core#aliases">aliases</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#appearsIn" title="https://w3id.org/muon/core#appearsIn">appears in</a> <sup class="type-op" title="object property">op</sup>, <a href="#extractedBy" title="https://w3id.org/muon/core#extractedBy">extracted by</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#inUniverse" title="https://w3id.org/muon/core#inUniverse">in universe</a> <sup class="type-op" title="object property">op</sup>, <a href="#mentionedIn" title="https://w3id.org/muon/core#mentionedIn">mentioned in</a> <sup class="type-op" title="object property">op</sup>, <a href="#sourceUrl" title="https://w3id.org/muon/core#sourceUrl">source URL</a> <sup class="type-dp" title="data property">dp</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#describes" title="https://w3id.org/muon/core#describes">describes</a> <sup class="type-op" title="object property">op</sup>, <a href="#owns" title="https://w3id.org/muon/core#owns">owns</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Event">
+  <h3>Event<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Event</p>
+  <div class="comment">
+   <span class="markdown">Any distinct event, process or action that happens in-universe.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#occursAt" title="https://w3id.org/muon/core#occursAt">occurs at</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#participatesIn" title="https://w3id.org/muon/core#participatesIn">participates in</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="GeoFeature">
+  <h3>Geographic Feature<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#GeoFeature</p>
+  <div class="comment">
+   <span class="markdown">Any natural geographic feature: a mountain, river, lake, cave, etc.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Group">
+  <h3>Group<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Group</p>
+  <div class="comment">
+   <span class="markdown">An in-universe social collective.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Collective" title="https://w3id.org/muon/core#Collective">Collective</a> <sup class="type-c" title="class">c</sup>, <a href="#Community" title="https://w3id.org/muon/core#Community">Community</a> <sup class="type-c" title="class">c</sup>, <a href="#Kin" title="https://w3id.org/muon/core#Kin">Kin</a> <sup class="type-c" title="class">c</sup>, <a href="#Organization" title="https://w3id.org/muon/core#Organization">Organization</a> <sup class="type-c" title="class">c</sup>, <a href="#Party" title="https://w3id.org/muon/core#Party">Party</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#affiliatedWith" title="https://w3id.org/muon/core#affiliatedWith">affiliated with</a> <sup class="type-op" title="object property">op</sup>, <a href="#memberOf" title="https://w3id.org/muon/core#memberOf">member of</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Kin">
+  <h3>Kin<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Kin</p>
+  <div class="comment">
+   <span class="markdown">A family or clan.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Language">
+  <h3>Language<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Language</p>
+  <div class="comment">
+   <span class="markdown">Any in-universe system of communication, spoken, written or signed, used by agents.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#speaks" title="https://w3id.org/muon/core#speaks">speaks</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Location">
+  <h3>Location<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Location</p>
+  <div class="comment">
+   <span class="markdown">Any in-universe locale, region or container where entities exist or act.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#GeoFeature" title="https://w3id.org/muon/core#GeoFeature">Geographic Feature</a> <sup class="type-c" title="class">c</sup>, <a href="#Region" title="https://w3id.org/muon/core#Region">Region</a> <sup class="type-c" title="class">c</sup>, <a href="#Route" title="https://w3id.org/muon/core#Route">Route</a> <sup class="type-c" title="class">c</sup>, <a href="#Settlement" title="https://w3id.org/muon/core#Settlement">Settlement</a> <sup class="type-c" title="class">c</sup>, <a href="#Structure" title="https://w3id.org/muon/core#Structure">Structure</a> <sup class="type-c" title="class">c</sup>, <a href="#World" title="https://w3id.org/muon/core#World">World</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#adjacentTo" title="https://w3id.org/muon/core#adjacentTo">adjacent to</a> <sup class="type-op" title="object property">op</sup>, <a href="#locatedIn" title="https://w3id.org/muon/core#locatedIn">located in</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#adjacentTo" title="https://w3id.org/muon/core#adjacentTo">adjacent to</a> <sup class="type-op" title="object property">op</sup>, <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a> <sup class="type-op" title="object property">op</sup>, <a href="#locatedIn" title="https://w3id.org/muon/core#locatedIn">located in</a> <sup class="type-op" title="object property">op</sup>, <a href="#occursAt" title="https://w3id.org/muon/core#occursAt">occurs at</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Meta">
+  <h3>Meta<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Meta</p>
+  <div class="comment">
+   <span class="markdown">Root of the non-diegetic hierarchy: anything that exists outside and describes a fictional universe.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Creator" title="https://w3id.org/muon/core#Creator">Creator</a> <sup class="type-c" title="class">c</sup>, <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>, <a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Object">
+  <h3>Object<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Object</p>
+  <div class="comment">
+   <span class="markdown">A physical tangible object.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Organization">
+  <h3>Organization<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Organization</p>
+  <div class="comment">
+   <span class="markdown">A formalized group or institution with a defined structure and purpose.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Party">
+  <h3>Party<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Party</p>
+  <div class="comment">
+   <span class="markdown">A small ad-hoc band with a shared goal or purpose.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Person">
+  <h3>Person<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Person</p>
+  <div class="comment">
+   <span class="markdown">An individual with sapience, moral agency, culture and sufficient reasoning capacity. Can include humans, humanoids or non-human sapient beings.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is disjoint with</dt>
+   <dd>
+    <a href="#Creature" title="https://w3id.org/muon/core#Creature">Creature</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Power">
+  <h3>Power<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Power</p>
+  <div class="comment">
+   <span class="markdown">Any discrete, invocable capability or supernatural act.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#hasPower" title="https://w3id.org/muon/core#hasPower">has power</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Region">
+  <h3>Region<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Region</p>
+  <div class="comment">
+   <span class="markdown">A sub-world location: a country, state, or province.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Route">
+  <h3>Route<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Route</p>
+  <div class="comment">
+   <span class="markdown">Any path or route between locations.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Series">
+  <h3>Series<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Series</p>
+  <div class="comment">
+   <span class="markdown">A series of works.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Settlement">
+  <h3>Settlement<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Settlement</p>
+  <div class="comment">
+   <span class="markdown">Any inhabited location or area: a city, town, etc.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Source">
+  <h3>Source<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Source</p>
+  <div class="comment">
+   <span class="markdown">An abstract class, so that a property can point at any kind of source.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">Any source material treated as canon.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Meta" title="https://w3id.org/muon/core#Meta">Meta</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>has sub-classes</dt>
+   <dd>
+    <a href="#Chapter" title="https://w3id.org/muon/core#Chapter">Chapter</a> <sup class="type-c" title="class">c</sup>, <a href="#Series" title="https://w3id.org/muon/core#Series">Series</a> <sup class="type-c" title="class">c</sup>, <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>, <a href="#Work" title="https://w3id.org/muon/core#Work">Work</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#ofUniverse" title="https://w3id.org/muon/core#ofUniverse">of universe</a> <sup class="type-op" title="object property">op</sup>, <a href="#partOf" title="https://w3id.org/muon/core#partOf">part of</a> <sup class="type-op" title="object property">op</sup>, <a href="#sequenceNumber" title="https://w3id.org/muon/core#sequenceNumber">sequence number</a> <sup class="type-dp" title="data property">dp</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#appearsIn" title="https://w3id.org/muon/core#appearsIn">appears in</a> <sup class="type-op" title="object property">op</sup>, <a href="#mentionedIn" title="https://w3id.org/muon/core#mentionedIn">mentioned in</a> <sup class="type-op" title="object property">op</sup>, <a href="#partOf" title="https://w3id.org/muon/core#partOf">part of</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Species">
+  <h3>Species<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Species</p>
+  <div class="comment">
+   <span class="markdown">Any in-universe classification of being that an agent instantiates, whether biological or constructed.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#hasSpecies" title="https://w3id.org/muon/core#hasSpecies">has species</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Structure">
+  <h3>Structure<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Structure</p>
+  <div class="comment">
+   <span class="markdown">Any constructed location, typically with a defined enclosed shape or form: a building, monument, etc.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="System">
+  <h3>System<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#System</p>
+  <div class="comment">
+   <span class="markdown">An organized in-world framework of interrelated rules, principles, or mechanisms governing a domain; most often a power framework.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Concept" title="https://w3id.org/muon/core#Concept">Concept</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="TextChunk">
+  <h3>Text Chunk<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#TextChunk</p>
+  <div class="comment">
+   <span class="markdown">The minimum unit of text that may describe in-universe entities.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">A short passage of source text that can be found and cited on its own.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#aspect" title="https://w3id.org/muon/core#aspect">aspect</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#describes" title="https://w3id.org/muon/core#describes">describes</a> <sup class="type-op" title="object property">op</sup>, <a href="#fromWork" title="https://w3id.org/muon/core#fromWork">from work</a> <sup class="type-op" title="object property">op</sup>, <a href="#section" title="https://w3id.org/muon/core#section">section</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#source" title="https://w3id.org/muon/core#source">source</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#sourceUrl" title="https://w3id.org/muon/core#sourceUrl">source URL</a> <sup class="type-dp" title="data property">dp</sup>, <a href="#text" title="https://w3id.org/muon/core#text">text</a> <sup class="type-dp" title="data property">dp</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="TimePeriod">
+  <h3>Time Period<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#TimePeriod</p>
+  <div class="comment">
+   <span class="markdown">Any in-universe span of time with distinct beginning and end.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Universe">
+  <h3>Universe<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Universe</p>
+  <div class="comment">
+   <span class="markdown">Represents a fictional universe as a set of real-world works, not the Universe as diegetic entity.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">A fictional universe or canon.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Meta" title="https://w3id.org/muon/core#Meta">Meta</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#inUniverse" title="https://w3id.org/muon/core#inUniverse">in universe</a> <sup class="type-op" title="object property">op</sup>, <a href="#ofUniverse" title="https://w3id.org/muon/core#ofUniverse">of universe</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="Work">
+  <h3>Work<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#Work</p>
+  <div class="comment">
+   <span class="markdown">A source work that establishes canon: a book, film, game, etc.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+   <dt>is in domain of</dt>
+   <dd>
+    <a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+   <dt>is in range of</dt>
+   <dd>
+    <a href="#fromWork" title="https://w3id.org/muon/core#fromWork">from work</a> <sup class="type-op" title="object property">op</sup>
+   </dd>
+  </dl>
+ </div>
+ <div class="entity" id="World">
+  <h3>World<sup class="type-c" title="class">c</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#classes">Class ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#World</p>
+  <div class="comment">
+   <span class="markdown">A planetary-scale location.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <dl class="description">
+   <dt>has super-classes</dt>
+   <dd>
+    <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+   </dd>
+  </dl>
+ </div>
+</div><div xmlns="" xmlns:widoco="https://w3id.org/widoco/vocab#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="objectproperties">
+ <h3 id="properties" class="list">Object Properties</h3>
+ <ul class="hlist">
+  <li><a href="#adjacentTo" title="https://w3id.org/muon/core#adjacentTo">adjacent to</a></li>
+  <li><a href="#affiliatedWith" title="https://w3id.org/muon/core#affiliatedWith">affiliated with</a></li>
+  <li><a href="#appearsIn" title="https://w3id.org/muon/core#appearsIn">appears in</a></li>
+  <li><a href="#childOf" title="https://w3id.org/muon/core#childOf">child of</a></li>
+  <li><a href="#createdBy" title="https://w3id.org/muon/core#createdBy">created by</a></li>
+  <li><a href="#describes" title="https://w3id.org/muon/core#describes">describes</a></li>
+  <li><a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a></li>
+  <li><a href="#fromWork" title="https://w3id.org/muon/core#fromWork">from work</a></li>
+  <li><a href="#hasPower" title="https://w3id.org/muon/core#hasPower">has power</a></li>
+  <li><a href="#hasSpecies" title="https://w3id.org/muon/core#hasSpecies">has species</a></li>
+  <li><a href="#inUniverse" title="https://w3id.org/muon/core#inUniverse">in universe</a></li>
+  <li><a href="#locatedIn" title="https://w3id.org/muon/core#locatedIn">located in</a></li>
+  <li><a href="#memberOf" title="https://w3id.org/muon/core#memberOf">member of</a></li>
+  <li><a href="#mentionedIn" title="https://w3id.org/muon/core#mentionedIn">mentioned in</a></li>
+  <li><a href="#occursAt" title="https://w3id.org/muon/core#occursAt">occurs at</a></li>
+  <li><a href="#ofUniverse" title="https://w3id.org/muon/core#ofUniverse">of universe</a></li>
+  <li><a href="#owns" title="https://w3id.org/muon/core#owns">owns</a></li>
+  <li><a href="#parentOf" title="https://w3id.org/muon/core#parentOf">parent of</a></li>
+  <li><a href="#partOf" title="https://w3id.org/muon/core#partOf">part of</a></li>
+  <li><a href="#participatesIn" title="https://w3id.org/muon/core#participatesIn">participates in</a></li>
+  <li><a href="#speaks" title="https://w3id.org/muon/core#speaks">speaks</a></li>
+ </ul>
+ <div class="entity" id="adjacentTo">
+  <h3>adjacent to<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#adjacentTo</p>
+  <div class="comment">
+   <span class="markdown">Not symmetric: each location states its own neighbours. The link has a direction (north, south, east or west), in which the target lies as seen from the source.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">A location that borders another one, reached from it on foot or by a direct connection.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="affiliatedWith">
+  <h3>affiliated with<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#affiliatedWith</p>
+  <div class="comment">
+   <span class="markdown">Association of an agent with a group, without formal membership.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="appearsIn">
+  <h3>appears in<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#appearsIn</p>
+  <div class="comment">
+   <span class="markdown">Associates an entity with the source work in which it appears.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="childOf">
+  <h3>child of<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#childOf</p>
+  <div class="comment">
+   <span class="markdown">Child-parent relationship between agents.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>is inverse of</dt>
+    <dd>
+     <a href="#parentOf" title="https://w3id.org/muon/core#parentOf">parent of</a> <sup class="type-op" title="object property">op</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="createdBy">
+  <h3>created by<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#createdBy</p>
+  <div class="comment">
+   <span class="markdown">Associates a source work with its creator.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Series" title="https://w3id.org/muon/core#Series">Series</a> <sup class="type-c" title="class">c</sup> <span class="logic">or</span> <a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a> <sup class="type-c" title="class">c</sup> <span class="logic">or</span> <a href="#Work" title="https://w3id.org/muon/core#Work">Work</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Creator" title="https://w3id.org/muon/core#Creator">Creator</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="describes">
+  <h3>describes<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#describes</p>
+  <div class="comment">
+   <span class="markdown">The diegetic item a chunk of text is about. A chunk describes exactly 1 entity; other entities it names link to it through mo:mentionedIn.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="foundIn">
+  <h3>found in<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#foundIn</p>
+  <div class="comment">
+   <span class="markdown">Not transitive; inherits geographic reach via locatedIn.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">Position of an agent, object or species at a location in-universe.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup> <span class="logic">or</span> <a href="#Object" title="https://w3id.org/muon/core#Object">Object</a> <sup class="type-c" title="class">c</sup> <span class="logic">or</span> <a href="#Species" title="https://w3id.org/muon/core#Species">Species</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has sub-property chains</dt>
+    <dd>
+     <a href="#foundIn" title="https://w3id.org/muon/core#foundIn">found in</a> <sup class="type-op" title="object property">op</sup> <span class="logic">o</span> <a href="#locatedIn" title="https://w3id.org/muon/core#locatedIn">located in</a> <sup class="type-op" title="object property">op</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="fromWork">
+  <h3>from work<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#fromWork</p>
+  <div class="comment">
+   <span class="markdown">The work a chunk of text was sourced from.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Work" title="https://w3id.org/muon/core#Work">Work</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="hasPower">
+  <h3>has power<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#hasPower</p>
+  <div class="comment">
+   <span class="markdown">A power possessed by an agent.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Power" title="https://w3id.org/muon/core#Power">Power</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="hasSpecies">
+  <h3>has species<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#hasSpecies</p>
+  <div class="comment">
+   <span class="markdown">Species of an agent.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Species" title="https://w3id.org/muon/core#Species">Species</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="inUniverse">
+  <h3>in universe<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#inUniverse</p>
+  <div class="comment">
+   <span class="markdown">Associates a diegetic item with the universe it belongs to.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="locatedIn">
+  <h3>located in<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#locatedIn</p>
+  <div class="comment">
+   <span class="markdown">Transitive property: if A is located in B, and B is located in C, then A is located in C.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">Containment of one location within a larger one.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <p><strong>has characteristics: </strong> transitive</p>
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="memberOf">
+  <h3>member of<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#memberOf</p>
+  <div class="comment">
+   <span class="markdown">Membership of an agent in a group.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Group" title="https://w3id.org/muon/core#Group">Group</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="mentionedIn">
+  <h3>mentioned in<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#mentionedIn</p>
+  <div class="comment">
+   <span class="markdown">Weaker than appearsIn: used for references, not depictions.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">Associates an entity with a source that names it: a work, or a text chunk that describes another entity.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="occursAt">
+  <h3>occurs at<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#occursAt</p>
+  <div class="comment">
+   <span class="markdown">The location where an event takes place.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Event" title="https://w3id.org/muon/core#Event">Event</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Location" title="https://w3id.org/muon/core#Location">Location</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="ofUniverse">
+  <h3>of universe<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#ofUniverse</p>
+  <div class="comment">
+   <span class="markdown">Associates a source work with the fictional universe it belongs to.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Universe" title="https://w3id.org/muon/core#Universe">Universe</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="owns">
+  <h3>owns<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#owns</p>
+  <div class="comment">
+   <span class="markdown">Range is intentionally open to allow various types of ownership.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">Ownership of an entity by an agent.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="parentOf">
+  <h3>parent of<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#parentOf</p>
+  <div class="comment">
+   <span class="markdown">Parent-child relationship between agents.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>is inverse of</dt>
+    <dd>
+     <a href="#childOf" title="https://w3id.org/muon/core#childOf">child of</a> <sup class="type-op" title="object property">op</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="partOf">
+  <h3>part of<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#partOf</p>
+  <div class="comment">
+   <span class="markdown">Associates a source with the larger source it is part of: a chapter with its work, a work with the series or the larger work that groups it.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <p><strong>has characteristics: </strong> transitive</p>
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="participatesIn">
+  <h3>participates in<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#participatesIn</p>
+  <div class="comment">
+   <span class="markdown">Participation of an agent in an event.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Event" title="https://w3id.org/muon/core#Event">Event</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="speaks">
+  <h3>speaks<sup class="type-op" title="object property">op</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#objectproperties">Object Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#speaks</p>
+  <div class="comment">
+   <span class="markdown">Language spoken by an agent.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Agent" title="https://w3id.org/muon/core#Agent">Agent</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="#Language" title="https://w3id.org/muon/core#Language">Language</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+   </dl>
+  </div>
+ </div>
+</div><div xmlns="" xmlns:widoco="https://w3id.org/widoco/vocab#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="dataproperties">
+ <h3 id="dataproperties-headline" class="list">Data Properties</h3>
+ <ul class="hlist">
+  <li><a href="#aliases" title="https://w3id.org/muon/core#aliases">aliases</a></li>
+  <li><a href="#aspect" title="https://w3id.org/muon/core#aspect">aspect</a></li>
+  <li><a href="#extractedBy" title="https://w3id.org/muon/core#extractedBy">extracted by</a></li>
+  <li><a href="#section" title="https://w3id.org/muon/core#section">section</a></li>
+  <li><a href="#sequenceNumber" title="https://w3id.org/muon/core#sequenceNumber">sequence number</a></li>
+  <li><a href="#source" title="https://w3id.org/muon/core#source">source</a></li>
+  <li><a href="#sourceUrl" title="https://w3id.org/muon/core#sourceUrl">source URL</a></li>
+  <li><a href="#text" title="https://w3id.org/muon/core#text">text</a></li>
+ </ul>
+ <div class="entity" id="aliases">
+  <h3>aliases<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#aliases</p>
+  <div class="comment">
+   <span class="markdown">Other names of an entity: other languages, trademark and beta names. Repeated, with 1 name per value.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="aspect">
+  <h3>aspect<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#aspect</p>
+  <div class="comment">
+   <span class="markdown">The kind of content a chunk holds: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. A universe can add its own values. Pokémon adds pokedex, evolution and form.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="extractedBy">
+  <h3>extracted by<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#extractedBy</p>
+  <div class="comment">
+   <span class="markdown">The value has the format {job}:{prompt version}:{model}.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">The run in which a language model extracted an entity from source text: its job, prompt version and model.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="section">
+  <h3>section<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#section</p>
+  <div class="comment">
+   <span class="markdown">Heading path of a chunk inside its source page, e.g. 'Biology &gt; Forms'.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="sequenceNumber">
+  <h3>sequence number<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#sequenceNumber</p>
+  <div class="comment">
+   <span class="markdown">Orders the sources under 1 partOf parent.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">The position of a source among the sources of the same parent, in publication order, starting at 1. Sources released together share a number.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Source" title="https://w3id.org/muon/core#Source">Source</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#integer" target="_blank" title="http://www.w3.org/2001/XMLSchema#integer">integer</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="source">
+  <h3>source<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#source</p>
+  <div class="comment">
+   <span class="markdown">Not to be confused with the class mo:Source.</span>
+  </div>
+  <div class="comment">
+   <span class="markdown">The non-canon origin a chunk's text was taken from, such as a fan wiki. A canon origin uses mo:fromWork.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="sourceUrl">
+  <h3>source URL<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#sourceUrl</p>
+  <div class="comment">
+   <span class="markdown">Permanent link to the revision of the web page that an entity or a text chunk was taken from.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#Entity" title="https://w3id.org/muon/core#Entity">Entity</a> <sup class="type-c" title="class">c</sup> <span class="logic">or</span> <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+ <div class="entity" id="text">
+  <h3>text<sup class="type-dp" title="data property">dp</sup> <span class="backlink"> back to <a href="#toc">ToC</a> or <a href="#dataproperties">Data Property ToC</a> </span></h3>
+  <p><strong>IRI:</strong> https://w3id.org/muon/core#text</p>
+  <div class="comment">
+   <span class="markdown">The verbatim text content of a chunk.</span>
+  </div>
+  <dl class="definedBy">
+   <dt>Is defined by</dt>
+   <dd>
+    <a href="https://w3id.org/muon/core">https://w3id.org/muon/core</a>
+   </dd>
+  </dl>
+  <div class="description">
+   <dl>
+    <dt>has domain</dt>
+    <dd>
+     <a href="#TextChunk" title="https://w3id.org/muon/core#TextChunk">Text Chunk</a> <sup class="type-c" title="class">c</sup>
+    </dd>
+    <dt>has range</dt>
+    <dd>
+     <a href="http://www.w3.org/2001/XMLSchema#string" target="_blank" title="http://www.w3.org/2001/XMLSchema#string">string</a>
+    </dd>
+   </dl>
+  </div>
+ </div>
+</div><div id="legend">
+<h2>Legend <span class="backlink"> back to <a href="#toc">ToC</a></span></h2>
+<div   class="entity">
+<sup class="type-c" title="Classes">c</sup>: Classes <br/>
+<sup class="type-op" title="Object Properties">op</sup>: Object Properties <br/>
+<sup class="type-dp" title="Data Properties">dp</sup>: Data Properties <br/>
+</div>
+</div>
+</div>
+<div id="acknowledgments">
+<h2 id="ack" class="list">Acknowledgments <span class="backlink"> back to <a href="#toc">ToC</a></span></h2>
+<p>
+The authors would like to thank <a href="http://www.essepuntato.it/">Silvio Peroni</a> for developing <a href="http://www.essepuntato.it/lode">LODE</a>, a Live OWL Documentation Environment, which is used for representing the Cross Referencing Section of this document and <a href="https://w3id.org/people/dgarijo">Daniel Garijo</a> for developing <a href="https://github.com/dgarijo/Widoco">Widoco</a>, the program used to create the template used in this documentation.</p>
+</div>
+
+
+</div>
+</body>
+</html>

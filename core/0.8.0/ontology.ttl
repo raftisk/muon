@@ -1,0 +1,651 @@
+@prefix : <https://w3id.org/muon/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@base <https://w3id.org/muon/core#> .
+
+<https://w3id.org/muon/core> rdf:type owl:Ontology ;
+                              owl:versionIRI <https://w3id.org/muon/core/0.8.0> ;
+                              <http://purl.org/dc/terms/created> "2026-07-04"^^xsd:date ;
+                              <http://purl.org/dc/terms/creator> "Konstantinos Raftis" ;
+                              <http://purl.org/dc/terms/description> "Shared vocabulary for knowledge graphs of fictional universes. It describes what exists inside a universe, such as agents, locations, objects and events, and the real-world works and creators behind it. Each universe extends it with an ontology of its own."@en ;
+                              <http://purl.org/dc/terms/license> <https://creativecommons.org/licenses/by/4.0/> ;
+                              <http://purl.org/dc/terms/modified> "2026-12-29"^^xsd:date ;
+                              <http://purl.org/dc/terms/title> "muon: core ontology"@en ;
+                              <http://purl.org/ontology/bibo/status> <http://purl.org/ontology/bibo/status/draft> ;
+                              <http://purl.org/vocab/vann/preferredNamespacePrefix> "mo" ;
+                              <http://purl.org/vocab/vann/preferredNamespaceUri> "https://w3id.org/muon/core#" ;
+                              owl:versionInfo "0.8.0" ;
+                              <http://www.w3.org/2004/02/skos/core#definition> "Universe-agnostic shared vocabulary (mo:) for the muon multi-universe knowledge graph."@en .
+
+#################################################################
+#    Annotation properties
+#################################################################
+
+###  http://purl.org/dc/terms/created
+<http://purl.org/dc/terms/created> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/dc/terms/creator
+<http://purl.org/dc/terms/creator> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/dc/terms/description
+<http://purl.org/dc/terms/description> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/dc/terms/license
+<http://purl.org/dc/terms/license> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/dc/terms/modified
+<http://purl.org/dc/terms/modified> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/dc/terms/title
+<http://purl.org/dc/terms/title> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/ontology/bibo/status
+<http://purl.org/ontology/bibo/status> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/vocab/vann/preferredNamespacePrefix
+<http://purl.org/vocab/vann/preferredNamespacePrefix> rdf:type owl:AnnotationProperty .
+
+
+###  http://purl.org/vocab/vann/preferredNamespaceUri
+<http://purl.org/vocab/vann/preferredNamespaceUri> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#definition
+<http://www.w3.org/2004/02/skos/core#definition> rdf:type owl:AnnotationProperty .
+
+
+#################################################################
+#    Datatypes
+#################################################################
+
+###  http://www.w3.org/2001/XMLSchema#date
+xsd:date rdf:type rdfs:Datatype .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  https://w3id.org/muon/core#adjacentTo
+:adjacentTo rdf:type owl:ObjectProperty ;
+            rdfs:domain :Location ;
+            rdfs:range :Location ;
+            rdfs:comment "Not symmetric: each location states its own neighbours. The link has a direction (north, south, east or west), in which the target lies as seen from the source."@en ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "adjacent to"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A location that borders another one, reached from it on foot or by a direct connection."@en .
+
+
+###  https://w3id.org/muon/core#affiliatedWith
+:affiliatedWith rdf:type owl:ObjectProperty ;
+                rdfs:domain :Agent ;
+                rdfs:range :Group ;
+                rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+                rdfs:label "affiliated with"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Association of an agent with a group, without formal membership."@en .
+
+
+###  https://w3id.org/muon/core#appearsIn
+:appearsIn rdf:type owl:ObjectProperty ;
+           rdfs:domain :Entity ;
+           rdfs:range :Source ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "appears in"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Associates an entity with the source work in which it appears."@en .
+
+
+###  https://w3id.org/muon/core#childOf
+:childOf rdf:type owl:ObjectProperty ;
+         owl:inverseOf :parentOf ;
+         rdfs:domain :Agent ;
+         rdfs:range :Agent ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "child of"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Child-parent relationship between agents."@en .
+
+
+###  https://w3id.org/muon/core#createdBy
+:createdBy rdf:type owl:ObjectProperty ;
+           rdfs:domain [ rdf:type owl:Class ;
+                         owl:unionOf ( :Series
+                                       :Universe
+                                       :Work
+                                     )
+                       ] ;
+           rdfs:range :Creator ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "created by"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Associates a source work with its creator."@en .
+
+
+###  https://w3id.org/muon/core#describes
+:describes rdf:type owl:ObjectProperty ;
+           rdfs:domain :TextChunk ;
+           rdfs:range :Entity ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "describes"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "The diegetic item a chunk of text is about. A chunk describes exactly 1 entity; other entities it names link to it through mo:mentionedIn."@en .
+
+
+###  https://w3id.org/muon/core#foundIn
+:foundIn rdf:type owl:ObjectProperty ;
+         rdfs:domain [ rdf:type owl:Class ;
+                       owl:unionOf ( :Agent
+                                     :Object
+                                     :Species
+                                   )
+                     ] ;
+         rdfs:range :Location ;
+         owl:propertyChainAxiom ( :foundIn
+                                  :locatedIn
+                                ) ;
+         rdfs:comment "Not transitive; inherits geographic reach via locatedIn."@en ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "found in"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Position of an agent, object or species at a location in-universe."@en .
+
+
+###  https://w3id.org/muon/core#fromWork
+:fromWork rdf:type owl:ObjectProperty ;
+          rdfs:domain :TextChunk ;
+          rdfs:range :Work ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "from work"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "The work a chunk of text was sourced from."@en .
+
+
+###  https://w3id.org/muon/core#hasPower
+:hasPower rdf:type owl:ObjectProperty ;
+          rdfs:domain :Agent ;
+          rdfs:range :Power ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "has power"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A power possessed by an agent."@en .
+
+
+###  https://w3id.org/muon/core#hasSpecies
+:hasSpecies rdf:type owl:ObjectProperty ;
+            rdfs:domain :Agent ;
+            rdfs:range :Species ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "has species"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Species of an agent."@en .
+
+
+###  https://w3id.org/muon/core#inUniverse
+:inUniverse rdf:type owl:ObjectProperty ;
+            rdfs:domain :Entity ;
+            rdfs:range :Universe ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "in universe"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Associates a diegetic item with the universe it belongs to."@en .
+
+
+###  https://w3id.org/muon/core#locatedIn
+:locatedIn rdf:type owl:ObjectProperty ,
+                    owl:TransitiveProperty ;
+           rdfs:domain :Location ;
+           rdfs:range :Location ;
+           rdfs:comment "Transitive property: if A is located in B, and B is located in C, then A is located in C."@en ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "located in"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Containment of one location within a larger one."@en .
+
+
+###  https://w3id.org/muon/core#memberOf
+:memberOf rdf:type owl:ObjectProperty ;
+          rdfs:domain :Agent ;
+          rdfs:range :Group ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "member of"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Membership of an agent in a group."@en .
+
+
+###  https://w3id.org/muon/core#mentionedIn
+:mentionedIn rdf:type owl:ObjectProperty ;
+             rdfs:domain :Entity ;
+             rdfs:range :Source ;
+             rdfs:comment "Weaker than appearsIn: used for references, not depictions."@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+             rdfs:label "mentioned in"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "Associates an entity with a source that names it: a work, or a text chunk that describes another entity."@en .
+
+
+###  https://w3id.org/muon/core#occursAt
+:occursAt rdf:type owl:ObjectProperty ;
+          rdfs:domain :Event ;
+          rdfs:range :Location ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "occurs at"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "The location where an event takes place."@en .
+
+
+###  https://w3id.org/muon/core#ofUniverse
+:ofUniverse rdf:type owl:ObjectProperty ;
+            rdfs:domain :Source ;
+            rdfs:range :Universe ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "of universe"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Associates a source work with the fictional universe it belongs to."@en .
+
+
+###  https://w3id.org/muon/core#owns
+:owns rdf:type owl:ObjectProperty ;
+      rdfs:domain :Agent ;
+      rdfs:range :Entity ;
+      rdfs:comment "Range is intentionally open to allow various types of ownership."@en ;
+      rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+      rdfs:label "owns"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "Ownership of an entity by an agent."@en .
+
+
+###  https://w3id.org/muon/core#parentOf
+:parentOf rdf:type owl:ObjectProperty ;
+          rdfs:domain :Agent ;
+          rdfs:range :Agent ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "parent of"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Parent-child relationship between agents."@en .
+
+
+###  https://w3id.org/muon/core#partOf
+:partOf rdf:type owl:ObjectProperty ,
+                 owl:TransitiveProperty ;
+        rdfs:domain :Source ;
+        rdfs:range :Source ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "part of"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Associates a source with the larger source it is part of: a chapter with its work, a work with the series or the larger work that groups it."@en .
+
+
+###  https://w3id.org/muon/core#participatesIn
+:participatesIn rdf:type owl:ObjectProperty ;
+                rdfs:domain :Agent ;
+                rdfs:range :Event ;
+                rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+                rdfs:label "participates in"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "Participation of an agent in an event."@en .
+
+
+###  https://w3id.org/muon/core#speaks
+:speaks rdf:type owl:ObjectProperty ;
+        rdfs:domain :Agent ;
+        rdfs:range :Language ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "speaks"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Language spoken by an agent."@en .
+
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  https://w3id.org/muon/core#aliases
+:aliases rdf:type owl:DatatypeProperty ;
+         rdfs:domain :Entity ;
+         rdfs:range xsd:string ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "aliases"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Other names of an entity: other languages, trademark and beta names. Repeated, with 1 name per value."@en .
+
+
+###  https://w3id.org/muon/core#aspect
+:aspect rdf:type owl:DatatypeProperty ;
+        rdfs:domain :TextChunk ;
+        rdfs:range xsd:string ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "aspect"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "The kind of content a chunk holds: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. A universe can add its own values. Pokémon adds pokedex, evolution and form."@en .
+
+
+###  https://w3id.org/muon/core#extractedBy
+:extractedBy rdf:type owl:DatatypeProperty ;
+             rdfs:domain :Entity ;
+             rdfs:range xsd:string ;
+             rdfs:comment "The value has the format {job}:{prompt version}:{model}."@en ;
+             rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+             rdfs:label "extracted by"@en ;
+             <http://www.w3.org/2004/02/skos/core#definition> "The run in which a language model extracted an entity from source text: its job, prompt version and model."@en .
+
+
+###  https://w3id.org/muon/core#section
+:section rdf:type owl:DatatypeProperty ;
+         rdfs:domain :TextChunk ;
+         rdfs:range xsd:string ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "section"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Heading path of a chunk inside its source page, e.g. 'Biology > Forms'."@en .
+
+
+###  https://w3id.org/muon/core#sequenceNumber
+:sequenceNumber rdf:type owl:DatatypeProperty ;
+                rdfs:domain :Source ;
+                rdfs:range xsd:integer ;
+                rdfs:comment "Orders the sources under 1 partOf parent."@en ;
+                rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+                rdfs:label "sequence number"@en ;
+                <http://www.w3.org/2004/02/skos/core#definition> "The position of a source among the sources of the same parent, in publication order, starting at 1. Sources released together share a number."@en .
+
+
+###  https://w3id.org/muon/core#source
+:source rdf:type owl:DatatypeProperty ;
+        rdfs:domain :TextChunk ;
+        rdfs:range xsd:string ;
+        rdfs:comment "Not to be confused with the class mo:Source."@en ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "source"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "The non-canon origin a chunk's text was taken from, such as a fan wiki. A canon origin uses mo:fromWork."@en .
+
+
+###  https://w3id.org/muon/core#sourceUrl
+:sourceUrl rdf:type owl:DatatypeProperty ;
+           rdfs:domain [ rdf:type owl:Class ;
+                         owl:unionOf ( :Entity
+                                       :TextChunk
+                                     )
+                       ] ;
+           rdfs:range xsd:string ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "source URL"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Permanent link to the revision of the web page that an entity or a text chunk was taken from."@en .
+
+
+###  https://w3id.org/muon/core#text
+:text rdf:type owl:DatatypeProperty ;
+      rdfs:domain :TextChunk ;
+      rdfs:range xsd:string ;
+      rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+      rdfs:label "text"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "The verbatim text content of a chunk."@en .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  https://w3id.org/muon/core#Agent
+:Agent rdf:type owl:Class ;
+       rdfs:subClassOf :Entity ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Agent"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "An entity with agency: it can act, perceive, hold intent."@en .
+
+
+###  https://w3id.org/muon/core#Chapter
+:Chapter rdf:type owl:Class ;
+         rdfs:subClassOf :Source ;
+         rdfs:comment "Distinct from TextChunk; Chapter is a stable, citable unit recognizable by the audience and creators."@en ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "Chapter"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A structural subdivision of a Work: a book chapter, episode, etc."@en .
+
+
+###  https://w3id.org/muon/core#Collective
+:Collective rdf:type owl:Class ;
+            rdfs:subClassOf :Group ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "Collective"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "A named group of individuals with minimal or zero formal structure."@en .
+
+
+###  https://w3id.org/muon/core#Community
+:Community rdf:type owl:Class ;
+           rdfs:subClassOf :Group ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "Community"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A whole people or population with shared identity or interests."@en .
+
+
+###  https://w3id.org/muon/core#Concept
+:Concept rdf:type owl:Class ;
+         rdfs:subClassOf :Entity ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "Concept"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "An in-world abstraction such as a system, classification, language, attribute, ability, or taxon."@en .
+
+
+###  https://w3id.org/muon/core#Creator
+:Creator rdf:type owl:Class ;
+         rdfs:subClassOf :Meta ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "Creator"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "A real-world person or collective that creates works."@en .
+
+
+###  https://w3id.org/muon/core#Creature
+:Creature rdf:type owl:Class ;
+          rdfs:subClassOf :Agent ;
+          owl:disjointWith :Person ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "Creature"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A living agent with limited sapience or cognition, often bounded by instinct. Typically non-human."@en .
+
+
+###  https://w3id.org/muon/core#Deity
+:Deity rdf:type owl:Class ;
+       rdfs:subClassOf :Agent ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Deity"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "A god-tier agent. Immortal or quasi-immortal, often associated with supernatural powers."@en .
+
+
+###  https://w3id.org/muon/core#Entity
+:Entity rdf:type owl:Class ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Entity"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Root of the diegetic hierarchy: anything that exists or holds inside a fictional universe, concrete or abstract."@en .
+
+
+###  https://w3id.org/muon/core#Event
+:Event rdf:type owl:Class ;
+       rdfs:subClassOf :Entity ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Event"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Any distinct event, process or action that happens in-universe."@en .
+
+
+###  https://w3id.org/muon/core#GeoFeature
+:GeoFeature rdf:type owl:Class ;
+            rdfs:subClassOf :Location ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "Geographic Feature"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Any natural geographic feature: a mountain, river, lake, cave, etc."@en .
+
+
+###  https://w3id.org/muon/core#Group
+:Group rdf:type owl:Class ;
+       rdfs:subClassOf :Entity ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Group"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "An in-universe social collective."@en .
+
+
+###  https://w3id.org/muon/core#Kin
+:Kin rdf:type owl:Class ;
+     rdfs:subClassOf :Group ;
+     rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+     rdfs:label "Kin"@en ;
+     <http://www.w3.org/2004/02/skos/core#definition> "A family or clan."@en .
+
+
+###  https://w3id.org/muon/core#Language
+:Language rdf:type owl:Class ;
+          rdfs:subClassOf :Concept ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "Language"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe system of communication, spoken, written or signed, used by agents."@en .
+
+
+###  https://w3id.org/muon/core#Location
+:Location rdf:type owl:Class ;
+          rdfs:subClassOf :Entity ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "Location"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe locale, region or container where entities exist or act."@en .
+
+
+###  https://w3id.org/muon/core#Meta
+:Meta rdf:type owl:Class ;
+      rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+      rdfs:label "Meta"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "Root of the non-diegetic hierarchy: anything that exists outside and describes a fictional universe."@en .
+
+
+###  https://w3id.org/muon/core#Object
+:Object rdf:type owl:Class ;
+        rdfs:subClassOf :Entity ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Object"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "A physical tangible object."@en .
+
+
+###  https://w3id.org/muon/core#Organization
+:Organization rdf:type owl:Class ;
+              rdfs:subClassOf :Group ;
+              rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+              rdfs:label "Organization"@en ;
+              <http://www.w3.org/2004/02/skos/core#definition> "A formalized group or institution with a defined structure and purpose."@en .
+
+
+###  https://w3id.org/muon/core#Party
+:Party rdf:type owl:Class ;
+       rdfs:subClassOf :Group ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Party"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "A small ad-hoc band with a shared goal or purpose."@en .
+
+
+###  https://w3id.org/muon/core#Person
+:Person rdf:type owl:Class ;
+        rdfs:subClassOf :Agent ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Person"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "An individual with sapience, moral agency, culture and sufficient reasoning capacity. Can include humans, humanoids or non-human sapient beings."@en .
+
+
+###  https://w3id.org/muon/core#Power
+:Power rdf:type owl:Class ;
+       rdfs:subClassOf :Concept ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Power"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Any discrete, invocable capability or supernatural act."@en .
+
+
+###  https://w3id.org/muon/core#Region
+:Region rdf:type owl:Class ;
+        rdfs:subClassOf :Location ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Region"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "A sub-world location: a country, state, or province."@en .
+
+
+###  https://w3id.org/muon/core#Route
+:Route rdf:type owl:Class ;
+       rdfs:subClassOf :Location ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "Route"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "Any path or route between locations."@en .
+
+
+###  https://w3id.org/muon/core#Series
+:Series rdf:type owl:Class ;
+        rdfs:subClassOf :Source ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Series"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "A series of works."@en .
+
+
+###  https://w3id.org/muon/core#Settlement
+:Settlement rdf:type owl:Class ;
+            rdfs:subClassOf :Location ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "Settlement"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Any inhabited location or area: a city, town, etc."@en .
+
+
+###  https://w3id.org/muon/core#Source
+:Source rdf:type owl:Class ;
+        rdfs:subClassOf :Meta ;
+        rdfs:comment "An abstract class, so that a property can point at any kind of source."@en ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "Source"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "Any source material treated as canon."@en .
+
+
+###  https://w3id.org/muon/core#Species
+:Species rdf:type owl:Class ;
+         rdfs:subClassOf :Concept ;
+         rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+         rdfs:label "Species"@en ;
+         <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe classification of being that an agent instantiates, whether biological or constructed."@en .
+
+
+###  https://w3id.org/muon/core#Structure
+:Structure rdf:type owl:Class ;
+           rdfs:subClassOf :Location ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "Structure"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "Any constructed location, typically with a defined enclosed shape or form: a building, monument, etc."@en .
+
+
+###  https://w3id.org/muon/core#System
+:System rdf:type owl:Class ;
+        rdfs:subClassOf :Concept ;
+        rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+        rdfs:label "System"@en ;
+        <http://www.w3.org/2004/02/skos/core#definition> "An organized in-world framework of interrelated rules, principles, or mechanisms governing a domain; most often a power framework."@en .
+
+
+###  https://w3id.org/muon/core#TextChunk
+:TextChunk rdf:type owl:Class ;
+           rdfs:subClassOf :Source ;
+           rdfs:comment "The minimum unit of text that may describe in-universe entities."@en ;
+           rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+           rdfs:label "Text Chunk"@en ;
+           <http://www.w3.org/2004/02/skos/core#definition> "A short passage of source text that can be found and cited on its own."@en .
+
+
+###  https://w3id.org/muon/core#TimePeriod
+:TimePeriod rdf:type owl:Class ;
+            rdfs:subClassOf :Entity ;
+            rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+            rdfs:label "Time Period"@en ;
+            <http://www.w3.org/2004/02/skos/core#definition> "Any in-universe span of time with distinct beginning and end."@en .
+
+
+###  https://w3id.org/muon/core#Universe
+:Universe rdf:type owl:Class ;
+          rdfs:subClassOf :Meta ;
+          rdfs:comment "Represents a fictional universe as a set of real-world works, not the Universe as diegetic entity."@en ;
+          rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+          rdfs:label "Universe"@en ;
+          <http://www.w3.org/2004/02/skos/core#definition> "A fictional universe or canon."@en .
+
+
+###  https://w3id.org/muon/core#Work
+:Work rdf:type owl:Class ;
+      rdfs:subClassOf :Source ;
+      rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+      rdfs:label "Work"@en ;
+      <http://www.w3.org/2004/02/skos/core#definition> "A source work that establishes canon: a book, film, game, etc."@en .
+
+
+###  https://w3id.org/muon/core#World
+:World rdf:type owl:Class ;
+       rdfs:subClassOf :Location ;
+       rdfs:isDefinedBy <https://w3id.org/muon/core> ;
+       rdfs:label "World"@en ;
+       <http://www.w3.org/2004/02/skos/core#definition> "A planetary-scale location."@en .
+
+
+###  Generated by the OWL API (version 5.1.18) https://github.com/owlcs/owlapi/
