@@ -6,8 +6,8 @@ from rdflib.collection import Collection
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
 PKMN_TTL_PATH = Path(__file__).resolve().parents[3] / "ontology" / "universes" / "pkmn.ttl"
-PKMN = Namespace("https://muon.dev/ns/pkmn#")
-ONTOLOGY_IRI = URIRef("https://muon.dev/ns/pkmn")
+PKMN = Namespace("https://w3id.org/muon/pkmn#")
+ONTOLOGY_IRI = URIRef("https://w3id.org/muon/pkmn")
 VERSION = "0.14.0"
 ENGLISH = "en"
 DATA_SOURCES = ("bulbapedia", "pokeapi")

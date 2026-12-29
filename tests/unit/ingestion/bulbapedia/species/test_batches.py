@@ -204,7 +204,7 @@ def test_every_iri_constant_is_declared_in_the_ontology(model: OntologyModel) ->
         name: value
         for module in (batches, batching)
         for name, value in vars(module).items()
-        if name.isupper() and isinstance(value, str) and value.startswith("https://muon.dev/ns/")
+        if name.isupper() and isinstance(value, str) and value.startswith("https://w3id.org/muon/")
     }
     declared = model.classes | model.object_properties | model.datatype_properties
 
@@ -349,7 +349,7 @@ def test_aliases_are_a_list_property(abox: AboxIndex) -> None:
 
     batch = build_species_batch(build_extract("Diglett (Pokémon)", (diglett,)), abox, {})
 
-    assert batch.owner_nodes[0].properties["https://muon.dev/ns/core#aliases"] == (
+    assert batch.owner_nodes[0].properties["https://w3id.org/muon/core#aliases"] == (
         "ディグダ",
         "Digda",
     )

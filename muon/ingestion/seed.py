@@ -42,7 +42,7 @@ SEED_UNIT = Unit("seed", "abox")
 IGNORED_PREDICATES = frozenset({str(RDFS.comment), str(SKOS.definition)})
 RESERVED_PREDICATES = frozenset({str(RDF.type), str(RDFS.label)})
 # Core properties that hold a list even when the A-Box gives 1 value.
-REPEATED_PROPERTIES = frozenset({"https://muon.dev/ns/core#aliases"})
+REPEATED_PROPERTIES = frozenset({"https://w3id.org/muon/core#aliases"})
 # Row keys must match `build_presence_rows`.
 FIND_MISSING_NODES: LiteralString = """
 UNWIND $nodes AS row

@@ -6,7 +6,7 @@ from muon.validation.projection import ProjectionRules, project_batch
 from muon.validation.shapes import run_shapes, select_shapes
 from tests.unit.validation.conftest import MO, PKMN, build_edge, build_node, build_test_batch
 
-SHAPES_NAMESPACE = "https://muon.dev/ns/pkmn-shapes#"
+SHAPES_NAMESPACE = "https://w3id.org/muon/pkmn-shapes#"
 SPECIES = PKMN + "PokemonSpecies"
 MOVE = PKMN + "Move"
 TYPE = PKMN + "Type"

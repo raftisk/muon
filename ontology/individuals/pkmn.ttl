@@ -1,5 +1,5 @@
-@prefix pkmn: <https://muon.dev/ns/pkmn#> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 # Enumerable individuals (A-Box) for the pkmn ontology.

@@ -19,15 +19,15 @@ from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
 from tests.unit.ingestion.recording_client import RecordingGraphClient
 
 REAL_ONTOLOGY_DIR = Path(__file__).resolve().parents[3] / "ontology"
-CORE = "https://muon.dev/ns/core#"
-PKMN = "https://muon.dev/ns/pkmn#"
-TOY = "https://muon.dev/ns/muontoy#"
+CORE = "https://w3id.org/muon/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
+TOY = "https://w3id.org/muon/muontoy#"
 REAL_NODE_COUNT = 251
 REAL_EDGE_COUNT = 428
 REAL_CLASS_COUNT = 20
 INLINE_SOURCE = "inline.ttl"
 TOY_PREFIXES = """\
-@prefix muontoy: <https://muon.dev/ns/muontoy#> .
+@prefix muontoy: <https://w3id.org/muon/muontoy#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 """
@@ -64,7 +64,7 @@ def test_real_abox_counts(real_batch: GraphBatch) -> None:
 def test_real_abox_universe_node(real_batch: GraphBatch) -> None:
     node = next(node for node in real_batch.nodes if node.id == "pokemon")
 
-    assert node.class_iri == "https://muon.dev/ns/core#Universe"
+    assert node.class_iri == "https://w3id.org/muon/core#Universe"
     assert node.name == "Pokémon"
 
 
@@ -175,7 +175,7 @@ def test_all_problems_in_one_error(toy_model: OntologyModel) -> None:
 
 def read_inline_aliases(model: OntologyModel, aliases: str) -> PropertyValue:
     body = (
-        "@prefix mo: <https://muon.dev/ns/core#> .\n"
+        "@prefix mo: <https://w3id.org/muon/core#> .\n"
         f'muontoy:x a muontoy:ToyGadget ; rdfs:label "X"@en ; mo:aliases {aliases} .'
     )
     return read_inline(model, body).nodes[0].properties[CORE + "aliases"]

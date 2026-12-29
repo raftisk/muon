@@ -11,8 +11,8 @@ from muon.ingestion.bulbapedia.batching import DESCRIBES, HELD_ITEM, ITEM, SECTI
 from muon.ingestion.bulbapedia.species.run import ParseRunError
 from muon.ingestion.bulbapedia.texts import read_page_texts
 
-CORE = "https://muon.dev/ns/core#"
-PKMN = "https://muon.dev/ns/pkmn#"
+CORE = "https://w3id.org/muon/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
 CHUNK = CORE + "TextChunk"
 GENERATION = NodeRecord(class_iri=PKMN + "Generation", id="generation-ii", name="Generation II")
 BERRY = NodeRecord(class_iri=HELD_ITEM, id="berry", name="Berry", properties={PKMN + "cost": 20})

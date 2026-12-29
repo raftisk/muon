@@ -15,8 +15,8 @@ from muon.ontology.model import (
 )
 from tests.unit.ontology.conftest import REAL_ONTOLOGY_DIR
 
-MO = "https://muon.dev/ns/core#"
-PKMN = "https://muon.dev/ns/pkmn#"
+MO = "https://w3id.org/muon/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
 EX = "https://example.org/fixture#"
 TOTAL_CLASSES = 73
 TOTAL_OBJECT_PROPERTIES = 72
@@ -165,7 +165,7 @@ def test_real_sub_property_inherits_the_has_type_range(real_model: OntologyModel
 @pytest.mark.parametrize(
     ("iri", "local_name"),
     [
-        ("https://muon.dev/ns/core#Entity", "Entity"),
+        ("https://w3id.org/muon/core#Entity", "Entity"),
         ("https://example.org/terms/Widget", "Widget"),
     ],
 )

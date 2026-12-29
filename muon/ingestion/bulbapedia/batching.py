@@ -29,8 +29,8 @@ from muon.ingestion.bulbapedia.chunking import ChunkAspect, ChunkFact, MentionRe
 from muon.ontology.model import extract_local_name
 
 UNIVERSE = "pkmn"
-PKMN = "https://muon.dev/ns/pkmn#"
-CORE = "https://muon.dev/ns/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
+CORE = "https://w3id.org/muon/core#"
 
 TYPE = PKMN + "Type"
 GENERATION = PKMN + "Generation"

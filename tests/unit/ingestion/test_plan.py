@@ -38,7 +38,7 @@ from muon.validation import ValidationReport, Violation
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
 from tests.unit.ingestion.recording_client import RecordingGraphClient
 
-TOY = "https://muon.dev/ns/muontoy#"
+TOY = "https://w3id.org/muon/muontoy#"
 TOY_GADGET = TOY + "ToyGadget"
 TOY_COLOR = TOY + "ToyColor"
 HAS_COLOR = TOY + "hasColor"

@@ -39,7 +39,7 @@ from tests.unit.ingestion.bulbapedia.species.synthetic_pages import (
 )
 
 SHAPES_PATH = ONTOLOGY_DIR / "shapes" / "pkmn.shacl.ttl"
-PKMN = "https://muon.dev/ns/pkmn#"
+PKMN = "https://w3id.org/muon/pkmn#"
 VERSIONS = frozenset(
     {"Red", "Blue", "Diamond", "Pearl", "Platinum", "HeartGold", "SoulSilver", "Sword"}
     | {"Shield", "Scarlet", "Violet", "Colosseum", "Legends: Arceus"}
@@ -405,7 +405,7 @@ def test_form_caption(caption: str, form_id: str, unmatched: dict[str, int]) -> 
 
 def read_shape_values(shape: str, path: str) -> set[str]:
     shapes = Graph().parse(SHAPES_PATH, format="turtle")
-    node = URIRef(f"https://muon.dev/ns/pkmn-shapes#{shape}")
+    node = URIRef(f"https://w3id.org/muon/pkmn-shapes#{shape}")
     for prop in shapes.objects(node, SH.property):
         if shapes.value(prop, SH.path) == URIRef(PKMN + path):
             return {str(value) for value in shapes.items(shapes.value(prop, SH["in"]))}

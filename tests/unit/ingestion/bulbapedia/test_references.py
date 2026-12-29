@@ -17,7 +17,7 @@ from muon.ontology.model import load_ontology_model
 
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 ABILITY_GOLD_PATH = DEFAULT_UNIVERSES_DIR / "pkmn" / "gold" / "ability-effect.toml"
-ABILITY = "https://muon.dev/ns/pkmn#Ability"
+ABILITY = "https://w3id.org/muon/pkmn#Ability"
 PRISM_SCALE = NodeRecord(
     class_iri=HELD_ITEM,
     id="prism-scale",

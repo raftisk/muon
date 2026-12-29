@@ -18,7 +18,7 @@ from tests.unit.shapes.abox_completion import (
 )
 from tests.unit.shapes.vocabulary import PKMN
 
-MO = Namespace("https://muon.dev/ns/core#")
+MO = Namespace("https://w3id.org/muon/core#")
 NAMESPACES = {"pkmn": PKMN, "mo": MO}
 
 

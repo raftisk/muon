@@ -12,7 +12,7 @@ from muon.ingestion.seed import read_abox
 from muon.ontology.model import OntologyModel, load_ontology_model
 
 REAL_ONTOLOGY_DIR = Path(__file__).resolve().parents[3] / "ontology"
-PKMN = "https://muon.dev/ns/pkmn#"
+PKMN = "https://w3id.org/muon/pkmn#"
 SPECIES = PKMN + "PokemonSpecies"
 LEARNSET_ENTRY = PKMN + "LearnsetEntry"
 FORM_CHANGE = PKMN + "FormChange"

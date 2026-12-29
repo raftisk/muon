@@ -8,8 +8,8 @@ from tests.fixtures.toy_ontology import TOY_UNIVERSE
 
 TOY_NAME = "Toy universe"
 TOY_NOTES_FILE = "notes.md"
-TOY_NAMESPACE = f"https://muon.dev/ns/{TOY_UNIVERSE}#"
-TOY_SHAPES_NAMESPACE = f"https://muon.dev/ns/{TOY_UNIVERSE}-shapes#"
+TOY_NAMESPACE = f"https://w3id.org/muon/{TOY_UNIVERSE}#"
+TOY_SHAPES_NAMESPACE = f"https://w3id.org/muon/{TOY_UNIVERSE}-shapes#"
 TOY_NOTES_TEXT = "### Widgets\n\nA widget is a gadget with a serial number.\n"
 
 

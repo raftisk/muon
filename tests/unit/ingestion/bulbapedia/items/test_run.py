@@ -87,7 +87,7 @@ def build_store(root: Path) -> PageStore:
 
 
 def write_stub_output(root: Path, page_type: str, stubs: dict[str, str], scope: list[str]) -> None:
-    pkmn = "https://muon.dev/ns/pkmn#"
+    pkmn = "https://w3id.org/muon/pkmn#"
     nodes = [
         {"class_iri": pkmn + cls, "id": item_id, "name": item_id} for item_id, cls in stubs.items()
     ]
@@ -158,7 +158,7 @@ def test_missing_output_folders_are_named_and_the_run_goes_on(tmp_path: Path) ->
 
 
 def test_stub_ids_leave_out_owners_and_other_classes(tmp_path: Path) -> None:
-    pkmn = "https://muon.dev/ns/pkmn#"
+    pkmn = "https://w3id.org/muon/pkmn#"
     root = tmp_path / "parsed"
     folder = root / "species"
     folder.mkdir(parents=True)

@@ -32,7 +32,7 @@ from tests.unit.ingestion.llm_extraction.gold_fakes import (
     write_gold,
 )
 
-PKMN = "https://muon.dev/ns/pkmn#"
+PKMN = "https://w3id.org/muon/pkmn#"
 PRICES = Prices(input=2.0, cached_input=1.0, output=8.0, batch_discount=0.5)
 USAGE = ArtifactUsage(
     input_tokens=1_000_000, cached_input_tokens=400_000, output_tokens=500_000, reasoning_tokens=7

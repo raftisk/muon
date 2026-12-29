@@ -1,4 +1,4 @@
 from rdflib import Namespace
 
-PKMN = Namespace("https://muon.dev/ns/pkmn#")
-MO = Namespace("https://muon.dev/ns/core#")
+PKMN = Namespace("https://w3id.org/muon/pkmn#")
+MO = Namespace("https://w3id.org/muon/core#")

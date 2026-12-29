@@ -1,15 +1,15 @@
-@prefix pkmn: <https://muon.dev/ns/pkmn#> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 
-<https://muon.dev/ns/pkmn> a owl:Ontology ;
+<https://w3id.org/muon/pkmn> a owl:Ontology ;
     dcterms:title   "muon: Pokémon extension"@en ;
     owl:versionInfo "0.14.0" ;
-    owl:imports     <https://muon.dev/ns/core> ;
+    owl:imports     <https://w3id.org/muon/core> ;
     skos:definition    "Pokémon-universe extension of the muon core ontology."@en .
 
 ## Main Pokémon species class ##

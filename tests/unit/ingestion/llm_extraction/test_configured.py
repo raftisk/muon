@@ -61,14 +61,14 @@ from tests.unit.ingestion.llm_extraction.test_gold_files import NAMED_TARGETS
 
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 UNIVERSE = "runes"
-NS = "https://muon.dev/ns/runes#"
-SHAPES_NS = "https://muon.dev/ns/runes-shapes#"
+NS = "https://w3id.org/muon/runes#"
+SHAPES_NS = "https://w3id.org/muon/runes-shapes#"
 # Prompt and schema of the ability entry. The limit guards against growth nobody noticed.
 MAX_PROMPT_CHARS = 28_000
 PREFIXES = f"""\
 @prefix r: <{NS}> .
 @prefix rs: <{SHAPES_NS}> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
@@ -78,7 +78,7 @@ PREFIXES = f"""\
 TBOX = (
     PREFIXES
     + """
-<https://muon.dev/ns/runes> a owl:Ontology ; owl:imports <https://muon.dev/ns/core> .
+<https://w3id.org/muon/runes> a owl:Ontology ; owl:imports <https://w3id.org/muon/core> .
 r:Rune a owl:Class ; rdfs:subClassOf mo:Object ;
     rdfs:label "Rune"@en ; skos:definition "A carved stone."@en .
 r:Boon a owl:Class ; rdfs:subClassOf mo:Concept ;

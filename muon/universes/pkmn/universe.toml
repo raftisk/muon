@@ -2,8 +2,8 @@ prefix = "pkmn"
 name = "Pokémon"
 notes = "notes.md"
 extraction_notes = "extraction_notes.toml"
-namespace = "https://muon.dev/ns/pkmn#"
-shapes_namespace = "https://muon.dev/ns/pkmn-shapes#"
+namespace = "https://w3id.org/muon/pkmn#"
+shapes_namespace = "https://w3id.org/muon/pkmn-shapes#"
 attribution = "Text from Bulbapedia (https://bulbapedia.bulbagarden.net), licensed under CC BY-NC-SA 2.5."
 key_classes = ["Item", "Location"]
 

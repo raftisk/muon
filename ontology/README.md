@@ -4,12 +4,12 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 
 | File | Namespace | Content |
 | --- | --- | --- |
-| `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.14.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
+| `core/muon.ttl` | `mo:` `https://w3id.org/muon/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.14.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
-| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
+| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://w3id.org/muon/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
-A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://muon.dev/ns/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
+A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://w3id.org/muon/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
 
 ## Vocabularies and annotations
 

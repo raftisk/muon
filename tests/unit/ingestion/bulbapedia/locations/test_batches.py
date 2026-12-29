@@ -340,7 +340,7 @@ def test_a_resolved_mention_links_in_and_the_rest_are_listed(inputs: LocationBui
     )
 
 
-FOUND_IN = "https://muon.dev/ns/core#foundIn"
+FOUND_IN = "https://w3id.org/muon/core#foundIn"
 
 
 def build_fact(item: str = "Moon Stone", version: str = "Gold", **values: object) -> FindFact:
@@ -376,7 +376,7 @@ def test_a_find_is_at_the_location_in_a_version_and_belongs_to_its_item(
     assert batch.scope == LOCATION_FIND_SCOPE
     find = batch.owner_nodes[0]
     assert (find.class_iri, find.id) == (ITEM_FIND, "sootopolis-city:gold:moon-stone:hidden")
-    assert find.properties == {"https://muon.dev/ns/pkmn#isHidden": True}
+    assert find.properties == {"https://w3id.org/muon/pkmn#isHidden": True}
     assert find.name == "Moon Stone at Sootopolis City (Gold, hidden)"
     assert list_edges(batch, AT_LOCATION) == [(find.id, "sootopolis-city", "Settlement")]
     assert list_edges(batch, IN_VERSION) == [(find.id, "gold", "Version")]
@@ -398,7 +398,7 @@ def test_a_find_in_an_area_is_at_the_area_and_the_shortcut_goes_to_the_page(
 
     find = build.batch.owner_nodes[0]
     assert find.id == "sootopolis-city-b1f:gold:moon-stone:rock-smash"
-    assert find.properties == {"https://muon.dev/ns/pkmn#method": "rock-smash"}
+    assert find.properties == {"https://w3id.org/muon/pkmn#method": "rock-smash"}
     assert list_edges(build.batch, AT_LOCATION) == [
         (find.id, "sootopolis-city-b1f", "LocationArea")
     ]
@@ -448,7 +448,9 @@ def test_a_find_under_a_heading_that_names_another_location_stays_at_the_page(
     assert list_edges(build.batch, AT_LOCATION) == [(find.id, "sootopolis-city", "Settlement")]
 
 
-PIDGEY = NodeRecord(class_iri="https://muon.dev/ns/pkmn#PokemonSpecies", id="pidgey", name="Pidgey")
+PIDGEY = NodeRecord(
+    class_iri="https://w3id.org/muon/pkmn#PokemonSpecies", id="pidgey", name="Pidgey"
+)
 
 
 def resolve_pidgey(name: str) -> NodeRecord | None:
@@ -497,12 +499,12 @@ def test_an_encounter_is_at_the_place_in_a_version_and_belongs_to_its_species(
     assert encounter.id == "sootopolis-city:gold:pidgey:old-rod:time-night"
     assert encounter.name == "Pidgey at Sootopolis City (Gold, old-rod, time-night)"
     assert encounter.properties == {
-        "https://muon.dev/ns/pkmn#encounterKind": "wild",
-        "https://muon.dev/ns/pkmn#method": "old-rod",
-        "https://muon.dev/ns/pkmn#minLevel": 2,
-        "https://muon.dev/ns/pkmn#maxLevel": 5,
-        "https://muon.dev/ns/pkmn#chance": 50,
-        "https://muon.dev/ns/pkmn#conditions": ("time-night",),
+        "https://w3id.org/muon/pkmn#encounterKind": "wild",
+        "https://w3id.org/muon/pkmn#method": "old-rod",
+        "https://w3id.org/muon/pkmn#minLevel": 2,
+        "https://w3id.org/muon/pkmn#maxLevel": 5,
+        "https://w3id.org/muon/pkmn#chance": 50,
+        "https://w3id.org/muon/pkmn#conditions": ("time-night",),
     }
     assert list_edges(build.batch, AT_LOCATION) == [(encounter.id, "sootopolis-city", "Settlement")]
     assert [
@@ -523,9 +525,9 @@ def test_identical_rows_collapse_and_different_rows_with_1_id_merge_without_a_ch
 
     encounter = build.batch.owner_nodes[0]
     assert (build.duplicates, build.merges) == (1, 1)
-    assert encounter.properties["https://muon.dev/ns/pkmn#minLevel"] == 2
-    assert encounter.properties["https://muon.dev/ns/pkmn#maxLevel"] == 8
-    assert "https://muon.dev/ns/pkmn#chance" not in encounter.properties
+    assert encounter.properties["https://w3id.org/muon/pkmn#minLevel"] == 2
+    assert encounter.properties["https://w3id.org/muon/pkmn#maxLevel"] == 8
+    assert "https://w3id.org/muon/pkmn#chance" not in encounter.properties
 
 
 def test_a_species_no_page_has_gives_no_encounter_and_is_listed(

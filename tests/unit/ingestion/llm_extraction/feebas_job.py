@@ -15,8 +15,8 @@ from muon.ingestion.llm_extraction.job import (
 )
 from muon.ingestion.policy import WritePolicy
 
-PKMN = "https://muon.dev/ns/pkmn#"
-CORE = "https://muon.dev/ns/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
+CORE = "https://w3id.org/muon/core#"
 EVOLUTION = PKMN + "Evolution"
 SPECIES = PKMN + "PokemonSpecies"
 ITEM = PKMN + "Item"
