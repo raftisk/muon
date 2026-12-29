@@ -171,13 +171,13 @@ from muon.ingestion.llm_extraction.gold import (
     load_gold_set,
 )
 from muon.ingestion.llm_extraction.job import JobError, ReferenceIndex, TextReader
+from muon.ingestion.llm_extraction.planning import PlanOutcome, PlanRequest, plan_job
 from muon.ingestion.llm_extraction.report import RunSummary, format_cost, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunContext,
     RunError,
     RunOutcome,
-    plan_job,
     prepare_job,
     run_batch,
     run_direct,
@@ -225,6 +225,7 @@ from muon.plugins import (
     UniverseRegistry,
     discover_universes,
     read_extraction_notes,
+    read_rejected_records,
 )
 from muon.prompts import PromptError
 from muon.retrieval.context import (
@@ -381,11 +382,13 @@ EXTRACT_ERRORS = (
 
 @dataclass(frozen=True)
 class ExtractTarget:
-    """A job ready to run or plan, and the folder of its artifacts."""
+    """A job ready to run or plan, the folder of its artifacts and the reason per record id
+    that must not be planned."""
 
     prepared: PreparedJob
     extraction_settings: ExtractionSettings
     folder: Path
+    rejected: Mapping[str, str]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1600,8 +1603,8 @@ async def run_extract(
 
 async def run_extract_plan(
     settings: Settings, target: ExtractTarget, item_keys: Sequence[str]
-) -> tuple[PlanHeader | None, tuple[str, ...]]:
-    """Plan the stored batches with the plugin and Validator of the job's universe."""
+) -> PlanOutcome:
+    """Plan the current answers with the plugin and Validator of the job's universe."""
     job = target.prepared.job
     ontology_dir = settings.ontology.ontology_dir
     model = load_ontology_model(ontology_dir, job.universe)
@@ -1617,7 +1620,8 @@ async def run_extract_plan(
             universe=job.universe,
             run_label=f"{EXTRACT_COMMAND}-{job.name}",
         )
-        return await plan_job(target.prepared, target.folder, context, item_keys)
+        request = PlanRequest(item_keys=tuple(item_keys), rejected=target.rejected)
+        return await plan_job(target.prepared, target.folder, context, request)
 
 
 def format_extract_report(summary: RunSummary) -> list[str]:
@@ -1640,13 +1644,23 @@ def warn_unmatched_gold(outcome: RunOutcome) -> None:
         STDERR.print(f"warning: gold owner {owner_id} has no input in this job", soft_wrap=True)
 
 
-def format_extract_plan(
-    header: PlanHeader | None, missing: Sequence[str], plan_root: Path
-) -> list[str]:
-    lines = [f"no artifact: {key}" for key in missing]
-    if header is None:
+def format_extract_plan(outcome: PlanOutcome, plan_root: Path) -> list[str]:
+    lines = [
+        f"unanswered inputs: {len(outcome.unanswered)}",
+        f"refused answers: {len(outcome.refused)}",
+        f"rejected records: {len(outcome.rejected_ids)}",
+        *(f"stored answer with no input: {key}" for key in outcome.orphaned),
+    ]
+    if outcome.header is None:
         return [*lines, "nothing to plan"]
-    return [*lines, format_plan(header, build_plan_dir(plan_root, header))]
+    return [*lines, format_plan(outcome.header, build_plan_dir(plan_root, outcome.header))]
+
+
+def warn_unmatched_rejections(outcome: PlanOutcome) -> None:
+    for record_id in outcome.unmatched_ids:
+        STDERR.print(
+            f"warning: rejected record {record_id} is in no current answer", soft_wrap=True
+        )
 
 
 def find_extraction_entry(manifest: UniverseManifest, name: str) -> ExtractionEntry:
@@ -1679,6 +1693,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     builder = REFERENCE_INDEX_BUILDERS.get(entry.source)
     index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
     notes = read_extraction_notes(plugin.folder, manifest)
+    rejected = read_rejected_records(plugin.folder, entry.name)
     job = build_job(entry, manifest, sources, JobInputs(texts, index_builder, notes))
     extraction_settings = load_extraction_settings(read_model_choice(arguments))
     prepared = prepare_job(job, sources, manifest)
@@ -1686,6 +1701,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
         prepared=prepared,
         extraction_settings=extraction_settings,
         folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings),
+        rejected=rejected,
     )
 
 
@@ -1698,9 +1714,10 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
         for path in find_other_pending(target.folder):
             STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:
-            header, missing = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
+            plan = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
+            warn_unmatched_rejections(plan)
             counts: list[str] = []
-            details = format_extract_plan(header, missing, PLAN_ROOT)
+            details = format_extract_plan(plan, PLAN_ROOT)
         else:
             gold = load_job_gold(settings, target.prepared)
             outcome = asyncio.run(run_extract(target, arguments, gold))

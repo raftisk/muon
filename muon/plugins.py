@@ -23,6 +23,8 @@ EXTRACTION_NOTES_FIELD = "extraction_notes"
 EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 KEY_CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+REJECTED_DIR_NAME = "rejected"
+REJECTED_SUFFIX = ".toml"
 IGNORED_FOLDER_NAMES = frozenset({"__pycache__"})
 HIDDEN_FOLDER_PREFIX = "."
 NAMESPACE_TERMINATORS = ("#", "/")
@@ -157,6 +159,32 @@ class ExtractionNotes(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     notes: dict[str, str]
+
+
+class RejectedRecord(BaseModel):
+    """1 extracted record that must not be written, by its node id, and why."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class RejectedRecords(BaseModel):
+    """The contents of `rejected/<entry>.toml`: a `[[record]]` table per rejected record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    record: list[RejectedRecord]
+
+    @field_validator("record")
+    @classmethod
+    def check_ids(cls, records: list[RejectedRecord]) -> list[RejectedRecord]:
+        ids = [record.id for record in records]
+        repeated = sorted({record_id for record_id in ids if ids.count(record_id) > 1})
+        if repeated:
+            raise ValueError(f"record ids repeat: {', '.join(repeated)}")
+        return records
 
 
 class UniverseManifest(BaseModel):
@@ -312,6 +340,26 @@ def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[s
         raise UniverseError(f"Invalid TOML in {path}: {error}") from error
     except ValidationError as error:
         raise UniverseError(f"Invalid extraction notes {path}: {error}") from error
+
+
+def read_rejected_records(folder: Path, entry_name: str) -> Mapping[str, str]:
+    """Return the reason per rejected record id of an extraction entry.
+
+    The mapping is empty when the plugin has no `rejected/<entry>.toml`.
+    """
+    path = folder / REJECTED_DIR_NAME / f"{entry_name}{REJECTED_SUFFIX}"
+    if not path.exists():
+        return {}
+    try:
+        raw_records = tomllib.loads(path.read_text(TEXT_ENCODING))
+        records = RejectedRecords.model_validate(raw_records).record
+    except (OSError, UnicodeDecodeError) as error:
+        raise UniverseError(f"Cannot read {path}: {error}") from error
+    except tomllib.TOMLDecodeError as error:
+        raise UniverseError(f"Invalid TOML in {path}: {error}") from error
+    except ValidationError as error:
+        raise UniverseError(f"Invalid rejected records {path}: {error}") from error
+    return {record.id: record.reason for record in records}
 
 
 def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path) -> UniversePlugin:

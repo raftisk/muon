@@ -3,7 +3,7 @@
 Map: `prepare_job` resolves a job against the ontology. `run_direct` and `run_batch` call
 the model and end each input in `finish_item`. Both collect a pending batch first, and both
 end in `finish_run`, which scores the folder against the gold set and writes the run report.
-`plan_job` hands the stored batches to the planner and calls no model.
+`planning.py` plans the stored answers.
 """
 
 import asyncio
@@ -27,7 +27,6 @@ from openai.types.chat.completion_create_params import CompletionCreateParamsNon
 from pydantic import BaseModel, ValidationError
 
 from muon.config import ExtractionSettings
-from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
     build_draft_model,
@@ -36,8 +35,6 @@ from muon.ingestion.llm_extraction.draft import (
 from muon.ingestion.llm_extraction.gold import GoldScore, GoldSet, score_gold
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
-    RECORD_STATES,
-    REPLACING_STATES,
     ExtractionState,
     MapTools,
     ShapeChecker,
@@ -80,9 +77,7 @@ from muon.ingestion.llm_extraction.store import (
     write_artifact,
     write_pending,
 )
-from muon.ingestion.plan import PlanContext, PlanHeader, plan_run
 from muon.ingestion.policy import check_policy
-from muon.ingestion.state import EXTRACTION_PREFIX, Contribution, Unit
 from muon.llm.batch import (
     DEFAULT_POLL_INTERVAL_SECONDS,
     BatchOutput,
@@ -202,6 +197,13 @@ def prepare_job(job: Job, sources: SliceSources, manifest: UniverseManifest) -> 
     )
 
 
+def check_item_keys(job: Job, item_keys: Sequence[str]) -> None:
+    """Raise `RunError` for a key the job does not have."""
+    unknown = sorted(set(item_keys) - {item.key for item in job.load_items()})
+    if unknown:
+        raise RunError(f"Job {job.name!r} has no input with key {', '.join(unknown)}")
+
+
 def select_items(
     prepared: PreparedJob, folder: Path, item_keys: Sequence[str]
 ) -> tuple[InputItem, ...]:
@@ -209,13 +211,10 @@ def select_items(
 
     Raises `RunError` for a key the job does not have.
     """
-    items = prepared.job.load_items()
-    unknown = sorted(set(item_keys) - {item.key for item in items})
-    if unknown:
-        raise RunError(f"Job {prepared.job.name!r} has no input with key {', '.join(unknown)}")
+    check_item_keys(prepared.job, item_keys)
     return tuple(
         item
-        for item in items
+        for item in prepared.job.load_items()
         if (not item_keys or item.key in item_keys)
         and not should_skip(read_artifact(folder, item.key), compute_input_hash(item))
     )
@@ -568,32 +567,3 @@ def evaluate_folder(context: RunContext) -> tuple[GoldScore | None, Path | None]
         score=score,
     )
     return score, write_evaluation(context.folder, report)
-
-
-async def plan_job(
-    prepared: PreparedJob, folder: Path, plan_context: PlanContext, item_keys: Sequence[str]
-) -> tuple[PlanHeader | None, tuple[str, ...]]:
-    """Plan the stored batches, 1 unit per artifact in key order.
-
-    An artifact in 1 of `REPLACING_STATES` replaces what the job wrote for its key before,
-    also when it holds no record. Returns the plan, or `None` when there is no such
-    artifact, and the keys of `item_keys` with no artifact.
-    """
-    job = prepared.job
-    artifacts = read_artifacts(folder)
-    missing = tuple(sorted(set(item_keys) - {artifact.key for artifact in artifacts}))
-    finished = [
-        artifact
-        for artifact in artifacts
-        if artifact.state in REPLACING_STATES and (not item_keys or artifact.key in item_keys)
-    ]
-    if not finished:
-        return None, missing
-    producer = f"{EXTRACTION_PREFIX}{job.name}"
-    contributions = [
-        Contribution(Unit(producer, artifact.key), (artifact.batch,), job.policy)
-        for artifact in finished
-        if artifact.state in RECORD_STATES and artifact.batch is not None
-    ]
-    scope = RunScope(producer, frozenset(artifact.key for artifact in finished))
-    return await plan_run(plan_context, contributions, scope), missing

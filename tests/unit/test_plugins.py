@@ -8,6 +8,7 @@ from muon.plugins import (
     UniverseError,
     UniverseRegistry,
     discover_universes,
+    read_rejected_records,
 )
 from tests.fixtures.toy_ontology import (
     ALT_UNIVERSE,
@@ -360,3 +361,48 @@ def test_a_bad_extraction_entry_raises(
 
     with pytest.raises(UniverseError, match=cause):
         discover_universes(universes_dir, ontology_dir)
+
+
+REJECTED_TOML = """
+[[record]]
+id = "gadget-1:0a1b2c3d"
+reason = "The text states the opposite."
+"""
+
+
+def write_rejected(folder: Path, text: str) -> Path:
+    path = folder / "rejected" / "gadget-part.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_rejected_records_are_read_by_id(tmp_path: Path) -> None:
+    write_rejected(tmp_path, REJECTED_TOML)
+
+    records = read_rejected_records(tmp_path, "gadget-part")
+
+    assert records == {"gadget-1:0a1b2c3d": "The text states the opposite."}
+
+
+def test_no_rejected_file_means_no_rejected_record(tmp_path: Path) -> None:
+    assert read_rejected_records(tmp_path, "gadget-part") == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [
+        (REJECTED_TOML.replace('reason = "The text states the opposite."', ""), "reason"),
+        (REJECTED_TOML.replace("The text states the opposite.", " "), "reason"),
+        (REJECTED_TOML.replace("gadget-1:0a1b2c3d", ""), "id"),
+        (REJECTED_TOML + REJECTED_TOML, "record ids repeat: gadget-1:0a1b2c3d"),
+        ("not toml [", "Invalid TOML"),
+    ],
+)
+def test_a_bad_rejected_file_raises_with_its_path(tmp_path: Path, text: str, cause: str) -> None:
+    path = write_rejected(tmp_path, text)
+
+    with pytest.raises(UniverseError, match=cause) as raised:
+        read_rejected_records(tmp_path, "gadget-part")
+
+    assert str(path) in str(raised.value)

@@ -1,5 +1,4 @@
 import shutil
-from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any, Self, get_args
@@ -18,6 +17,7 @@ from muon.config import (
     UniverseSettings,
 )
 from muon.ingestion.bulbapedia.species.run import ParseRunError
+from muon.ingestion.llm_extraction.planning import PlanOutcome, PlanRequest
 from muon.ingestion.llm_extraction.run import PreparedJob
 from muon.ingestion.plan import PlanContext, PlanHeader, PlanTotals
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, JOB_NAME, FeebasJob
@@ -30,6 +30,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 
 COMMAND = ["extract", "pkmn", JOB_NAME]
 CONNECTION_VARIABLES = ("MUON_LLM_BASE_URL", "MUON_LLM_API_KEY")
+NOTHING_PLANNED = PlanOutcome(None, (), (), (), (), ())
 ENTRY = """
 [[extraction]]
 name = "{name}"
@@ -207,41 +208,80 @@ class OfflineGraphClient:
         return None
 
 
+def build_header() -> PlanHeader:
+    return PlanHeader(
+        universe="pkmn",
+        run_id="run-1",
+        run_label=f"extract-{JOB_NAME}",
+        tbox_hash="t",
+        shapes_hash="s",
+        producer=f"extract-{JOB_NAME}",
+        replaced=(ITEM_KEY,),
+        units=1,
+        totals=PlanTotals(),
+        losses={},
+        rejected=(),
+        differences=0,
+        changes_hash="c",
+    )
+
+
+def write_rejected(universes_dir: Path, text: str) -> None:
+    path = universes_dir / "pkmn" / "rejected" / f"{JOB_NAME}.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def test_plan_hands_the_job_to_the_planner_with_no_call(
-    provider: FakeProvider, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    provider: FakeProvider,
+    universes_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     planned: list[Any] = []
 
     async def record_plan(
-        prepared: PreparedJob, folder: Path, context: PlanContext, keys: Sequence[str]
-    ) -> tuple[PlanHeader, tuple[str, ...]]:
-        planned.append((prepared.job.name, context.run_label, list(keys)))
-        header = PlanHeader(
-            universe="pkmn",
-            run_id="run-1",
-            run_label=context.run_label,
-            tbox_hash="t",
-            shapes_hash="s",
-            producer=f"extract-{JOB_NAME}",
-            replaced=(ITEM_KEY,),
-            units=1,
-            totals=PlanTotals(),
-            losses={},
-            rejected=(),
-            differences=0,
-            changes_hash="c",
+        prepared: PreparedJob, folder: Path, context: PlanContext, request: PlanRequest
+    ) -> PlanOutcome:
+        planned.append((prepared.job.name, context.run_label, request))
+        return PlanOutcome(
+            header=build_header(),
+            unanswered=("b", "c"),
+            refused=("d",),
+            orphaned=("gone",),
+            rejected_ids=("x:1",),
+            unmatched_ids=("y:2",),
         )
-        return header, ("gone",)
 
+    write_rejected(universes_dir, '[[record]]\nid = "x:1"\nreason = "wrong"\n')
     monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
     monkeypatch.setattr(cli, "plan_job", record_plan)
 
     assert cli.main([*COMMAND, "--plan", "--item", ITEM_KEY]) == cli.EXIT_SUCCESS
 
-    output = capsys.readouterr().out
-    assert planned == [(JOB_NAME, f"extract-{JOB_NAME}", [ITEM_KEY])]
-    assert "run-1" in output
-    assert "no artifact: gone" in output
+    captured = capsys.readouterr()
+    request = PlanRequest(item_keys=(ITEM_KEY,), rejected={"x:1": "wrong"})
+    assert planned == [(JOB_NAME, f"extract-{JOB_NAME}", request)]
+    for line in (
+        "run-1",
+        "unanswered inputs: 2",
+        "refused answers: 1",
+        "rejected records: 1",
+        "stored answer with no input: gone",
+    ):
+        assert line in captured.out
+    assert "warning: rejected record y:2 is in no current answer" in captured.err
+    assert provider.chat_keys == []
+
+
+def test_a_rejected_record_with_no_reason_stops_the_run_before_any_call(
+    provider: FakeProvider, universes_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_rejected(universes_dir, '[[record]]\nid = "x:1"\n')
+
+    assert cli.main(COMMAND) == cli.EXIT_FAILURE
+
+    assert "reason" in capsys.readouterr().err
     assert provider.chat_keys == []
 
 
@@ -332,11 +372,9 @@ def test_plan_takes_the_folder_of_the_flags(
 ) -> None:
     folders: list[Path] = []
 
-    async def record_folder(
-        prepared: PreparedJob, folder: Path, *args: object
-    ) -> tuple[None, tuple[str, ...]]:
+    async def record_folder(prepared: PreparedJob, folder: Path, *args: object) -> PlanOutcome:
         folders.append(folder)
-        return None, ()
+        return NOTHING_PLANNED
 
     monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
     monkeypatch.setattr(cli, "plan_job", record_folder)
@@ -348,8 +386,8 @@ def test_plan_takes_the_folder_of_the_flags(
     assert "model: vendor/m, reasoning: high" in capsys.readouterr().out
 
 
-async def plan_nothing(*args: object) -> tuple[None, tuple[str, ...]]:
-    return None, ()
+async def plan_nothing(*args: object) -> PlanOutcome:
+    return NOTHING_PLANNED
 
 
 def test_plan_needs_no_connection_variable(
