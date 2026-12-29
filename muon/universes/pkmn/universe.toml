@@ -32,6 +32,7 @@ skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
 inherit = ["introducedIn"]
 version_range = ["introducedIn", "lastValidIn"]
+version_details = ["condition"]
 skip_unknown = ["hasException"]
 
 [extraction.edge_values]

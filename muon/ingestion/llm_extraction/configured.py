@@ -259,7 +259,24 @@ def build_version_range(
     for iri, name in zip((first, last), entry.version_range, strict=True):
         if iri not in sources.model.object_properties:
             raise build_entry_error(entry, f"version field {name!r} is not an edge")
-    return VersionRange(first=first, last=last)
+    return VersionRange(first=first, last=last, details=resolve_details(entry, sources, namespace))
+
+
+def resolve_details(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str
+) -> frozenset[str]:
+    """Return the IRIs of `version_details`. Raises `JobError` for a name that is no
+    property a class of the entry lists."""
+    listed = {name for names in entry.classes.values() for name in names}
+    details = set()
+    for name in entry.version_details:
+        iri = resolve_term(name, entry, sources, namespace)
+        if iri not in sources.model.datatype_properties:
+            raise build_entry_error(entry, f"version detail {name!r} is not a property")
+        if name not in listed:
+            raise build_entry_error(entry, f"version detail {name!r} is a field of no class")
+        details.add(iri)
+    return frozenset(details)
 
 
 def build_policy(entry: ExtractionEntry, spec: SliceSpec, link_iri: str) -> WritePolicy:

@@ -190,6 +190,10 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
     return load_slice_sources(write_ontology(tmp_path_factory.mktemp("runes")), UNIVERSE)
 
 
+def build_detail_change(name: str) -> dict[str, tuple[str, ...]]:
+    return {"version_range": ("knownSince", "knownSince"), "version_details": (name,)}
+
+
 NOTES = {"luck": "Points, not percent.", "weight": "Without the box."}
 
 
@@ -382,6 +386,9 @@ async def test_a_record_id_is_stable(sources: SliceSources, tmp_path: Path) -> N
         ({"classes": {"Boon": ("pairsWith", "knownSince")}}, "'pairsWith' takes names"),
         ({"version_range": ("knownSince", "nope")}, "no term 'nope'"),
         ({"version_range": ("knownSince", "luck")}, "version field 'luck' is not an edge"),
+        (build_detail_change("nope"), "no term 'nope'"),
+        (build_detail_change("knownSince"), "version detail 'knownSince' is not a property"),
+        (build_detail_change("weight"), "version detail 'weight' is a field of no class"),
         ({"inherit": ("weight",)}, "'weight' is a field of no class"),
         ({"sections": ("Power",)}, "top section 'Power'"),
         ({"skip_sections": ("Rumors",)}, "skipped section 'Rumors'"),
@@ -392,6 +399,13 @@ def test_a_broken_entry_raises(sources: SliceSources, changes: dict[str, Any], c
         build_rune_job(sources, **changes)
 
     assert "'rune-power'" in str(caught.value)
+
+
+def test_the_job_carries_the_detail_fields(sources: SliceSources) -> None:
+    job = build_rune_job(sources, **build_detail_change("luck"))
+
+    assert job.version_range is not None
+    assert job.version_range.details == {NS + "luck"}
 
 
 def test_2_subjects_with_1_id_raise(sources: SliceSources) -> None:

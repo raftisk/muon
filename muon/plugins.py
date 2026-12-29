@@ -81,8 +81,9 @@ class ExtractionEntry(BaseModel):
     sent and `skip_sections` the titles left out at any depth. `link` is the edge from the
     subject of a page to each new record, and `inherit` names the facts of the subject that
     a record takes when the model leaves them empty. `version_range` names the
-    edges to the first and last version of a record. `classes` maps a class to the fields
-    the model may fill. `edge_values` maps an edge to the properties it carries and the
+    edges to the first and last version of a record, and `version_details` the properties
+    whose change alone makes no new version. `classes` maps a class to the fields the model
+    may fill. `edge_values` maps an edge to the properties it carries and the
     values the model may give each. `skip_unknown` names the edges that leave out a target
     with no node and keep the record.
     """
@@ -97,6 +98,7 @@ class ExtractionEntry(BaseModel):
     link: str
     inherit: tuple[str, ...] = ()
     version_range: tuple[str, str] | None = None
+    version_details: tuple[str, ...] = ()
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
     edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
     skip_unknown: tuple[str, ...] = ()
@@ -107,7 +109,9 @@ class ExtractionEntry(BaseModel):
         unlisted = sorted({*self.edge_values, *self.skip_unknown} - listed)
         if unlisted:
             raise ValueError(f"edges that no class lists: {', '.join(unlisted)}")
-        lists = {"skip_unknown": self.skip_unknown}
+        if self.version_details and self.version_range is None:
+            raise ValueError("version_details needs version_range")
+        lists = {"skip_unknown": self.skip_unknown, "version_details": self.version_details}
         for edge, properties in self.edge_values.items():
             if not properties:
                 raise ValueError(f"edge_values of {edge!r} is empty")
