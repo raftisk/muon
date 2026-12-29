@@ -20,6 +20,8 @@ CORE = "https://muon.dev/ns/core#"
 EVOLUTION = PKMN + "Evolution"
 SPECIES = PKMN + "PokemonSpecies"
 ITEM = PKMN + "Item"
+BERRY = PKMN + "Berry"
+SUBCLASSES = {ITEM: frozenset({BERRY})}
 EVO_TRIGGER = PKMN + "evoTrigger"
 MIN_LEVEL = PKMN + "minLevel"
 CONDITION = PKMN + "condition"
@@ -57,8 +59,9 @@ class DictReferenceIndex:
 
     def resolve(self, class_iris: frozenset[str], name: str) -> tuple[NodeRecord, ...]:
         node_id = build_node_id(name)
+        classes = class_iris.union(*(SUBCLASSES.get(iri, frozenset()) for iri in class_iris))
         return tuple(
-            node for node in self.nodes if node.class_iri in class_iris and node.id == node_id
+            node for node in self.nodes if node.class_iri in classes and node.id == node_id
         )
 
 

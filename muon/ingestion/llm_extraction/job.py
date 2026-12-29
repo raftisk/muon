@@ -22,10 +22,17 @@ class JobModel(BaseModel):
 
 
 class EdgeSlice(JobModel):
-    """1 edge the model fills. `edge_properties` are the IRIs of the properties it carries."""
+    """1 edge the model fills. `edge_properties` are the IRIs of the properties it carries.
+
+    `property_values` maps such an IRI to the values the form offers. A property with no
+    entry offers all of them.
+    """
 
     property_iri: str
     edge_properties: tuple[str, ...] = ()
+    property_values: Mapping[str, tuple[str, ...]] = {}
+    # A target that names no node loses its link, and the record stays.
+    can_skip_unknown: bool = False
 
 
 class ClassSlice(JobModel):
@@ -37,7 +44,10 @@ class ClassSlice(JobModel):
 
 
 class SliceSpec(JobModel):
+    """`notes` maps a term IRI to what the model is told about it."""
+
     classes: tuple[ClassSlice, ...]
+    notes: Mapping[str, str] = {}
 
 
 class TextSection(JobModel):
@@ -95,7 +105,7 @@ class MappedRecord(JobModel):
 
 
 class MapNote(JobModel):
-    """Why a drafted record was dropped."""
+    """Why a drafted record was dropped, or why 1 of its links was left out."""
 
     class_name: str
     field: str

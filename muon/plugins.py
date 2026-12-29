@@ -10,14 +10,16 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from muon.files import TEXT_ENCODING
 from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ontology_paths
 
 MANIFEST_FILE_NAME = "universe.toml"
 NOTES_FIELD = "notes"
+EXTRACTION_NOTES_FIELD = "extraction_notes"
 EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 KEY_CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
@@ -80,7 +82,9 @@ class ExtractionEntry(BaseModel):
     subject of a page to each new record, and `inherit` names the facts of the subject that
     a record takes when the model leaves them empty. `version_range` names the
     edges to the first and last version of a record. `classes` maps a class to the fields
-    the model may fill.
+    the model may fill. `edge_values` maps an edge to the properties it carries and the
+    values the model may give each. `skip_unknown` names the edges that leave out a target
+    with no node and keep the record.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -94,6 +98,28 @@ class ExtractionEntry(BaseModel):
     inherit: tuple[str, ...] = ()
     version_range: tuple[str, str] | None = None
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
+    edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
+    skip_unknown: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def check_edges(self) -> Self:
+        listed = {name for names in self.classes.values() for name in names}
+        unlisted = sorted({*self.edge_values, *self.skip_unknown} - listed)
+        if unlisted:
+            raise ValueError(f"edges that no class lists: {', '.join(unlisted)}")
+        lists = {"skip_unknown": self.skip_unknown}
+        for edge, properties in self.edge_values.items():
+            if not properties:
+                raise ValueError(f"edge_values of {edge!r} is empty")
+            for name, values in properties.items():
+                if not values:
+                    raise ValueError(f"edge_values of {edge!r}: {name!r} has no value")
+                lists[f"{edge}.{name}"] = values
+        for label, values in lists.items():
+            repeated = sorted({value for value in values if values.count(value) > 1})
+            if repeated:
+                raise ValueError(f"values of {label} repeat: {', '.join(repeated)}")
+        return self
 
     @field_validator("name")
     @classmethod
@@ -121,10 +147,19 @@ class ExtractionEntry(BaseModel):
         return classes
 
 
+class ExtractionNotes(BaseModel):
+    """The contents of the extraction notes file: 1 note per term under its local name."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    notes: dict[str, str]
+
+
 class UniverseManifest(BaseModel):
     """The contents of `universe.toml`.
 
-    `notes` is a path relative to the plugin folder. `evals` is an optional table of eval set
+    `notes` is a path relative to the plugin folder, and so is `extraction_notes`, the file
+    with what the extraction model is told about each term. `evals` is an optional table of eval set
     name to the path of its question file, relative to the plugin folder. `attribution` is
     the credit line an answer prints when it cites text from the universe's source.
     `namespace` and `shapes_namespace` are the IRI prefixes of the universe T-Box and its
@@ -140,6 +175,7 @@ class UniverseManifest(BaseModel):
     prefix: str
     name: str
     notes: str
+    extraction_notes: str | None = None
     namespace: str
     shapes_namespace: str
     attribution: str | None = None
@@ -260,6 +296,20 @@ def check_plugin_file(folder: Path, field: str, relative_path: str) -> Path:
     return path
 
 
+def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[str, str]:
+    """Return the extraction notes of a plugin by local name, empty when it names no file."""
+    if manifest.extraction_notes is None:
+        return {}
+    path = check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
+    try:
+        raw_notes = tomllib.loads(path.read_text(TEXT_ENCODING))
+        return ExtractionNotes.model_validate(raw_notes).notes
+    except tomllib.TOMLDecodeError as error:
+        raise UniverseError(f"Invalid TOML in {path}: {error}") from error
+    except ValidationError as error:
+        raise UniverseError(f"Invalid extraction notes {path}: {error}") from error
+
+
 def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path) -> UniversePlugin:
     """Check a manifest against its folder and the ontology files, then read its notes."""
     if not UNIVERSE_PREFIX_PATTERN.fullmatch(manifest.prefix):
@@ -273,6 +323,8 @@ def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path
             f"differs from the folder name {folder.name!r}"
         )
     notes_path = check_plugin_file(folder, NOTES_FIELD, manifest.notes)
+    if manifest.extraction_notes is not None:
+        check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
     for relative_path in (manifest.evals or {}).values():
         check_plugin_file(folder, EVALS_FIELD, relative_path)
     try:

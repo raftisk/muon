@@ -2,7 +2,9 @@
 
 import json
 import shutil
+from collections.abc import Callable, Mapping
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +12,20 @@ import pytest
 
 from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord
-from muon.ingestion.llm_extraction.configured import ConfiguredJob, build_job
+from muon.ingestion.bulbapedia.references import PARSED_DIR, build_reference_index
+from muon.ingestion.bulbapedia.species.run import ParseRunError
+from muon.ingestion.llm_extraction.configured import (
+    ConfiguredJob,
+    JobInputs,
+    build_job,
+)
 from muon.ingestion.llm_extraction.gold import load_gold_set
 from muon.ingestion.llm_extraction.job import (
+    ClassSlice,
     EdgeSlice,
     JobError,
+    ReferenceIndex,
+    SliceSpec,
     SubjectFact,
     SubjectText,
     TextSection,
@@ -22,23 +33,38 @@ from muon.ingestion.llm_extraction.job import (
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.prompt import build_system_message
 from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job, run_direct
-from muon.ingestion.llm_extraction.slice import SliceSources, build_slice, load_slice_sources
+from muon.ingestion.llm_extraction.slice import (
+    SliceError,
+    SliceSources,
+    TargetKind,
+    build_slice,
+    load_slice_sources,
+)
 from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
-from muon.plugins import ExtractionEntry, UniverseManifest, read_manifest
+from muon.plugins import (
+    ExtractionEntry,
+    UniverseManifest,
+    read_extraction_notes,
+    read_manifest,
+)
 from muon.validation.projection import build_projection_rules, project_batch
 from muon.validation.shapes import run_shapes, select_shapes
+from tests.unit.ingestion.llm_extraction.feebas_job import DictReferenceIndex, build_stub
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_answer,
     build_client,
     build_context,
 )
+from tests.unit.ingestion.llm_extraction.test_gold_files import NAMED_TARGETS
 
+DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 UNIVERSE = "runes"
 NS = "https://muon.dev/ns/runes#"
 SHAPES_NS = "https://muon.dev/ns/runes-shapes#"
-MAX_PROMPT_CHARS = 21_821  # the size of the prompt and schema this design replaced
+# Prompt and schema of the ability entry. The limit guards against growth nobody noticed.
+MAX_PROMPT_CHARS = 28_000
 PREFIXES = f"""\
 @prefix r: <{NS}> .
 @prefix rs: <{SHAPES_NS}> .
@@ -68,12 +94,12 @@ r:knownSince a owl:ObjectProperty ; rdfs:range r:Age ;
     rdfs:label "known since"@en ; skos:definition "The first age."@en .
 r:luck a owl:DatatypeProperty ; rdfs:domain r:Boon ; rdfs:range xsd:integer ;
     rdfs:label "luck"@en ; skos:definition "Luck gained."@en ;
-    skos:scopeNote "Points, not percent."@en .
+    skos:scopeNote "For readers of luck."@en .
 r:pain a owl:DatatypeProperty ; rdfs:domain r:Curse ; rdfs:range xsd:integer ;
     rdfs:label "pain"@en ; skos:definition "Pain caused."@en .
 r:weight a owl:DatatypeProperty ; rdfs:domain r:Rune ; rdfs:range xsd:integer ;
     rdfs:label "weight"@en ; skos:definition "Weight in grams."@en ;
-    skos:scopeNote "Without the box."@en .
+    skos:scopeNote "For readers of weight."@en .
 r:pairsWith a owl:ObjectProperty ; rdfs:domain r:Boon ; rdfs:range r:Rune ;
     rdfs:label "pairs with"@en ; skos:definition "A second rune."@en .
 """
@@ -147,12 +173,12 @@ def build_text(rune_id: str = "fehu", *paths: tuple[str, ...]) -> SubjectText:
     )
 
 
-def write_ontology(root: Path, tbox: str = TBOX) -> Path:
+def write_ontology(root: Path, tbox: str = TBOX, shapes: str = SHAPES) -> Path:
     shutil.copytree(DEFAULT_ONTOLOGY_DIR / "core", root / "core")
     for folder, name, text in (
         ("universes", f"{UNIVERSE}.ttl", tbox),
         ("individuals", f"{UNIVERSE}.ttl", ABOX),
-        ("shapes", f"{UNIVERSE}.shacl.ttl", SHAPES),
+        ("shapes", f"{UNIVERSE}.shacl.ttl", shapes),
     ):
         (root / folder).mkdir()
         (root / folder / name).write_text(text, encoding="utf-8")
@@ -164,9 +190,18 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
     return load_slice_sources(write_ontology(tmp_path_factory.mktemp("runes")), UNIVERSE)
 
 
-def build_rune_job(sources: SliceSources, *texts: SubjectText, **changes: Any) -> ConfiguredJob:
+NOTES = {"luck": "Points, not percent.", "weight": "Without the box."}
+
+
+def build_rune_job(
+    sources: SliceSources,
+    *texts: SubjectText,
+    notes: Mapping[str, str] = NOTES,
+    **changes: Any,
+) -> ConfiguredJob:
     entry = ENTRY.model_copy(update=changes)
-    return build_job(entry, MANIFEST, sources, texts or (build_text(),))
+    inputs = JobInputs(texts or (build_text(),), notes=notes)
+    return build_job(entry, MANIFEST, sources, inputs)
 
 
 async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob, Artifact]:
@@ -178,6 +213,114 @@ async def run_rune_job(sources: SliceSources, folder: Path) -> tuple[PreparedJob
     artifact = read_artifact(folder, "fehu")
     assert artifact is not None
     return prepared, artifact
+
+
+PAIRED_TBOX = (
+    TBOX
+    + """
+r:sort a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:label "sort"@en ; skos:definition "How runes pair."@en .
+"""
+)
+PAIRED_SHAPES = (
+    SHAPES
+    + """
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+rs:P1_Sort a sh:NodeShape ;
+    sh:or (
+        [ sh:property [ sh:path r:sort ; sh:in ( "above" "below" ) ] ;
+          sh:property [ sh:path rdf:object ; sh:class r:Rune ] ]
+        [ sh:property [ sh:path r:sort ; sh:in ( "during" ) ] ;
+          sh:property [ sh:path rdf:object ; sh:class r:Age ] ]
+    ) .
+"""
+)
+
+
+def build_paired_spec(*values: str) -> SliceSpec:
+    edge = EdgeSlice(
+        property_iri=NS + "pairsWith",
+        edge_properties=(NS + "sort",),
+        property_values={NS + "sort": values},
+    )
+    return SliceSpec(classes=(ClassSlice(class_iri=NS + "Boon", edges=(edge,)),))
+
+
+@pytest.fixture(scope="module")
+def paired_sources(tmp_path_factory: pytest.TempPathFactory) -> SliceSources:
+    root = write_ontology(tmp_path_factory.mktemp("paired"), PAIRED_TBOX, PAIRED_SHAPES)
+    return load_slice_sources(root, UNIVERSE)
+
+
+def test_the_shapes_of_any_universe_give_groups(paired_sources: SliceSources) -> None:
+    tbox_ranges = paired_sources.model.ranges
+    ranges = {**tbox_ranges, NS + "pairsWith": frozenset({NS + "Rune", NS + "Age"})}
+    model = replace(paired_sources.model, ranges=ranges)
+
+    (edge,) = (
+        build_slice(build_paired_spec(), replace(paired_sources, model=model)).classes[0].edges
+    )
+
+    assert [(group.values, group.targets.kind) for group in edge.groups] == [
+        (("above", "below"), TargetKind.NAME),
+        (("during",), TargetKind.ABOX),
+    ]
+
+
+@pytest.mark.parametrize("value", ["beside", "during"])
+def test_a_value_with_no_target_raises(paired_sources: SliceSources, value: str) -> None:
+    with pytest.raises(SliceError, match=value):
+        build_slice(build_paired_spec("above", value), paired_sources)
+
+
+LINKED_CLASSES = {"Boon": ("luck", "knownSince", "pairsWith")}
+
+
+def build_linked_job(
+    sources: SliceSources, *values: str, build_index: Callable[[], ReferenceIndex] | None
+) -> ConfiguredJob:
+    entry = ENTRY.model_copy(
+        update={
+            "classes": LINKED_CLASSES,
+            "edge_values": {"pairsWith": {"sort": values}},
+            "skip_unknown": ("pairsWith",),
+        }
+    )
+    return build_job(entry, MANIFEST, sources, JobInputs((build_text(),), build_index))
+
+
+def test_an_entry_gives_an_edge_its_values_and_a_lookup(paired_sources: SliceSources) -> None:
+    index = DictReferenceIndex(())
+
+    job = build_linked_job(paired_sources, "above", build_index=lambda: index)
+
+    (edge,) = [
+        edge for edge in job.slice_spec.classes[0].edges if edge.property_iri == NS + "pairsWith"
+    ]
+    assert edge.property_values == {NS + "sort": ("above",)}
+    assert edge.edge_properties == (NS + "sort",)
+    assert edge.can_skip_unknown
+    assert job.reference_index is index
+
+
+def test_a_value_the_shapes_lack_names_the_entry(paired_sources: SliceSources) -> None:
+    with pytest.raises(SliceError, match="'rune-power'.*pairsWith.*beside"):
+        build_linked_job(paired_sources, "beside", build_index=None)
+
+
+def fail_to_build() -> ReferenceIndex:
+    raise AssertionError("an entry with no named target needs no lookup")
+
+
+def test_a_lookup_is_built_only_for_a_named_target(sources: SliceSources) -> None:
+    build_job(ENTRY, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
+
+
+def test_a_missing_parse_output_stops_the_job(paired_sources: SliceSources, tmp_path: Path) -> None:
+    build_index = partial(build_reference_index, tmp_path, DEFAULT_ONTOLOGY_DIR)
+
+    with pytest.raises(ParseRunError, match=str(tmp_path)):
+        build_linked_job(paired_sources, "above", build_index=build_index)
 
 
 def test_an_input_holds_the_wanted_sections_and_inherited_facts(sources: SliceSources) -> None:
@@ -256,33 +399,35 @@ def test_2_subjects_with_1_id_raise(sources: SliceSources) -> None:
         build_rune_job(sources, build_text(), build_text())
 
 
-@pytest.mark.parametrize(
-    ("note", "is_changed"), [("Points, not percent.", True), ("Without the box.", False)]
-)
+def label_rune_prompt(sources: SliceSources, notes: Mapping[str, str] = NOTES) -> str:
+    return prepare_job(build_rune_job(sources, notes=notes), sources, MANIFEST).prompt_label
+
+
+@pytest.mark.parametrize(("name", "is_changed"), [("luck", True), ("weight", False)])
 def test_only_a_note_of_an_entry_term_changes_the_prompt(
-    sources: SliceSources, tmp_path: Path, note: str, is_changed: bool
+    sources: SliceSources, name: str, is_changed: bool
 ) -> None:
-    changed = load_slice_sources(
-        write_ontology(tmp_path / "ontology", TBOX.replace(note, "Another note.")), UNIVERSE
-    )
+    changed = {**NOTES, name: "Another note."}
 
-    before, after = (
-        prepare_job(build_rune_job(each), each, MANIFEST).prompt_label
-        for each in (sources, changed)
-    )
-
-    assert (before != after) is is_changed
+    assert (label_rune_prompt(sources) != label_rune_prompt(sources, changed)) is is_changed
 
 
-def add_requires(job: ConfiguredJob, namespace: str) -> ConfiguredJob:
-    """Return the job with `requires`, which the gold set names and no entry can declare."""
-    requires = EdgeSlice(property_iri=namespace + "requires", edge_properties=(namespace + "role",))
-    (class_slice,) = job.slice_spec.classes
-    widened = class_slice.model_copy(update={"edges": (*class_slice.edges, requires)})
-    return replace(job, slice_spec=job.slice_spec.model_copy(update={"classes": (widened,)}))
+def test_a_scope_note_of_the_ontology_leaves_the_prompt_as_it_is(
+    sources: SliceSources, tmp_path: Path
+) -> None:
+    tbox = TBOX.replace("For readers of luck.", "Another text.")
+    changed = load_slice_sources(write_ontology(tmp_path / "ontology", tbox), UNIVERSE)
+
+    assert label_rune_prompt(sources) == label_rune_prompt(changed)
 
 
-def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+def test_a_note_for_an_unknown_term_stops_the_job(sources: SliceSources) -> None:
+    with pytest.raises(JobError, match="no term 'lack'"):
+        build_rune_job(sources, notes={"lack": "Text."})
+
+
+def check_ability_entry(index: ReferenceIndex) -> None:
+    """Build the job of the pkmn entry, load its gold set and limit the prompt size."""
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
     (entry,) = manifest.extraction
@@ -295,12 +440,27 @@ def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
         sections=tuple(TextSection(path=path, text="text") for path in paths),
     )
 
-    job = build_job(entry, manifest, pkmn, (text,))
+    notes = read_extraction_notes(folder, manifest)
+    inputs = JobInputs((text,), lambda: index, notes)
+    job = build_job(entry, manifest, pkmn, inputs)
     prepared = prepare_job(job, pkmn, manifest)
 
-    gold_job = add_requires(job, manifest.namespace)
-    gold_slice = build_slice(gold_job.slice_spec, pkmn)
-    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", gold_job, gold_slice) is not None
+    gold_slice = build_slice(job.slice_spec, pkmn)
+    assert load_gold_set(folder / "gold" / f"{entry.name}.toml", job, gold_slice) is not None
     system_message = build_system_message(prepared.slice_text)
     schema_text = json.dumps(prepared.schema, ensure_ascii=False)
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
+
+
+def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+    namespace = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn").namespace
+    index = DictReferenceIndex(
+        [build_stub(namespace + class_name, name) for class_name, name in NAMED_TARGETS]
+    )
+
+    check_ability_entry(index)
+
+
+@pytest.mark.skipif(not (DATA_DIR / PARSED_DIR).is_dir(), reason="needs the parse output")
+def test_the_ability_gold_set_loads_with_the_real_lookup() -> None:
+    check_ability_entry(build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))

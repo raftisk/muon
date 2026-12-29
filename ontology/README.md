@@ -5,7 +5,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.13.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.14.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
@@ -16,7 +16,7 @@ A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/
 - `rdfs:` carries the hierarchy (`subClassOf`, `subPropertyOf`) and `domain`, `range`, `label`, `comment`.
 - `owl:` declares terms (`Class`, `ObjectProperty`, `DatatypeProperty`) and their traits (`TransitiveProperty`, `inverseOf`, `disjointWith`, `unionOf`, `propertyChainAxiom`).
 - `skos:definition` states what a term means. `rdfs:comment` holds modelling notes, such as scope limits and "not to be confused with".
-- `skos:scopeNote` says how to fill a term from text. Only the extractor reads it: a property shows its note in place of its definition, and a class shows both. A note names no data source and is right for every class that uses the property.
+- `skos:scopeNote` says how a term is used and how it differs from its neighbours, for readers of the ontology. The instructions for the extraction model are in `extraction_notes.toml` of the universe plugin.
 - `xsd:` types every datatype property range.
 - `rdfs:label` is the display name, always tagged `@en`.
 

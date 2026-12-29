@@ -6,6 +6,8 @@ holds no description: the prompt has the notes, and a docstring on a form model 
 """
 
 from collections.abc import Iterator, Mapping
+from functools import reduce
+from operator import or_
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -13,9 +15,11 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from muon.ingestion.llm_extraction.slice import (
     ClassTerm,
     EdgeTerm,
+    LinkGroup,
     PropertyTerm,
     SchemaSlice,
     TargetKind,
+    TargetSet,
 )
 from muon.llm.batch import build_response_format
 
@@ -89,11 +93,21 @@ def build_closed_model(name: str, fields: FieldDefinitions) -> type[BaseModel]:
 
 def build_record_model(class_term: ClassTerm) -> type[BaseModel]:
     fields: FieldDefinitions = {QUOTE_FIELD: (str, Field())}
+    # The model writes the fields in this order. Free text comes last: written before the
+    # edges, it takes what an edge should hold.
+    free_text = [term for term in class_term.properties if is_free_text(term)]
     for term in class_term.properties:
-        fields[term.name] = build_property_field(term)
+        if not is_free_text(term):
+            fields[term.name] = build_property_field(term)
     for edge in class_term.edges:
         fields[edge.name] = build_edge_field(class_term.name, edge)
+    for term in free_text:
+        fields[term.name] = build_property_field(term)
     return build_closed_model(f"{class_term.name}Record", fields)
+
+
+def is_free_text(term: PropertyTerm) -> bool:
+    return term.value_type is str and term.enum is None
 
 
 def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:
@@ -103,25 +117,49 @@ def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:
 
 def build_edge_field(class_name: str, edge: EdgeTerm) -> tuple[Any, Any]:
     """Return a list of links, or a single link that may be null."""
-    prefix = f"{class_name}{edge.name[:1].upper()}{edge.name[1:]}"
-    link_type: Any = build_target_type(prefix, edge)
-    if edge.edge_properties:
-        fields: FieldDefinitions = {TARGET_FIELD: (link_type, Field())}
+    prefix = f"{class_name}{capitalize_first(edge.name)}"
+    link_type: Any
+    if edge.groups:
+        link_type = reduce(or_, [build_group_model(prefix, edge, group) for group in edge.groups])
+    elif edge.edge_properties:
+        fields: FieldDefinitions = {
+            TARGET_FIELD: (build_target_type(prefix, edge.targets), Field())
+        }
         for term in edge.edge_properties:
             fields[term.name] = build_property_field(term)
         link_type = build_closed_model(f"{prefix}Link", fields)
+    else:
+        link_type = build_target_type(prefix, edge.targets)
     field_type: Any = list[link_type] if edge.is_list else link_type | None
     return field_type, Field()
 
 
-def build_target_type(prefix: str, edge: EdgeTerm) -> Any:
-    match edge.target_kind:
+def build_group_model(prefix: str, edge: EdgeTerm, group: LinkGroup) -> type[BaseModel]:
+    """Return the link of 1 group: its targets, and its values, which cannot be null."""
+    name = f"{prefix}{capitalize_first(group.values[0])}"
+    # The model writes the fields in this order. The paired value comes first because it
+    # decides the targets: a target written first would decide the value instead.
+    fields: FieldDefinitions = {group.property_name: (Literal[group.values], Field())}
+    fields[TARGET_FIELD] = (build_target_type(name, group.targets), Field())
+    for term in edge.edge_properties:
+        if term.name != group.property_name:
+            fields[term.name] = build_property_field(term)
+    return build_closed_model(f"{name}Link", fields)
+
+
+def capitalize_first(name: str) -> str:
+    return name[:1].upper() + name[1:]
+
+
+def build_target_type(prefix: str, targets: TargetSet) -> Any:
+    texts = tuple(choice.text for choice in targets.choices)
+    match targets.kind:
         case TargetKind.ABOX:
-            return Literal[edge.abox_ids]
+            return Literal[texts]
         case TargetKind.NAME:
             return NameTarget
         case TargetKind.MIXED:
-            fields: FieldDefinitions = {ABOX_ID_FIELD: (Literal[edge.abox_ids], Field())}
+            fields: FieldDefinitions = {ABOX_ID_FIELD: (Literal[texts], Field())}
             return build_closed_model(f"{prefix}Target", fields) | NameTarget
 
 

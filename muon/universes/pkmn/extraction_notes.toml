@@ -1,0 +1,37 @@
+# What the extraction model is told about a term, under its local name. A property shows its
+# note in place of its definition, and a class shows both. A note holds for every class with
+# the term and names no gold ability.
+[notes]
+affectsStat = "The stats that statStages or statMultiplier changes. Never hp."
+immuneTo = "The types, flags or field conditions that do not affect the holder. trigger is passive."
+restoresStat = "hp, when hpChange is positive."
+introducedIn = "The first generation this version of the fact applies in. Null when it applies since the subject's debut. Write 1 record per version when its action, numbers or requirements change, never for a changed detail or exception."
+lastValidIn = "The last generation this version of the fact applies in. When the text says the fact is gone in a generation, give the generation before it. Null when it still applies."
+isProtectable = "Only when the effect changes whether Protect blocks the moves that pass its filters: false when they get through."
+target = "Who receives the effect: self (the holder or user), ally, foe, move (the move being used) or all (every Pokémon on the field). Fill it with affectsStat, restoresStat, inflictsCondition, curesCondition, setsType, hpChange and action, and only with those. With affectsStat it is the Pokémon whose stat changes, never move: the accuracy of a move belongs to the Pokémon using it. Never field."
+probability = "The chance in percent, only when the text gives one. Round a fraction to a whole percent."
+durationTurns = "How many turns the effect lasts, only when the text gives the number. Null when it lasts until something ends it. Never a delay, and never a length that an item extends."
+statMultiplier = "The factor when the text scales a named stat, accuracy or evasion. Needs affectsStat. Use it when the text names the stat, also when it adds what that does to the damage. A record has at most 1 multiplier."
+powerMultiplier = "The factor when the text scales the power of moves."
+damageMultiplier = "The factor when the text scales the damage of moves, dealt or taken."
+trigger = "switch_in, switch_out: the holder enters or leaves battle. on_attack: the holder uses a move. on_hit: a move hits the holder. on_knock_out: the holder's move knocks out a Pokémon. low_hp: something happens once, when the holder's HP falls to hpBelowThreshold. A bonus that holds while the HP is low is not low_hp: it takes on_attack with hpBelowThreshold. end_of_turn: each turn ends. passive: always active. on_condition_gained: the holder gets a status or volatile condition. on_stat_lowered: a stat of the holder is lowered. on_other_faint: another Pokémon faints. on_self_faint: the holder faints."
+role = "move: the move involved. field: an active field condition. self: what the holder or user is, has or holds. foe: the same for the other Pokémon involved. ally: the same for an ally."
+hpBelowThreshold = "The highest share of its maximum HP at which the effect applies to the holder."
+hpAboveThreshold = "The lowest share of its maximum HP at which the effect applies to the holder. 1 when it needs full HP."
+blocksStatDrop = "The stats that other Pokémon cannot lower. When the text says all stats, every choice except hp and critical-hit-ratio."
+blocksCondition = "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended. Drowsiness before sleep is VolatileCondition:drowsy."
+AbilityEffect = """
+The holder is the Pokémon with the ability.
+- Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, immuneTo, setsField, removesField, setsType, affectsStat, blocksStatDrop, restoresStat, action. Several values in it all apply, with the same numbers. Otherwise write 2 records.
+- Facts with the same trigger, requirements and generations go in 1 record, such as a type change of moves and the power multiplier of the changed moves. When any of these differ, write separate records.
+- A bonus for being hit by a move the holder is immune to is a 2nd record with trigger on_hit.
+- When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it.
+- Effects outside of battle: 1 record per effect, with only isOverworld, overworldEffect, introducedIn and lastValidIn. The end of a battle counts as outside of battle. Skip their details.
+- Write decimals with 4 digits (1/3 is 0.3333). Ignore approximations over 4096.
+- Skip details: messages, activation order, bugs, rules of 1 game, limits at the highest stat stage, how multistrike moves count, what a held item adds to the effect, such as more turns or a bonus, and what suppresses, copies or replaces the ability itself.
+- Always add these to unmodelled, with no proposal and no record: a stat or type chosen during battle; 1 of several random outcomes; form and appearance changes; move priority; adding a type."""
+isOverworld = "True for an effect outside of battle. Null for a battle effect."
+overworldEffect = "What the effect does outside of battle, with its main number. Null for a battle effect."
+requires = "A named thing that must be there for the effect, with role saying whose it is. Several with the same role and the same kind are alternatives. All others must hold together. A damage class only when the text names physical, special or status moves, never for damaging moves in general."
+hasException = "A named thing that stops the effect while it is there, with role saying whose it is. Any 1 is enough. List those that hold in the last generation of the record."
+condition = "A limit of the fact that no other field holds. Never the fact itself, a detail or what requires, hasException or trigger states."

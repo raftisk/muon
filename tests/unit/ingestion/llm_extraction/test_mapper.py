@@ -1,5 +1,6 @@
 import copy
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -17,12 +18,14 @@ from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
     ExtractionState,
     MapTools,
+    RecordMapper,
     decide_state,
     format_extracted_by,
     map_draft,
 )
 from muon.ingestion.llm_extraction.run import PreparedJob
 from tests.unit.ingestion.llm_extraction.feebas_job import (
+    BERRY,
     FROM_SPECIES,
     INTRODUCED_IN,
     ITEM,
@@ -103,7 +106,7 @@ def test_an_abox_id_resolves_in_a_mixed_range(
     draft_model: type[BaseModel], prepared: PreparedJob
 ) -> None:
     answer = copy.deepcopy(WORKED_EXAMPLE)
-    answer["Evolution"][0]["requires"] = [{"target": {"abox_id": "water"}, "role": "partyType"}]
+    answer["Evolution"][0]["requires"] = [{"target": "water", "role": "partyType"}]
 
     mapped = run_mapper(draft_model, prepared, answer)
 
@@ -128,7 +131,7 @@ def test_an_ambiguous_name_drops_the_record_and_lists_both(
     draft_model: type[BaseModel], prepared: PreparedJob
 ) -> None:
     job = FeebasJob()
-    job.reference_index.nodes += (build_stub(PKMN + "Berry", "Prism Scale"),)
+    job.reference_index.nodes += (build_stub(BERRY, "Prism Scale"),)
 
     mapped = run_mapper(draft_model, prepared, WORKED_EXAMPLE, job)
 
@@ -275,3 +278,71 @@ def test_equal_facts_with_touching_generations_give_1_record(
     assert ends[INTRODUCED_IN] == "generation-v"
     assert PKMN + "lastValidIn" not in ends
     assert joined.notes == ()
+
+
+def test_a_choice_with_a_class_maps_to_that_node_only(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [
+        {"target": {"abox_id": "StatusCondition:poison"}, "role": "self"}
+    ]
+
+    mapped = run_mapper(draft_model, prepared, answer)
+
+    ends = [edge.end for edge in mapped.records[0].edges if edge.property_iri == REQUIRES]
+    assert ends == [NodeRef(class_iri=PKMN + "StatusCondition", id="poison")]
+
+
+@pytest.mark.parametrize(
+    ("target", "class_name"), [({"name": "Psychic"}, "Move"), ({"abox_id": "psychic"}, "Type")]
+)
+def test_a_name_and_a_choice_of_the_same_word_give_their_own_node(
+    draft_model: type[BaseModel], prepared: PreparedJob, target: dict[str, str], class_name: str
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [{"target": target, "role": "move"}]
+    draft = draft_model.model_validate_json(json.dumps(answer))
+    job = FeebasJob()
+    job.reference_index.nodes += (build_stub(PKMN + "Move", "Psychic"),)
+    mapper = RecordMapper(job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP))
+
+    record, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
+
+    ends = [link.target for link in record.links if link.property_iri == REQUIRES]
+    assert ends == [NodeRef(class_iri=PKMN + class_name, id="psychic")]
+
+
+def allow_skipping(prepared: PreparedJob) -> PreparedJob:
+    """Return the job with `requires` as an edge whose unknown targets are left out."""
+    (class_term,) = prepared.slice_.classes
+    edges = tuple(replace(edge, can_skip_unknown=edge.iri == REQUIRES) for edge in class_term.edges)
+    slice_ = replace(prepared.slice_, classes=(replace(class_term, edges=edges),))
+    return replace(prepared, slice_=slice_)
+
+
+@pytest.mark.parametrize(
+    ("name", "cause"),
+    [
+        ("Moon Pearl", "unknown, link left out"),
+        ("Prism Scale", "the name matches 2 nodes: "),
+    ],
+)
+def test_a_target_with_no_single_node_leaves_its_link_out(
+    draft_model: type[BaseModel], prepared: PreparedJob, name: str, cause: str
+) -> None:
+    job = FeebasJob()
+    if name == "Prism Scale":
+        job.reference_index.nodes += (build_stub(BERRY, name),)
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [{"target": {"name": name}, "role": "hold"}]
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared), answer, job)
+
+    (record,) = mapped.records
+    assert REQUIRES not in {edge.property_iri for edge in record.edges}
+    (note,) = mapped.notes
+    assert (note.field, note.value) == ("requires", name)
+    assert note.cause.startswith(cause)
+    assert note.cause.endswith(", link left out")
+    assert decide_state(mapped, 0) is ExtractionState.PARTIAL

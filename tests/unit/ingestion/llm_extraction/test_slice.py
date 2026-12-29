@@ -1,10 +1,11 @@
+from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
 from rdflib import Graph, URIRef
 from rdflib.namespace import SKOS
 
-from muon.config import DEFAULT_ONTOLOGY_DIR
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
@@ -24,14 +25,17 @@ from muon.ingestion.llm_extraction.slice import (
     read_class_shapes,
     render_slice_text,
 )
+from muon.plugins import read_extraction_notes, read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import (
     FROM_SPECIES,
     INTRODUCED_IN,
     PKMN,
     REQUIRES,
+    ROLE,
     FeebasJob,
 )
 from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_EFFECT, ABILITY_SLICE_SPEC
+from tests.unit.ingestion.llm_extraction.link_specs import ABILITY_LINK_SPEC
 
 ROLE_COUNT = 16
 GENERATION_COUNT = 9
@@ -61,6 +65,10 @@ def read_effect_term(sources: SliceSources, name: str) -> PropertyTerm | EdgeTer
 
 def read_edge_term(sources: SliceSources, iri: str) -> EdgeTerm:
     return next(edge for edge in read_class_term(sources).edges if edge.iri == iri)
+
+
+def list_choices(edge: EdgeTerm) -> tuple[str, ...]:
+    return tuple(choice.text for choice in edge.targets.choices)
 
 
 def test_the_feebas_job_passes_the_check(sources: SliceSources) -> None:
@@ -97,23 +105,44 @@ def test_an_undeclared_edge_property_is_named(sources: SliceSources) -> None:
         check_job(job, sources.model)
 
 
-def test_a_property_shows_its_scope_note_or_else_its_definition(sources: SliceSources) -> None:
-    term = read_effect_term(sources, "probability")
-    plain = read_effect_term(sources, "statStages")
-
-    assert term.note == str(sources.tbox.value(URIRef(term.iri), SKOS.scopeNote))
-    assert plain.note == str(sources.tbox.value(URIRef(plain.iri), SKOS.definition))
+def read_notes() -> Mapping[str, str]:
+    folder = DEFAULT_UNIVERSES_DIR / "pkmn"
+    notes = read_extraction_notes(folder, read_manifest(folder))
+    return {PKMN + name: note for name, note in notes.items()}
 
 
-def test_a_class_shows_its_definition_then_its_scope_note(sources: SliceSources) -> None:
-    class_iri = URIRef(ABILITY_EFFECT)
-    note = build_slice(ABILITY_SLICE_SPEC, sources).classes[0].note
+def test_a_property_shows_its_extraction_note_or_else_its_definition(
+    sources: SliceSources,
+) -> None:
+    notes = read_notes()
+    spec = ABILITY_SLICE_SPEC.model_copy(update={"notes": notes})
+    terms = {term.name: term for term in build_slice(spec, sources).classes[0].properties}
 
-    definition, scope_note = (
-        str(sources.tbox.value(class_iri, annotation))
-        for annotation in (SKOS.definition, SKOS.scopeNote)
-    )
-    assert note == f"{definition}\n{scope_note}"
+    plain = URIRef(terms["statStages"].iri)
+    assert terms["probability"].note == notes[PKMN + "probability"]
+    assert terms["statStages"].note == str(sources.tbox.value(plain, SKOS.definition))
+
+
+def test_a_class_shows_its_definition_then_its_extraction_note(sources: SliceSources) -> None:
+    notes = read_notes()
+    spec = ABILITY_SLICE_SPEC.model_copy(update={"notes": notes})
+
+    note = build_slice(spec, sources).classes[0].note
+
+    definition = sources.tbox.value(URIRef(ABILITY_EFFECT), SKOS.definition)
+    assert note == f"{definition}\n{notes[ABILITY_EFFECT]}"
+
+
+def test_the_edges_and_their_role_show_their_extraction_notes(sources: SliceSources) -> None:
+    notes = read_notes()
+    spec = ABILITY_LINK_SPEC.model_copy(update={"notes": notes})
+
+    (class_term,) = build_slice(spec, sources).classes
+
+    for edge in class_term.edges:
+        assert edge.note == notes[PKMN + edge.name]
+        assert edge.edge_properties[0].note == notes[ROLE]
+    assert "Skip the details of an effect: exceptions" not in class_term.note
 
 
 def test_the_values_of_a_property_come_from_the_shapes_of_its_class(
@@ -129,7 +158,7 @@ def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
     immune_to = read_effect_term(sources, "immuneTo")
 
     assert isinstance(immune_to, EdgeTerm)
-    assert immune_to.range_classes == {
+    assert immune_to.targets.range_classes == {
         PKMN + "Type",
         PKMN + "MoveFlag",
         PKMN + "FieldCondition",
@@ -138,7 +167,7 @@ def test_an_or_of_classes_limits_a_range(sources: SliceSources) -> None:
         PKMN + "EntryHazard",
         PKMN + "FieldEffect",
     }
-    assert "burn" not in immune_to.abox_ids
+    assert "burn" not in list_choices(immune_to)
 
 
 def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> None:
@@ -148,9 +177,9 @@ def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> No
     sets_field = read_effect_term(replace(sources, shapes=shapes), "setsField")
 
     assert isinstance(sets_field, EdgeTerm)
-    assert PKMN + "Weather" not in sets_field.range_classes
-    assert PKMN + "Terrain" in sets_field.range_classes
-    assert sets_field.target_kind is TargetKind.ABOX
+    assert PKMN + "Weather" not in sets_field.targets.range_classes
+    assert PKMN + "Terrain" in sets_field.targets.range_classes
+    assert sets_field.targets.kind is TargetKind.ABOX
 
 
 @pytest.mark.parametrize(
@@ -194,24 +223,55 @@ def test_the_role_enum_holds_every_role_of_the_shapes(sources: SliceSources) -> 
 def test_a_range_of_abox_leaves_gives_the_abox_ids(sources: SliceSources) -> None:
     edge = read_edge_term(sources, INTRODUCED_IN)
 
-    assert edge.target_kind is TargetKind.ABOX
-    assert len(edge.abox_ids) == GENERATION_COUNT
-    assert "generation-v" in edge.abox_ids
+    assert edge.targets.kind is TargetKind.ABOX
+    assert len(list_choices(edge)) == GENERATION_COUNT
+    assert "generation-v" in list_choices(edge)
 
 
 def test_a_range_with_no_abox_leaf_takes_a_name(sources: SliceSources) -> None:
     edge = read_edge_term(sources, FROM_SPECIES)
 
-    assert edge.target_kind is TargetKind.NAME
-    assert edge.abox_ids == ()
+    assert edge.targets.kind is TargetKind.NAME
+    assert list_choices(edge) == ()
 
 
 def test_a_range_with_both_kinds_of_leaf_takes_either(sources: SliceSources) -> None:
     edge = read_edge_term(sources, REQUIRES)
 
-    assert edge.target_kind is TargetKind.MIXED
-    assert "water" in edge.abox_ids
-    assert PKMN + "Berry" in edge.range_classes
+    assert edge.targets.kind is TargetKind.MIXED
+    assert "water" in list_choices(edge)
+    assert PKMN + "Berry" in edge.targets.range_classes
+
+
+def read_link_term(sources: SliceSources) -> EdgeTerm:
+    return build_slice(ABILITY_LINK_SPEC, sources).classes[0].edges[0]
+
+
+def test_the_5_roles_of_an_effect_give_3_groups(sources: SliceSources) -> None:
+    groups = {group.values: group.targets for group in read_link_term(sources).groups}
+
+    assert {values: len(targets.choices) for values, targets in groups.items()} == {
+        ("move",): 41,
+        ("field",): 28,
+        ("ally", "foe", "self"): 55,
+    }
+
+
+def test_the_groups_show_no_class_outside_the_offered_roles(sources: SliceSources) -> None:
+    text = render_slice_text(build_slice(ABILITY_LINK_SPEC, sources))
+
+    assert "  - role move: a choice, or a name of: Move\n" in text
+    assert "  - role field: a choice\n" in text
+    assert "  - role ally, foe, self: a choice, or a name of: Ability, Item, PokemonSpecies" in text
+    assert "Location" not in text
+    assert "Berry" not in text
+
+
+def test_a_job_that_declares_no_value_gets_every_role(sources: SliceSources) -> None:
+    groups = read_edge_term(sources, REQUIRES).groups
+
+    assert len([value for group in groups for value in group.values]) == ROLE_COUNT
+    assert ("fieldItem", "hold", "use") in [group.values for group in groups]
 
 
 def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: SliceSources) -> None:
@@ -223,7 +283,7 @@ def test_the_slice_text_holds_notes_and_types_and_no_allowed_value(sources: Slic
     assert "- introducedIn (choice): " in text
     assert "- requires (list, each a choice, or a name of: " in text
     assert "generation-v" not in text
-    assert "tradedFor" not in text
+    assert "aurora-veil" not in text
 
 
 def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
@@ -232,3 +292,19 @@ def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
     assert "- immuneTo (list of choices): " in text
     assert "- powerMultiplier (number): " in text
     assert "- isOverworld (boolean): " in text
+
+
+def test_a_choice_names_its_class_only_when_2_nodes_share_its_id(sources: SliceSources) -> None:
+    blocks = read_effect_term(sources, "blocksCondition")
+
+    assert isinstance(blocks, EdgeTerm)
+    choices = list_choices(blocks)
+    assert {"poison", "StatusCondition:drowsy", "VolatileCondition:drowsy"} <= set(choices)
+    assert "drowsy" not in choices
+
+
+def test_a_range_of_statuses_and_types_offers_both_forms_of_poison(sources: SliceSources) -> None:
+    choices = list_choices(read_edge_term(sources, REQUIRES))
+
+    assert {"StatusCondition:poison", "Type:poison"} <= set(choices)
+    assert "poison" not in choices

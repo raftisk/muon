@@ -8,8 +8,8 @@ broken entry costs no model call. `ConfiguredJob` builds the ids and the batches
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.job import (
@@ -26,13 +26,31 @@ from muon.ingestion.llm_extraction.job import (
     VersionRange,
 )
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY
-from muon.ingestion.llm_extraction.slice import SliceSources, TargetKind, build_slice
+from muon.ingestion.llm_extraction.slice import (
+    SliceError,
+    SliceSources,
+    TargetKind,
+    build_slice,
+)
 from muon.ingestion.policy import WritePolicy
 from muon.ontology.model import CORE_NAMESPACE, extract_local_name
 from muon.plugins import ExtractionEntry, UniverseManifest
 
 EXPECTED_OUTPUT_TOKENS = 1500  # per input, until the folder holds a measured answer
 ID_HASH_LENGTH = 8
+
+
+@dataclass(frozen=True)
+class JobInputs:
+    """What the source and the plugin give the job of an entry.
+
+    `build_index` reads every page, so it is called only when a target takes names. `notes`
+    are the extraction notes by local name.
+    """
+
+    texts: Sequence[SubjectText]
+    build_index: Callable[[], ReferenceIndex] | None = None
+    notes: Mapping[str, str] = field(default_factory=dict)
 
 
 class NoReferenceIndex:
@@ -100,12 +118,14 @@ def build_job(
     entry: ExtractionEntry,
     manifest: UniverseManifest,
     sources: SliceSources,
-    texts: Sequence[SubjectText],
+    inputs: JobInputs,
 ) -> ConfiguredJob:
     """Build the job of an entry. Raises `JobError` or `SliceError` for a broken one."""
     namespace = manifest.namespace
-    spec = build_slice_spec(entry, sources, namespace)
-    check_targets(entry, spec, sources)
+    spec = build_slice_spec(entry, sources, namespace).model_copy(
+        update={"notes": resolve_notes(entry, sources, namespace, inputs.notes)}
+    )
+    reference_index = build_index(entry, spec, sources, inputs)
     link_iri = resolve_term(entry.link, entry, sources, namespace)
     if link_iri not in sources.model.object_properties:
         raise build_entry_error(entry, f"link {entry.link!r} is not an edge")
@@ -117,8 +137,9 @@ def build_job(
         slice_spec=spec,
         policy=build_policy(entry, spec, link_iri),
         link_iri=link_iri,
-        items=build_items(entry, texts, inherited_iris),
+        items=build_items(entry, inputs.texts, inherited_iris),
         version_range=build_version_range(entry, sources, namespace),
+        reference_index=reference_index,
     )
 
 
@@ -136,33 +157,82 @@ def resolve_term(name: str, entry: ExtractionEntry, sources: SliceSources, names
     raise build_entry_error(entry, f"the ontology has no term {name!r}")
 
 
+def resolve_notes(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str, notes: Mapping[str, str]
+) -> Mapping[str, str]:
+    """Return the notes by term IRI. Raises `JobError` for a name the ontology lacks."""
+    return {resolve_term(name, entry, sources, namespace): text for name, text in notes.items()}
+
+
 def build_slice_spec(entry: ExtractionEntry, sources: SliceSources, namespace: str) -> SliceSpec:
     classes = []
     for class_name, names in entry.classes.items():
-        fields = [resolve_term(name, entry, sources, namespace) for name in names]
+        properties = []
+        edges = []
+        for name in names:
+            iri = resolve_term(name, entry, sources, namespace)
+            if iri in sources.model.object_properties:
+                edges.append(build_edge_slice(name, entry, sources, namespace))
+            elif name in entry.edge_values or name in entry.skip_unknown:
+                raise build_entry_error(entry, f"field {name!r} is not an edge")
+            else:
+                properties.append(iri)
         classes.append(
             ClassSlice(
                 class_iri=resolve_term(class_name, entry, sources, namespace),
-                datatype_properties=tuple(
-                    iri for iri in fields if iri not in sources.model.object_properties
-                ),
-                edges=tuple(
-                    EdgeSlice(property_iri=iri)
-                    for iri in fields
-                    if iri in sources.model.object_properties
-                ),
+                datatype_properties=tuple(properties),
+                edges=tuple(edges),
             )
         )
     return SliceSpec(classes=tuple(classes))
 
 
-def check_targets(entry: ExtractionEntry, spec: SliceSpec, sources: SliceSources) -> None:
-    """Raise `JobError` for an edge whose target the A-Box does not hold."""
-    for class_term in build_slice(spec, sources).classes:
-        for edge in class_term.edges:
-            if edge.target_kind is not TargetKind.ABOX:
-                cause = f"field {edge.name!r} takes names, and an entry has no name lookup"
-                raise build_entry_error(entry, cause)
+def build_edge_slice(
+    name: str, entry: ExtractionEntry, sources: SliceSources, namespace: str
+) -> EdgeSlice:
+    property_values = {}
+    for property_name, values in entry.edge_values.get(name, {}).items():
+        iri = resolve_term(property_name, entry, sources, namespace)
+        if iri not in sources.model.datatype_properties:
+            raise build_entry_error(entry, f"edge property {property_name!r} is not a property")
+        property_values[iri] = values
+    return EdgeSlice(
+        property_iri=resolve_term(name, entry, sources, namespace),
+        edge_properties=tuple(property_values),
+        property_values=property_values,
+        can_skip_unknown=name in entry.skip_unknown,
+    )
+
+
+def build_index(
+    entry: ExtractionEntry, spec: SliceSpec, sources: SliceSources, inputs: JobInputs
+) -> ReferenceIndex:
+    """Return the lookup the targets of the entry need. Raises `JobError` when a field takes
+    names and the source has no lookup, and `SliceError` for a slice that cannot be built."""
+    named = find_named_field(entry, spec, sources)
+    if named is None:
+        return NoReferenceIndex()
+    if inputs.build_index is None:
+        cause = f"field {named!r} takes names, and its source has no name lookup"
+        raise build_entry_error(entry, cause)
+    return inputs.build_index()
+
+
+def find_named_field(entry: ExtractionEntry, spec: SliceSpec, sources: SliceSources) -> str | None:
+    """Return the first field whose target is not only an A-Box id."""
+    try:
+        slice_ = build_slice(spec, sources)
+    except SliceError as error:
+        raise SliceError(f"Extraction entry {entry.name!r}: {error}") from error
+    return next(
+        (
+            edge.name
+            for class_term in slice_.classes
+            for edge in class_term.edges
+            if edge.targets.kind is not TargetKind.ABOX
+        ),
+        None,
+    )
 
 
 def check_inherited(entry: ExtractionEntry, inherited_iris: Sequence[str], spec: SliceSpec) -> None:

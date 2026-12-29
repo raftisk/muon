@@ -5,10 +5,11 @@ job's reference index and fills in the inherited facts. It joins the records tha
 only in their versions (`merge_versions`), asks the job for each `id` and checks each record
 against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
 a null field and its inherited value give 1 id. A record that fails
-a step is dropped with a note. `decide_state` names the outcome.
+a step is dropped with a note. A target that names no node costs only its link on an edge
+that allows it. `decide_state` names the outcome.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -44,6 +45,7 @@ from muon.ingestion.llm_extraction.slice import (
     PropertyTerm,
     SchemaSlice,
     SliceSources,
+    TargetSet,
 )
 from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
 from muon.ontology.model import CORE_NAMESPACE
@@ -70,6 +72,9 @@ RECORD_STATES = frozenset({ExtractionState.EXTRACTED, ExtractionState.PARTIAL})
 # The states of an answer that replaces what the job wrote for its input before. The states
 # outside RECORD_STATES write nothing in its place.
 REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_IN_TEXT}
+
+
+LEFT_OUT_SUFFIX = ", link left out"
 
 
 class DroppedRecordError(Exception):
@@ -137,9 +142,12 @@ def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft
         resolved_records = []
         for drafted in getattr(draft, class_term.name):
             try:
-                resolved_records.append(mapper.resolve_record(class_term, drafted))
+                resolved, left_out = mapper.resolve_record(class_term, drafted)
             except DroppedRecordError as error:
                 notes.extend(error.notes)
+                continue
+            resolved_records.append(resolved)
+            notes.extend(left_out)
         for resolved in mapper.join_versions(resolved_records):
             try:
                 record, targets = mapper.finish_record(class_term.name, resolved)
@@ -175,12 +183,25 @@ class RecordMapper:
         self.extracted_by = tools.extracted_by
         self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
-    def resolve_record(self, class_term: ClassTerm, drafted: BaseModel) -> ResolvedRecord:
-        """Return the record with its targets and inherited facts."""
+    def resolve_record(
+        self, class_term: ClassTerm, drafted: BaseModel
+    ) -> tuple[ResolvedRecord, tuple[MapNote, ...]]:
+        """Return the record with its targets and inherited facts, and a note per link left
+        out."""
         links: list[ResolvedLink] = []
+        left_out: list[MapNote] = []
         for edge in class_term.edges:
             for entry in list_entries(drafted, edge):
-                link, target = self.resolve_link(class_term.name, edge, entry)
+                try:
+                    link, target = self.resolve_link(class_term.name, edge, entry)
+                except DroppedRecordError as error:
+                    if not edge.can_skip_unknown:
+                        raise
+                    left_out.extend(
+                        note.model_copy(update={"cause": note.cause + LEFT_OUT_SUFFIX})
+                        for note in error.notes
+                    )
+                    continue
                 if any(is_same_edge(link, earlier) for earlier in links):
                     cause = "the record lists this target twice"
                     raise build_drop(class_term.name, edge.name, target.id, cause)
@@ -192,7 +213,7 @@ class RecordMapper:
             links=tuple(links),
             quote=getattr(drafted, QUOTE_FIELD),
         )
-        return fill_inherited(resolved, class_term, self.item)
+        return fill_inherited(resolved, class_term, self.item), tuple(left_out)
 
     def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
         fields = self.job.version_range
@@ -228,7 +249,7 @@ class RecordMapper:
         if edge.edge_properties and isinstance(entry, BaseModel):
             properties = read_values(entry, edge.edge_properties, by_iri=False)
             entry = getattr(entry, TARGET_FIELD)
-        value, matches = self.find_targets(edge, entry)
+        value, matches = self.find_targets(select_targets(edge, properties), entry)
         if len(matches) != 1:
             found = ", ".join(f"{node.class_iri} {node.id}" for node in matches)
             cause = f"the name matches {len(matches)} nodes: {found}" if matches else "unknown"
@@ -237,18 +258,21 @@ class RecordMapper:
         link = ResolvedLink(property_iri=edge.iri, target=target.node_ref, properties=properties)
         return link, target
 
-    def find_targets(self, edge: EdgeTerm, entry: object) -> tuple[str, tuple[NodeRecord, ...]]:
+    def find_targets(self, targets: TargetSet, entry: object) -> tuple[str, tuple[NodeRecord, ...]]:
         """Return the drafted value and a name-only stub per node it may refer to."""
         name = getattr(entry, NAME_FIELD, None)
         if name is not None:
-            return name, self.job.reference_index.resolve(edge.range_classes, name)
-        abox_id = entry if isinstance(entry, str) else getattr(entry, ABOX_ID_FIELD)
+            index = self.job.reference_index
+            matches = index.resolve(targets.name_classes, name)
+            return name, matches or index.resolve(targets.range_classes, name)
+        text = entry if isinstance(entry, str) else getattr(entry, ABOX_ID_FIELD)
+        refs = {choice.node_ref for choice in targets.choices if choice.text == text}
         matches = tuple(
             NodeRecord(class_iri=node.class_iri, id=node.id, name=node.name)
             for node in self.slice_.abox_nodes
-            if node.id == abox_id and node.class_iri in edge.range_classes
+            if node.node_ref in refs
         )
-        return abox_id, matches
+        return text, matches
 
     def build_record(self, class_name: str, resolved: ResolvedRecord) -> MappedRecord:
         node_id = self.job.build_id(self.item, resolved)
@@ -270,6 +294,14 @@ class RecordMapper:
             for link in resolved.links
         )
         return MappedRecord(node=node, edges=edges, quote=resolved.quote)
+
+
+def select_targets(edge: EdgeTerm, properties: Mapping[str, PropertyValue]) -> TargetSet:
+    """Return the targets of the group of the drafted value, or of the edge with no group."""
+    for group in edge.groups:
+        if properties.get(group.property_name) in group.values:
+            return group.targets
+    return edge.targets
 
 
 def fill_inherited(

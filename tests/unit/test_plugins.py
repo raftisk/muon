@@ -327,6 +327,18 @@ def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) ->
         (EXTRACTION_TOML.replace('["Parts"]', "[]"), "sections"),
         (EXTRACTION_TOML.replace('ToyWidget = ["weight"]', ""), "classes"),
         (EXTRACTION_TOML.replace("link =", "extra = 1\nlink ="), "extra"),
+        (EXTRACTION_TOML.replace("link =", 'skip_unknown = ["gear"]\nlink ='), "no class lists"),
+        (
+            EXTRACTION_TOML.replace("link =", 'skip_unknown = ["weight", "weight"]\nlink ='),
+            "repeat: weight",
+        ),
+        (EXTRACTION_TOML + '[extraction.edge_values]\ngear = { sort = ["a"] }', "no class lists"),
+        (EXTRACTION_TOML + "[extraction.edge_values]\nweight = {}", "is empty"),
+        (EXTRACTION_TOML + "[extraction.edge_values]\nweight = { sort = [] }", "has no value"),
+        (
+            EXTRACTION_TOML + '[extraction.edge_values]\nweight = { sort = ["a", "a"] }',
+            "repeat: a",
+        ),
     ],
 )
 def test_a_bad_extraction_entry_raises(
