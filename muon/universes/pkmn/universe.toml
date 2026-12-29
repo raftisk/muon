@@ -10,6 +10,7 @@ key_classes = ["Item", "Location"]
 [evals]
 general = "evals/general.toml"
 name-resolution = "evals/name-resolution.toml"
+effects = "evals/effects.toml"
 
 [[projection]]
 property = "hasType"
