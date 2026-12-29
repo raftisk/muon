@@ -133,7 +133,7 @@ async def test_stubs_leave_out_the_abox_and_orphans_list_node_keys(
     stubs, orphans = await find_stub_findings(client, materializer, pkmn_model, abox_keys)
 
     assert stubs == {"Location": ("digletts-cave",)}
-    assert orphans == (NodeRef(class_iri="https://muon.dev/ns/core#Location", id="lonely-road"),)
+    assert orphans == (NodeRef(class_iri="https://w3id.org/muon/core#Location", id="lonely-road"),)
 
 
 async def test_missing_abox_node_makes_the_sweep_fail(

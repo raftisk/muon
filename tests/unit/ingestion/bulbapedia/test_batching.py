@@ -43,7 +43,7 @@ ABOX = AboxIndex(
     ids={(TYPE, "Ghost"): "ghost", (VERSION_GROUP, "Scarlet-Violet"): "scarlet-violet"},
     region_generations={},
 )
-MUK = NodeRecord(class_iri="https://muon.dev/ns/pkmn#PokemonSpecies", id="muk", name="Muk")
+MUK = NodeRecord(class_iri="https://w3id.org/muon/pkmn#PokemonSpecies", id="muk", name="Muk")
 
 
 def resolve_known_species(target: str) -> NodeRecord | None:

@@ -19,8 +19,8 @@ ABOX_TTL_PATH = ONTOLOGY_DIR / "individuals" / "pkmn.ttl"
 TURTLE_FORMAT = "turtle"
 
 FIXTURE_PREFIXES = """\
-@prefix pkmn: <https://muon.dev/ns/pkmn#> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .

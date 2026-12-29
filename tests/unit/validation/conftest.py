@@ -18,8 +18,8 @@ from tests.unit.ingestion.recording_client import RecordingGraphClient
 
 ONTOLOGY_DIR = Path(__file__).resolve().parents[3] / "ontology"
 UNIVERSE = "pkmn"
-PKMN = "https://muon.dev/ns/pkmn#"
-MO = "https://muon.dev/ns/core#"
+PKMN = "https://w3id.org/muon/pkmn#"
+MO = "https://w3id.org/muon/core#"
 
 
 def build_node(

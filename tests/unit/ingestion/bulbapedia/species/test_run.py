@@ -237,10 +237,10 @@ def test_outputs_are_written_with_sorted_keys_and_sorted_scope(
     assert text == json.dumps(data, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
     assert data["title"] == ALPHA
     assert data["species_batch"]["scope"] == sorted(data["species_batch"]["scope"])
-    assert data["evolution_batch"]["scope"] == ["https://muon.dev/ns/pkmn#Evolution"]
+    assert data["evolution_batch"]["scope"] == ["https://w3id.org/muon/pkmn#Evolution"]
     assert data["residue"][0]["id"] == "101:evolution:1"
     beta = json.loads((root / PAGE_OUTPUT_DIR / "102.json").read_text())
-    assert beta["evolution_batch"]["scope"] == ["https://muon.dev/ns/pkmn#Evolution"]
+    assert beta["evolution_batch"]["scope"] == ["https://w3id.org/muon/pkmn#Evolution"]
     assert beta["evolution_batch"]["nodes"] == []
     report = json.loads((root / REPORT_FILE_NAME).read_text(encoding="utf-8"))
     assert report["pages_failed"] == 1
@@ -399,7 +399,7 @@ def test_the_chunk_batch_is_written_and_a_second_run_is_identical(tmp_path: Path
     write_outputs(run_parse(store), second, is_full_run=True)
 
     data = json.loads((first / PAGE_OUTPUT_DIR / "101.json").read_text(encoding="utf-8"))
-    assert data["chunk_batch"]["scope"] == ["https://muon.dev/ns/core#TextChunk"]
+    assert data["chunk_batch"]["scope"] == ["https://w3id.org/muon/core#TextChunk"]
     assert data["extract"]["chunks"]
     assert_chunk_order(data)
     assert data["extract"]["dropped_templates"] == {

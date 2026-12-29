@@ -32,8 +32,8 @@ def test_every_shape_has_rule_id_and_message(shapes_graph):
         assert severities == {SH.Violation}, f"shape {shape} severity is {severities}"
 
 
-ALWAYS = URIRef("https://muon.dev/ns/pkmn-shapes#Always")
-SCOPE = URIRef("https://muon.dev/ns/pkmn-shapes#scope")
+ALWAYS = URIRef("https://w3id.org/muon/pkmn-shapes#Always")
+SCOPE = URIRef("https://w3id.org/muon/pkmn-shapes#scope")
 
 
 def test_every_shape_has_a_scope(shapes_graph):

@@ -1,12 +1,12 @@
-@prefix muontoy: <https://muon.dev/ns/muontoy#> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix muontoy: <https://w3id.org/muon/muontoy#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://muon.dev/ns/muontoy> a owl:Ontology ;
-    owl:imports <https://muon.dev/ns/core> ;
+<https://w3id.org/muon/muontoy> a owl:Ontology ;
+    owl:imports <https://w3id.org/muon/core> ;
     skos:definition "Toy universe for seed loader tests."@en .
 
 muontoy:ToyGadget a owl:Class ;

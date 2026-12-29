@@ -10,7 +10,7 @@ from muon.config import PROJECT_ROOT
 from muon.ontology.model import extract_local_name
 
 UNIVERSE_PREFIX = "pkmn"
-UNIVERSE_NAMESPACE = f"https://muon.dev/ns/{UNIVERSE_PREFIX}#"
+UNIVERSE_NAMESPACE = f"https://w3id.org/muon/{UNIVERSE_PREFIX}#"
 UNIVERSE_TBOX = PROJECT_ROOT / "ontology" / "universes" / f"{UNIVERSE_PREFIX}.ttl"
 UNIVERSE_FREE_PACKAGES = (
     "agent",

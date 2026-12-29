@@ -18,7 +18,7 @@ from tests.fixtures.write_page import write_page
 
 pytestmark = pytest.mark.integration
 
-TOY = "https://muon.dev/ns/muontoy#"
+TOY = "https://w3id.org/muon/muontoy#"
 TOY_WIDGET = TOY + "ToyWidget"
 TOY_COLOR = TOY + "ToyColor"
 STUB_ID = "gamma"

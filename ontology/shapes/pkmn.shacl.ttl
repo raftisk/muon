@@ -1,6 +1,6 @@
-@prefix pkmn: <https://muon.dev/ns/pkmn#> .
-@prefix pkmn-shape: <https://muon.dev/ns/pkmn-shapes#> .
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
+@prefix pkmn-shape: <https://w3id.org/muon/pkmn-shapes#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -8,18 +8,29 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
 
 # Shapes for the pkmn universe, validated against the projection of a Neo4j
 # write transaction. Sections follow ontology/universes/pkmn.ttl. The ttl
 # sections without rules (base stats, abilities, egg groups, species groups)
 # have no banner here.
 
-<https://muon.dev/ns/pkmn-shapes> a owl:Ontology ;
-    dcterms:title   "muon: Pokémon SHACL shapes"@en ;
-    owl:versionInfo "0.9.0" ;
-    owl:imports     <https://muon.dev/ns/pkmn> ;
-    sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://muon.dev/ns/pkmn#"^^xsd:anyURI ] ,
-               [ sh:prefix "mo" ; sh:namespace "https://muon.dev/ns/core#"^^xsd:anyURI ] ,
+<https://w3id.org/muon/pkmn-shapes> a owl:Ontology ;
+    owl:versionIRI <https://w3id.org/muon/pkmn-shapes/0.10.0> ;
+    owl:versionInfo "0.10.0" ;
+    owl:imports <https://w3id.org/muon/pkmn> ;
+    dcterms:title "muon: Pokémon SHACL shapes"@en ;
+    dcterms:description "SHACL shapes that check data described with the muon Pokémon extension: required values, value ranges, closed value lists and the links between nodes. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
+    dcterms:creator "Konstantinos Raftis" ;
+    dcterms:created "2026-10-03"^^xsd:date ;
+    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    vann:preferredNamespacePrefix "pkmn-shape" ;
+    vann:preferredNamespaceUri "https://w3id.org/muon/pkmn-shapes#" ;
+    bibo:status <http://purl.org/ontology/bibo/status/draft> ;
+    sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://w3id.org/muon/pkmn#"^^xsd:anyURI ] ,
+               [ sh:prefix "mo" ; sh:namespace "https://w3id.org/muon/core#"^^xsd:anyURI ] ,
                [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,
                [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ] ,
                [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] .
@@ -155,7 +166,7 @@ pkmn-shape:S4_YieldsEvAmount a sh:NodeShape ;
     pkmn-shape:scope pkmn:PokemonSpecies ;
     sh:target [
         a sh:SPARQLTarget ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select "SELECT ?this WHERE { ?this rdf:predicate pkmn:yieldsEv }"
     ] ;
     sh:property [
@@ -185,7 +196,7 @@ pkmn-shape:N1_NatureStats a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Nature {$this} must boost and reduce 2 different stats other than HP, or have no stat edges."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this WHERE {
                 {
@@ -215,7 +226,7 @@ pkmn-shape:N2_NatureFlavors a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Nature {$this} must like and dislike 2 different flavors, or have no flavor edges."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this WHERE {
                 {
@@ -374,7 +385,7 @@ pkmn-shape:M2_MoveValues a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Move {$this} needs minHits and maxHits together, minHits from 1 to maxHits, and a hasFlag edge to multihit."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this WHERE {
                 {
@@ -397,7 +408,7 @@ pkmn-shape:M2_MoveValues a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Move {$this} needs minTurns and maxTurns together, minTurns at most maxTurns."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this WHERE {
                 {
@@ -426,7 +437,7 @@ pkmn-shape:K1_TypePairEffectiveness a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Type {$this} has 2 effectiveness edges towards {?defender}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?defender WHERE {
                 $this ?first ?defender .
@@ -471,7 +482,7 @@ pkmn-shape:B1_ConditionDurations a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "Condition {$this} needs minTurns and maxTurns together, minTurns at most maxTurns."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this WHERE {
                 {
@@ -555,7 +566,7 @@ pkmn-shape:I2_FlavorPotency a sh:NodeShape ;
     pkmn-shape:scope pkmn:Berry ;
     sh:target [
         a sh:SPARQLTarget ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select "SELECT ?this WHERE { ?this rdf:predicate pkmn:hasFlavor }"
     ] ;
     sh:property [
@@ -696,7 +707,7 @@ pkmn-shape:G3_GenerationScope a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} ends in {?endId}, before it starts in {?startId}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?startId ?endId WHERE {
                 $this pkmn:introducedIn ?start .
@@ -947,7 +958,7 @@ pkmn-shape:E2_ActionKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has action edges of both {?first} and {?second}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?first ?second WHERE {
                 $this ?first ?firstTarget .
@@ -965,7 +976,7 @@ pkmn-shape:E2_ActionKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has action {?action} and also {?property}; action stands alone."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?action ?property WHERE {
                 $this pkmn:action ?action .
@@ -1041,7 +1052,7 @@ pkmn-shape:E4_Multipliers a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has both {?first} and {?second}; an effect has at most 1 multiplier."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?first ?second WHERE {
                 $this ?first ?firstFactor .
@@ -1055,7 +1066,7 @@ pkmn-shape:E4_Multipliers a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has {?property} to the stat {?statId}, which it cannot target."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?property ?statId WHERE {
                 $this ?property ?stat .
@@ -1107,7 +1118,7 @@ pkmn-shape:E5_HP a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} restores {?statId} and needs exactly 1 of amount or a positive hpChange."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?statId WHERE {
                 $this pkmn:restoresStat ?stat .
@@ -1122,7 +1133,7 @@ pkmn-shape:E5_HP a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has hpChange {?loss} and restores {?statId}; a loss restores nothing."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?loss ?statId WHERE {
                 $this pkmn:hpChange ?loss .
@@ -1135,7 +1146,7 @@ pkmn-shape:E5_HP a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has a positive hpChange {?gain} and needs restoresStat to hp."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?gain WHERE {
                 $this pkmn:hpChange ?gain .
@@ -1420,7 +1431,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is an alternate form change and needs REQUIRES use with no trigger, or REQUIRES hold with trigger passive."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this WHERE {
                 $this pkmn:formKind "alternate" .
@@ -1441,7 +1452,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has REQUIRES fusesWith and needs a REQUIRES use edge too."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this WHERE {
                 ?fusion rdf:subject $this ; rdf:predicate pkmn:requires ; pkmn:role "fusesWith" .
@@ -1454,7 +1465,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is a mega form change and needs a REQUIRES hold or knownMove edge."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this WHERE {
                 $this pkmn:formKind "mega" .
@@ -1470,7 +1481,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is a {?kind} form change and needs a REQUIRES hold edge."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?kind WHERE {
                 $this pkmn:formKind ?kind .
@@ -1484,7 +1495,7 @@ pkmn-shape:E8_FormChangeKind a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is a gigantamax form change and requires nothing, but requires {?required}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT $this ?required WHERE {
                 $this pkmn:formKind "gigantamax" ;
@@ -1503,7 +1514,7 @@ pkmn-shape:R1_RequiresRole a sh:NodeShape ;
         pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
     sh:target [
         a sh:SPARQLTarget ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select "SELECT ?this WHERE { { ?this rdf:predicate pkmn:requires } UNION { ?this rdf:predicate pkmn:hasException } }"
     ] ;
     sh:property [
@@ -1569,7 +1580,7 @@ pkmn-shape:R1_RoleOwner a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is an effect and takes the role move, field, self, foe or ally, not {?role}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?role WHERE {
                 $this rdf:type/rdfs:subClassOf* ?class .
@@ -1582,7 +1593,7 @@ pkmn-shape:R1_RoleOwner a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is an evolution or a form change and cannot take the role {?role}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?role WHERE {
                 $this rdf:type/rdfs:subClassOf* ?class .
@@ -1596,7 +1607,7 @@ pkmn-shape:R1_RoleOwner a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has the role self to {?target}; on an evolution or a form change self takes an Ability, a StatusCondition or a VolatileCondition."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?target WHERE {
                 $this rdf:type/rdfs:subClassOf* ?class .
@@ -1612,7 +1623,7 @@ pkmn-shape:R1_RoleOwner a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} is a location and takes the role fieldMove or fieldItem, not {?role}."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?role WHERE {
                 $this rdf:type/rdfs:subClassOf* mo:Location .
@@ -1624,7 +1635,7 @@ pkmn-shape:R1_RoleOwner a sh:NodeShape ;
     sh:sparql [
         a sh:SPARQLConstraint ;
         sh:message "{$this} has {?property} to {?target} with no role."@en ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select """
             SELECT DISTINCT $this ?property ?target WHERE {
                 $this rdf:type/rdfs:subClassOf* ?class .
@@ -1768,7 +1779,7 @@ pkmn-shape:C5_AdjacencyDirection a sh:NodeShape ;
     pkmn-shape:scope mo:Location ;
     sh:target [
         a sh:SPARQLTarget ;
-        sh:prefixes <https://muon.dev/ns/pkmn-shapes> ;
+        sh:prefixes <https://w3id.org/muon/pkmn-shapes> ;
         sh:select "SELECT ?this WHERE { ?this rdf:predicate mo:adjacentTo }"
     ] ;
     sh:property [

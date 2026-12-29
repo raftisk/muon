@@ -4,12 +4,12 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 
 | File | Namespace | Content |
 | --- | --- | --- |
-| `core/muon.ttl` | `mo:` `https://muon.dev/ns/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://muon.dev/ns/pkmn#` | Pokemon T-Box, version 0.14.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
+| `core/muon.ttl` | `mo:` `https://w3id.org/muon/core#` | Core T-Box, version 0.8.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.15.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
-| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://muon.dev/ns/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
+| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://w3id.org/muon/pkmn-shapes#` | Pokemon SHACL shapes, version 0.10.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
-A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://muon.dev/ns/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
+A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://w3id.org/muon/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
 
 ## Vocabularies and annotations
 
@@ -18,7 +18,8 @@ A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/
 - `skos:definition` states what a term means. `rdfs:comment` holds modelling notes, such as scope limits and "not to be confused with".
 - `skos:scopeNote` says how a term is used and how it differs from its neighbours, for readers of the ontology. The instructions for the extraction model are in `extraction_notes.toml` of the universe plugin.
 - `xsd:` types every datatype property range.
-- `rdfs:label` is the display name, always tagged `@en`.
+- `rdfs:label` is the display name in readable words, always tagged `@en`, 1 per term. A class uses title case (`Learnset Entry`) and a property lowercase (`base HP`). HP, PP, EV, URL and Pokédex keep their own spelling. `tests/unit/ontology/test_annotations.py` checks these rules.
+- `dcterms:`, `vann:` and `bibo:` describe the ontology itself in its header, see [Versions and deprecation](#versions-and-deprecation).
 
 Individuals are typed by their class only (no `owl:NamedIndividual`). Cardinality and value constraints are not expressed in OWL.
 
@@ -35,6 +36,17 @@ Individuals are typed by their class only (no `owl:NamedIndividual`). Cardinalit
 | Individual | `lowerCamelCase`, class prefix on a name clash | `pkmn:adamant`, `pkmn:eggGroupBug` |
 
 A property shared by unrelated classes declares `rdfs:range` only, with no `rdfs:domain`.
+
+## Versions and deprecation
+
+The header of the core, of each universe T-Box and of each shapes file carries the title, description, creator, created and modified dates, license, version, version IRI, preferred prefix and namespace, and status. Every file has the status draft.
+
+- A change to a file raises `owl:versionInfo`, `owl:versionIRI` and `dcterms:modified` together. The version IRI is the ontology IRI, a slash and the version (`https://w3id.org/muon/pkmn/0.15.0`).
+- After the first release a term is never deleted or renamed. It gets `owl:deprecated true`, and `dcterms:isReplacedBy` points at its replacement when it has one. Its label and definition stay.
+
+## License
+
+The files in this directory are licensed under [CC BY 4.0](LICENSE), not under the MIT license of the code. The pkmn ontology is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company.
 
 ## Core ontology (mo:)
 
@@ -84,10 +96,10 @@ Meta
 
 ### Core datatype properties
 
-- `aliases` (Entity, repeated string): other names, such as other languages, trademark and beta names.
+- `aliases` (Entity, repeated string): other names, such as other languages, trademark and beta names. Names in all languages share 1 flat list, since a Neo4j property cannot hold a map.
 - `text` (TextChunk): the verbatim chunk text.
 - `aspect` (TextChunk): the kind of content, one of biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. pkmn adds pokedex, evolution and form.
-- `source` (TextChunk): the non-canon origin of a chunk. Canon origins use `fromWork`.
+- `source` (TextChunk): the non-canon origin of a chunk. The values are `bulbapedia` and `pokeapi`. Canon origins use `fromWork`.
 - `section` (TextChunk): the heading path inside the source page, e.g. `Biology > Forms`.
 - `sourceUrl` (TextChunk, Entity): permalink to the revision of the source page a node was parsed from.
 - `extractedBy` (Entity): the extraction run that produced a node, `{entry}:{prompt version}:{model}`, with `entry` the name of an extraction entry of `universe.toml`.
@@ -136,7 +148,7 @@ The pkmn ontology models species and game mechanics. It holds no individual Poke
 - `LearnsetEntry` reifies 1 (species, move, version group, method, level) fact. It links `teachesMove`, `inVersionGroup` and, where relevant, `viaMachine` or `viaParent`. `method` is one of level, machine, egg, tutor, evolution, reminder, special.
 - Move flags: `contact` (the move makes physical contact with its target), `sound` (sound-based; Soundproof blocks it), `reflectable` (Magic Coat and Magic Bounce send it back), `snatchable` (Snatch takes its effect), `punch` (Iron Fist powers it up), `bite` (Strong Jaw powers it up), `ballistic` (a ball or bomb move; Bulletproof blocks it), `powder` (a powder or spore move; Grass types and Overcoat ignore it), `pulse` (Mega Launcher powers it up), `wind` (Wind Rider and Wind Power react to it), `slicing` (Sharpness powers it up), `dance` (Dancer copies it), `pivot` (the user leaves the field after the move), `multihit` (strikes more than once in 1 turn), `ohko` (knocks out its target when it hits), `two-turn` (charges, or leaves the field, on its 1st turn and acts on the 2nd), `recoil` (the user loses HP when it hits), `drain` (heals its user by a share of the HP it takes), `healing` (restores HP to its user or an ally as its main effect), `explosive` (an explosion move; Damp stops it).
 - `Machine` is 1 TM, HM or TR in 1 version group, with `machineKind`, `machineNumber`, `isReusable`, `teachesMove` and `inVersionGroup`.
-- `canLearn` is a species-to-move shortcut over the Scarlet/Violet learnset entries.
+- `canLearn` is a species-to-move shortcut over the learnset entries of every version group. The graph holds only Scarlet/Violet entries today.
 
 ### Effects
 
@@ -168,7 +180,7 @@ Action edges say what the effect does:
 
 Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpBelowThreshold`, `hpAboveThreshold`, `amount`, `durationTurns`. Both HP limits are inclusive shares of the maximum HP of the holder. With `trigger` low_hp the effect fires when the HP falls to `hpBelowThreshold`. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
 
-`durationTurns` is how many turns an effect lasts once it happens. An effect without it lasts until something ends it, or its source gives no number: Drizzle sets rain with no `durationTurns` up to Generation V and with 5 from Generation VI. `minTurns` and `maxTurns` stay the usual length of the condition itself.
+`durationTurns` is how many turns an effect lasts once it happens. An effect without it lasts until something ends it, or its source gives no number: Drizzle sets rain with no `durationTurns` up to Generation V and with 5 from Generation VI. `minTurns` and `maxTurns` stay the usual length of the condition itself. Items and single moves that change a duration (Grip Claw, Light Clay, Psychic Noise) stay in text.
 
 `isOverworld` marks a `MoveEffect` or `AbilityEffect` that applies outside of battle (Cut clears small trees, Pickup finds items). Such a node may have no action edge. `overworldEffect` says in 1 short sentence what it does, and an overworld `AbilityEffect` with no action must have it. An owner has 1 node per overworld effect. Absent means a battle effect.
 

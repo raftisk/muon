@@ -28,7 +28,7 @@ TOY_SUMMARY = WriteSummary(
     labels_removed=6,
     properties_set=7,
 )
-TOY = "https://muon.dev/ns/muontoy#"
+TOY = "https://w3id.org/muon/muontoy#"
 TOY_GADGET = TOY + "ToyGadget"
 TOY_WIDGET = TOY + "ToyWidget"
 TOY_COLOR = TOY + "ToyColor"

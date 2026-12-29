@@ -29,7 +29,7 @@ from muon.ontology.model import load_ontology_model
 from tests.fixtures.memory_graph import EMPTY_STATE, apply_in_memory
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
 
-TOY = "https://muon.dev/ns/muontoy#"
+TOY = "https://w3id.org/muon/muontoy#"
 SERIAL = TOY + "serial"
 NICKNAME = TOY + "nickname"
 HAS_COLOR = TOY + "hasColor"

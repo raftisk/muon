@@ -10,7 +10,7 @@ from muon.ontology.model import OntologyError, OntologyModel, load_ontology_mode
 from muon.plugins import UniverseManifest
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
 
-PKMN = "https://muon.dev/ns/pkmn#"
+PKMN = "https://w3id.org/muon/pkmn#"
 TOTAL_CLASSES = 73
 
 
@@ -31,7 +31,7 @@ def test_class_labels(materializer: LabelMaterializer, local_name: str, labels: 
 
 
 def test_core_class_labels(materializer: LabelMaterializer) -> None:
-    labels = materializer.map_class_labels("https://muon.dev/ns/core#Universe")
+    labels = materializer.map_class_labels("https://w3id.org/muon/core#Universe")
 
     assert labels == ("Universe", "Meta", "pkmn")
 
@@ -73,7 +73,7 @@ def test_ancestor_labels(materializer: LabelMaterializer) -> None:
     assert all("pkmn" not in labels for labels in ancestor_labels.values())
 
 
-TOY = "https://muon.dev/ns/muontoy#"
+TOY = "https://w3id.org/muon/muontoy#"
 
 
 @pytest.fixture(scope="module")
@@ -126,8 +126,8 @@ def test_plugin_materializer_uses_the_manifest_key_classes(toy_model: OntologyMo
         prefix="muontoy",
         name="Toy",
         notes="notes.md",
-        namespace="https://muon.dev/ns/muontoy#",
-        shapes_namespace="https://muon.dev/ns/muontoy-shapes#",
+        namespace="https://w3id.org/muon/muontoy#",
+        shapes_namespace="https://w3id.org/muon/muontoy-shapes#",
         key_classes=("ToyGadget",),
     )
 

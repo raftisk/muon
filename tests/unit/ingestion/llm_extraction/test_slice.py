@@ -42,7 +42,7 @@ GENERATION_COUNT = 9
 TIME_OF_DAY = PKMN + "timeOfDay"
 NO_WEATHER_SHAPE = """
 @prefix sh: <http://www.w3.org/ns/shacl#> .
-@prefix pkmn: <https://muon.dev/ns/pkmn#> .
+@prefix pkmn: <https://w3id.org/muon/pkmn#> .
 [] a sh:NodeShape ;
     sh:targetClass pkmn:AbilityEffect ;
     sh:property [ sh:path pkmn:setsField ; sh:not [ sh:class pkmn:Weather ] ] .

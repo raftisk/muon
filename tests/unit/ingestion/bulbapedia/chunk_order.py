@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-TEXT_CHUNK = "https://muon.dev/ns/core#TextChunk"
+TEXT_CHUNK = "https://w3id.org/muon/core#TextChunk"
 
 
 def assert_chunk_order(output: Mapping[str, Any]) -> None:

@@ -1,11 +1,24 @@
-@prefix mo: <https://muon.dev/ns/core#> .
+@prefix mo: <https://w3id.org/muon/core#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
 
-<https://muon.dev/ns/core> a owl:Ontology ;
-    owl:versionInfo "0.7.1" ;
+<https://w3id.org/muon/core> a owl:Ontology ;
+    owl:versionIRI <https://w3id.org/muon/core/0.8.0> ;
+    owl:versionInfo "0.8.0" ;
+    dcterms:title "muon: core ontology"@en ;
+    dcterms:description "Shared vocabulary for knowledge graphs of fictional universes. It describes what exists inside a universe, such as agents, locations, objects and events, and the real-world works and creators behind it. Each universe extends it with an ontology of its own."@en ;
+    dcterms:creator "Konstantinos Raftis" ;
+    dcterms:created "2026-07-04"^^xsd:date ;
+    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    vann:preferredNamespacePrefix "mo" ;
+    vann:preferredNamespaceUri "https://w3id.org/muon/core#" ;
+    bibo:status <http://purl.org/ontology/bibo/status/draft> ;
     skos:definition "Universe-agnostic shared vocabulary (mo:) for the muon multi-universe knowledge graph."@en .
 
 #################################################################
@@ -29,7 +42,7 @@ mo:Location a owl:Class ;
 mo:Group a owl:Class ;
     rdfs:subClassOf mo:Entity ;
     rdfs:label "Group"@en ;
-    skos:definition "A in-universe social collective."@en .
+    skos:definition "An in-universe social collective."@en .
 
 mo:Object a owl:Class ;
     rdfs:subClassOf mo:Entity ;
@@ -48,7 +61,7 @@ mo:Concept a owl:Class ;
 
 mo:TimePeriod a owl:Class ;
     rdfs:subClassOf mo:Entity ;
-    rdfs:label "TimePeriod"@en ;
+    rdfs:label "Time Period"@en ;
     skos:definition "Any in-universe span of time with distinct beginning and end."@en .
 
 ## 1: Agent subclasses ##
@@ -162,13 +175,13 @@ mo:Universe a owl:Class ;
     rdfs:subClassOf mo:Meta ;
     rdfs:label "Universe"@en ;
     skos:definition "A fictional universe or canon."@en ;
-    rdfs:comment "Represents a fictional universe as a set of real-word works, not the Universe as diegetic entity."@en .
+    rdfs:comment "Represents a fictional universe as a set of real-world works, not the Universe as diegetic entity."@en .
 
 mo:Source a owl:Class ;
     rdfs:subClassOf mo:Meta ;
     rdfs:label "Source"@en ;
     skos:definition "Any source material treated as canon."@en ;
-    rdfs:comment "Class defined as a range helper; intentionally excluded from label materialization."@en .
+    rdfs:comment "An abstract class, so that a property can point at any kind of source."@en .
 
 mo:Series a owl:Class ;
     rdfs:subClassOf mo:Source ;
@@ -188,8 +201,8 @@ mo:Chapter a owl:Class ;
 
 mo:TextChunk a owl:Class ;
     rdfs:subClassOf mo:Source ;
-    rdfs:label "TextChunk"@en ;
-    skos:definition "A retrieval-sized unit of source text."@en ;
+    rdfs:label "Text Chunk"@en ;
+    skos:definition "A short passage of source text that can be found and cited on its own."@en ;
     rdfs:comment "The minimum unit of text that may describe in-universe entities."@en .
 
 mo:Creator a owl:Class ;
@@ -214,7 +227,7 @@ mo:adjacentTo a owl:ObjectProperty ;
     rdfs:range  mo:Location ;
     rdfs:label "adjacent to"@en ;
     skos:definition "A location that borders another one, reached from it on foot or by a direct connection."@en ;
-    rdfs:comment "Not symmetric: each side writes its own outgoing edge. In Neo4j the edge carries the property direction (north, south, east or west), the direction in which the target lies from the source."@en .
+    rdfs:comment "Not symmetric: each location states its own neighbours. The link has a direction (north, south, east or west), in which the target lies as seen from the source."@en .
 
 mo:foundIn a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( mo:Agent mo:Object mo:Species ) ] ;
@@ -242,8 +255,7 @@ mo:affiliatedWith a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Group ;
     rdfs:label "affiliated with"@en ;
-    skos:definition "Association of an agent with a group, without formal membership."@en ;
-    rdfs:comment ""@en .
+    skos:definition "Association of an agent with a group, without formal membership."@en .
 
 mo:parentOf a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
@@ -278,7 +290,7 @@ mo:participatesIn a owl:ObjectProperty ;
 mo:hasSpecies a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Species ;
-    rdfs:label "has Species"@en ;
+    rdfs:label "has species"@en ;
     skos:definition "Species of an agent."@en .
 
 mo:speaks a owl:ObjectProperty ;
@@ -290,7 +302,7 @@ mo:speaks a owl:ObjectProperty ;
 mo:hasPower a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Power ;
-    rdfs:label "has Power"@en ;
+    rdfs:label "has power"@en ;
     skos:definition "A power possessed by an agent."@en .
 
 ## Properties in the non-diegetic meta plane ##
@@ -329,15 +341,14 @@ mo:fromWork a owl:ObjectProperty ;
 mo:ofUniverse a owl:ObjectProperty ;
     rdfs:domain mo:Source ;
     rdfs:range  mo:Universe ;
-    rdfs:label "of Universe"@en ;
+    rdfs:label "of universe"@en ;
     skos:definition "Associates a source work with the fictional universe it belongs to."@en .
 
 mo:inUniverse a owl:ObjectProperty ;
     rdfs:domain mo:Entity ;
     rdfs:range  mo:Universe ;
-    rdfs:label "in Universe"@en ;
-    skos:definition "Associates a diegetic item with the universe it belongs to."@en ;
-    rdfs:comment "Also injected as a lowercase namespace label (e.g. :pkmn) in the Neo4j realization."@en .
+    rdfs:label "in universe"@en ;
+    skos:definition "Associates a diegetic item with the universe it belongs to."@en .
 
 mo:describes a owl:ObjectProperty ;
     rdfs:domain mo:TextChunk ;
@@ -355,14 +366,14 @@ mo:aspect a owl:DatatypeProperty ;
     rdfs:domain mo:TextChunk ;
     rdfs:range  xsd:string ;
     rdfs:label "aspect"@en ;
-    skos:definition "The kind of content a chunk holds: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. A universe adds its own values in its SHACL shape (pkmn: pokedex, evolution, form)."@en .
+    skos:definition "The kind of content a chunk holds: biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. A universe can add its own values. Pokémon adds pokedex, evolution and form."@en .
 
 mo:source a owl:DatatypeProperty ;
     rdfs:domain mo:TextChunk ;
     rdfs:range  xsd:string ;
     rdfs:label "source"@en ;
-    skos:definition "The non-canon origin a chunk's text was fetched from (pokeapi, bulbapedia). Canon origins use mo:fromWork."@en ;
-    rdfs:comment "Distinct from the class mo:Source. Holds the name of a chunk's non-canon origin."@en .
+    skos:definition "The non-canon origin a chunk's text was taken from, such as a fan wiki. A canon origin uses mo:fromWork."@en ;
+    rdfs:comment "Not to be confused with the class mo:Source."@en .
 
 mo:section a owl:DatatypeProperty ;
     rdfs:domain mo:TextChunk ;
@@ -374,13 +385,13 @@ mo:sourceUrl a owl:DatatypeProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( mo:TextChunk mo:Entity ) ] ;
     rdfs:range  xsd:string ;
     rdfs:label "source URL"@en ;
-    skos:definition "Permalink to the revision of the source page a node was parsed from."@en .
+    skos:definition "Permanent link to the revision of the web page that an entity or a text chunk was taken from."@en .
 
 mo:extractedBy a owl:DatatypeProperty ;
     rdfs:domain mo:Entity ;
     rdfs:range  xsd:string ;
-    rdfs:label "extractedBy"@en ;
-    skos:definition "The extraction run that produced a node: its job, prompt version and model."@en ;
+    rdfs:label "extracted by"@en ;
+    skos:definition "The run in which a language model extracted an entity from source text: its job, prompt version and model."@en ;
     rdfs:comment "The value has the format {job}:{prompt version}:{model}."@en .
 
 mo:sequenceNumber a owl:DatatypeProperty ;
@@ -396,5 +407,4 @@ mo:aliases a owl:DatatypeProperty ;
     rdfs:domain mo:Entity ;
     rdfs:range  xsd:string ;
     rdfs:label "aliases"@en ;
-    skos:definition "Other names of an entity: other languages, trademark and beta names. Repeated; LIST<STRING> in Neo4j."@en ;
-    rdfs:comment "Neo4j properties cannot hold maps, so all languages share 1 flat list. RDF may keep language tags on the literals."@en .
+    skos:definition "Other names of an entity: other languages, trademark and beta names. Repeated, with 1 name per value."@en .

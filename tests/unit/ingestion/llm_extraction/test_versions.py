@@ -10,7 +10,7 @@ from muon.ingestion.llm_extraction.versions import (
     read_version_order,
 )
 
-NS = "https://muon.dev/ns/runes#"
+NS = "https://w3id.org/muon/runes#"
 FIELDS = VersionRange(first=NS + "since", last=NS + "until")
 AGES = tuple(
     NodeRecord(

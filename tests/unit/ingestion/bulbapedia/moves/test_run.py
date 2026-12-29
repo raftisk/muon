@@ -319,7 +319,7 @@ def test_the_output_and_report_hold_the_chunk_batch(
     (output,) = run.outputs
     serialized = json.loads(serialize_output(output))
 
-    assert serialized["chunk_batch"]["scope"] == ["https://muon.dev/ns/core#TextChunk"]
+    assert serialized["chunk_batch"]["scope"] == ["https://w3id.org/muon/core#TextChunk"]
     assert_chunk_order(serialized)
     assert run.report.chunks_per_aspect == {"effect": 1, "flavor": 1, "trivia": 1}
     assert run.report.chunk_counts.edges == {"describes": 3, "fromWork": 2, "mentionedIn": 1}
