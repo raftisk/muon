@@ -44,6 +44,22 @@ The header of the core, of each universe T-Box and of each shapes file carries t
 - A change to a file raises `owl:versionInfo`, `owl:versionIRI` and `dcterms:modified` together. The version IRI is the ontology IRI, a slash and the version (`https://w3id.org/muon/pkmn/0.15.0`).
 - After the first release a term is never deleted or renamed. It gets `owl:deprecated true`, and `dcterms:isReplacedBy` points at its replacement when it has one. Its label and definition stay.
 
+## Release
+
+The documentation site has 1 page per ontology and is served from the branch `gh-pages`. To release:
+
+1. Raise the version of every file that changed, as described above, and merge it into `main`.
+2. On GitHub, open Actions, choose "Publish ontology" and run the workflow on `main`.
+
+The workflow replaces the latest pages and adds a folder for each new version. The folder of a published version never changes: when an ontology changed and its version did not, the build fails, names the ontology and publishes nothing. The shapes files have no version folders.
+
+To build the site locally, with Java 17 and the jar named in `.github/workflows/publish-ontology.yml`:
+
+```bash
+uv run python -m widoco.build --widoco-jar widoco.jar
+python3 -m http.server 8000 --bind 127.0.0.1 -d dist/ontology-site
+```
+
 ## License
 
 The files in this directory are licensed under [CC BY 4.0](LICENSE), not under the MIT license of the code. The pkmn ontology is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company.
