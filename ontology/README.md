@@ -96,10 +96,10 @@ Meta
 
 ### Core datatype properties
 
-- `aliases` (Entity, repeated string): other names, such as other languages, trademark and beta names.
+- `aliases` (Entity, repeated string): other names, such as other languages, trademark and beta names. Names in all languages share 1 flat list, since a Neo4j property cannot hold a map.
 - `text` (TextChunk): the verbatim chunk text.
 - `aspect` (TextChunk): the kind of content, one of biology, effect, flavor, trivia, origin, profile, geography, anime, manga, side_game. pkmn adds pokedex, evolution and form.
-- `source` (TextChunk): the non-canon origin of a chunk. Canon origins use `fromWork`.
+- `source` (TextChunk): the non-canon origin of a chunk. The values are `bulbapedia` and `pokeapi`. Canon origins use `fromWork`.
 - `section` (TextChunk): the heading path inside the source page, e.g. `Biology > Forms`.
 - `sourceUrl` (TextChunk, Entity): permalink to the revision of the source page a node was parsed from.
 - `extractedBy` (Entity): the extraction run that produced a node, `{entry}:{prompt version}:{model}`, with `entry` the name of an extraction entry of `universe.toml`.
@@ -148,7 +148,7 @@ The pkmn ontology models species and game mechanics. It holds no individual Poke
 - `LearnsetEntry` reifies 1 (species, move, version group, method, level) fact. It links `teachesMove`, `inVersionGroup` and, where relevant, `viaMachine` or `viaParent`. `method` is one of level, machine, egg, tutor, evolution, reminder, special.
 - Move flags: `contact` (the move makes physical contact with its target), `sound` (sound-based; Soundproof blocks it), `reflectable` (Magic Coat and Magic Bounce send it back), `snatchable` (Snatch takes its effect), `punch` (Iron Fist powers it up), `bite` (Strong Jaw powers it up), `ballistic` (a ball or bomb move; Bulletproof blocks it), `powder` (a powder or spore move; Grass types and Overcoat ignore it), `pulse` (Mega Launcher powers it up), `wind` (Wind Rider and Wind Power react to it), `slicing` (Sharpness powers it up), `dance` (Dancer copies it), `pivot` (the user leaves the field after the move), `multihit` (strikes more than once in 1 turn), `ohko` (knocks out its target when it hits), `two-turn` (charges, or leaves the field, on its 1st turn and acts on the 2nd), `recoil` (the user loses HP when it hits), `drain` (heals its user by a share of the HP it takes), `healing` (restores HP to its user or an ally as its main effect), `explosive` (an explosion move; Damp stops it).
 - `Machine` is 1 TM, HM or TR in 1 version group, with `machineKind`, `machineNumber`, `isReusable`, `teachesMove` and `inVersionGroup`.
-- `canLearn` is a species-to-move shortcut over the Scarlet/Violet learnset entries.
+- `canLearn` is a species-to-move shortcut over the learnset entries of every version group. The graph holds only Scarlet/Violet entries today.
 
 ### Effects
 
@@ -180,7 +180,7 @@ Action edges say what the effect does:
 
 Magnitudes are node properties: `probability`, `statStages`, `statMultiplier`, `powerMultiplier`, `damageMultiplier`, `hpChange` with `hpBasis` (max_hp, current_hp, damage_dealt), `hpBelowThreshold`, `hpAboveThreshold`, `amount`, `durationTurns`. Both HP limits are inclusive shares of the maximum HP of the holder. With `trigger` low_hp the effect fires when the HP falls to `hpBelowThreshold`. `powerBasis` on a `MoveEffect` says what the power of the move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses, random.
 
-`durationTurns` is how many turns an effect lasts once it happens. An effect without it lasts until something ends it, or its source gives no number: Drizzle sets rain with no `durationTurns` up to Generation V and with 5 from Generation VI. `minTurns` and `maxTurns` stay the usual length of the condition itself.
+`durationTurns` is how many turns an effect lasts once it happens. An effect without it lasts until something ends it, or its source gives no number: Drizzle sets rain with no `durationTurns` up to Generation V and with 5 from Generation VI. `minTurns` and `maxTurns` stay the usual length of the condition itself. Items and single moves that change a duration (Grip Claw, Light Clay, Psychic Noise) stay in text.
 
 `isOverworld` marks a `MoveEffect` or `AbilityEffect` that applies outside of battle (Cut clears small trees, Pickup finds items). Such a node may have no action edge. `overworldEffect` says in 1 short sentence what it does, and an overworld `AbilityEffect` with no action must have it. An owner has 1 node per overworld effect. Absent means a battle effect.
 

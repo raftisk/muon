@@ -55,13 +55,13 @@ pkmn:isGenderless  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rd
 pkmn:catchRate     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "catch rate"@en ;
     skos:definition "A number from 0 to 255 that sets how easy the species is to catch, where higher is easier."@en .
 pkmn:baseExpYield  a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:integer ; rdfs:label "base experience yield"@en ;
-    skos:definition "The base experience a defeated Pokemon of the species gives."@en .
+    skos:definition "The base experience a defeated Pokémon of the species gives."@en .
 pkmn:shape         a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:string  ; rdfs:label "shape"@en ;
     skos:definition "The body shape the species is classified under."@en .
 pkmn:isLegendary   a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "is legendary"@en ;
-    skos:definition "True when the species is a Legendary Pokemon."@en .
+    skos:definition "True when the species is a Legendary Pokémon."@en .
 pkmn:isMythical    a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "is mythical"@en ;
-    skos:definition "True when the species is a Mythical Pokemon."@en .
+    skos:definition "True when the species is a Mythical Pokémon."@en .
 pkmn:isStarter     a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "is starter"@en ;
     skos:definition "True when the species is offered to the player as a first partner."@en .
 pkmn:isDefaultForm a owl:DatatypeProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range xsd:boolean ; rdfs:label "is default form"@en ;
@@ -80,7 +80,7 @@ pkmn:yieldsEv a owl:ObjectProperty ;
     rdfs:domain pkmn:PokemonSpecies ;
     rdfs:range  pkmn:Stat ;
     rdfs:label  "yields EV"@en ;
-    skos:definition "A stat that defeating this species trains. The amount is the Neo4j edge property amount."@en .
+    skos:definition "A stat that defeating this species trains. The link has an amount, the number of effort values (EVs) gained."@en .
 
 pkmn:designedBy a owl:ObjectProperty ;
     rdfs:domain pkmn:PokemonSpecies ;
@@ -104,8 +104,7 @@ pkmn:hasType a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:PokemonSpecies pkmn:Move ) ] ;
     rdfs:range pkmn:Type ;
     rdfs:label "has type"@en ;
-    skos:definition "The type of a species or move: 1 or 2 for a species, exactly 1 for a move (Shadow Ball: Ghost)."@en ;
-    rdfs:comment "A species has one or two types; a move has exactly one. In Neo4j, primaryType and secondaryType both become HAS_TYPE with slot 1 or 2."@en .
+    skos:definition "The type of a species or move: 1 or 2 for a species, exactly 1 for a move (Shadow Ball: Ghost)."@en .
 
 pkmn:primaryType a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:hasType ;
@@ -125,22 +124,22 @@ pkmn:effectiveAgainst a owl:ObjectProperty ;
     rdfs:domain pkmn:Type ;
     rdfs:range  pkmn:Type ;
     rdfs:label  "effective against"@en ;
-    skos:definition "Attacking-type effectiveness on a defending type. Multiplier is encoded in the sub-property, not on the edge."@en .
+    skos:definition "How moves of an attacking type do against a defending type. Its 3 sub-properties hold the multiplier. A pair of types with none of them has x1."@en .
 
 pkmn:superEffectiveAgainst a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:effectiveAgainst ;
     rdfs:label "super effective against"@en ;
-    skos:definition "x2."@en .
+    skos:definition "Moves of the attacking type deal double damage (x2) to the defending type."@en .
 
 pkmn:notVeryEffectiveAgainst a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:effectiveAgainst ;
     rdfs:label "not very effective against"@en ;
-    skos:definition "x0.5."@en .
+    skos:definition "Moves of the attacking type deal half damage (x0.5) to the defending type."@en .
 
 pkmn:noEffectAgainst a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:effectiveAgainst ;
     rdfs:label "no effect against"@en ;
-    skos:definition "x0 (immunity)."@en .
+    skos:definition "Moves of the attacking type deal no damage (x0) to the defending type, which is immune to them."@en .
 
 
 #################################################################
@@ -162,7 +161,7 @@ pkmn:BattleStat a owl:Class ;
 pkmn:affectsStat a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Stat pkmn:BattleStat ) ] ;
     rdfs:label "affects stat"@en ;
-    skos:definition "Parent of the nature sub-properties. From an effect node it changes a stat or battle stat by statStages or statMultiplier."@en .
+    skos:definition "A stat or battle stat that an effect or a nature changes. An effect changes it by statStages or statMultiplier, and a nature through boostsStat and reducesStat."@en .
 
 pkmn:blocksStatDrop a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Stat pkmn:BattleStat ) ] ;
@@ -218,7 +217,7 @@ pkmn:hasAbility a owl:ObjectProperty ;
     rdfs:domain  pkmn:PokemonSpecies ;
     rdfs:range   pkmn:Ability ;
     rdfs:label   "has ability"@en ;
-    skos:definition "A species' possible abilities. Whether a slot is the Hidden Ability is an edge property (isHidden) in the LPG realization."@en .
+    skos:definition "An ability a species can have. isHidden on the link says whether the slot is the Hidden Ability."@en .
 
 #################################################################
 #  Moves
@@ -306,9 +305,9 @@ pkmn:FieldCondition a owl:Class ;
 pkmn:Weather     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Weather"@en ;
     skos:definition "A field condition that describes the weather over the whole battlefield, such as rain or sandstorm."@en .
 pkmn:Terrain     a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Terrain"@en ;
-    skos:definition "A field condition that covers the ground of the battlefield and affects grounded Pokemon."@en .
+    skos:definition "A field condition that covers the ground of the battlefield and affects grounded Pokémon."@en .
 pkmn:EntryHazard a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Entry Hazard"@en ;
-    skos:definition "A field condition set on one side that affects Pokemon as they switch in."@en .
+    skos:definition "A field condition set on one side that affects Pokémon as they switch in."@en .
 pkmn:FieldEffect a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label "Field Effect"@en ;
     skos:definition "A field condition that is not a weather, a terrain or an entry hazard, such as Trick Room."@en .
 
@@ -317,7 +316,7 @@ pkmn:FieldEffect a owl:Class ; rdfs:subClassOf pkmn:FieldCondition ; rdfs:label 
 pkmn:modifiesType a owl:ObjectProperty ;
     rdfs:range pkmn:Type ;
     rdfs:label "modifies type"@en ;
-    skos:definition "Parent of amplifiesType and dampensType, written from weather and terrain. Effect nodes name the types they depend on with requires."@en .
+    skos:definition "A type whose damage a weather or a terrain changes. Its sub-properties amplifiesType and dampensType say in which direction. An effect names the types it depends on with requires."@en .
 
 pkmn:amplifiesType a owl:ObjectProperty ;
     rdfs:subPropertyOf pkmn:modifiesType ;
@@ -337,25 +336,27 @@ pkmn:inflictsCondition a owl:ObjectProperty ;
 pkmn:blocksCondition a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:StatusCondition pkmn:VolatileCondition pkmn:Weather ) ] ;
     rdfs:label "blocks condition"@en ;
-    skos:definition "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended."@en .
+    skos:definition "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended."@en ;
+    skos:scopeNote "Use blocksCondition for what prevents a condition (Misty Terrain and Confused), and curesCondition for what removes one that is already there. For a type that cannot get a condition, use immuneTo. A weather that stays on the field without effect is blocked, and a weather that ends is removed with removesField."@en .
 
 pkmn:immuneTo a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:StatusCondition pkmn:VolatileCondition pkmn:Type pkmn:MoveFlag pkmn:FieldCondition ) ] ;
     rdfs:label "immune to"@en ;
     skos:definition "Not affected by a status or volatile condition, a field condition, or moves of a type or with a flag. From a type, the type itself is immune: to a status or volatile condition, a field condition or a flag. From an ability or item effect, the holder is immune: to a type, a flag or a field condition. Immunity to a field condition means that the condition does not harm the holder, which can still react to it."@en ;
-    rdfs:comment "Type against type immunity is noEffectAgainst. A status or volatile condition blocked by an ability or item effect uses blocksCondition."@en .
+    skos:scopeNote "Use immuneTo for a type that cannot get a condition (Fire and Burn), and for an ability or an item whose holder is not affected by moves of a type, moves with a flag or a field condition. An ability, item or field condition that keeps a status or volatile condition away uses blocksCondition. Type against type is noEffectAgainst."@en .
 
 pkmn:setsType a owl:ObjectProperty ;
     rdfs:range pkmn:Type ;
     rdfs:label "sets type"@en ;
-    skos:definition "Replaces the type of the effect's recipient (target): the move its owner uses (move), the holder (self) or the Pokémon it acts on (foe)."@en .
+    skos:definition "Replaces the type of the effect's recipient (target): the move its owner uses (move), the holder (self) or the Pokémon it acts on (foe)."@en ;
+    skos:scopeNote "Use setsType when a move or a Pokémon gets another type. When the type stays and the damage of its moves changes, use amplifiesType or dampensType."@en .
 
 pkmn:minTurns a owl:DatatypeProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Move pkmn:BattleCondition ) ] ;
     rdfs:range xsd:integer ;
     rdfs:label "minimum turns"@en ;
     skos:definition "Fewest turns a battle condition usually lasts once applied (Bound 4), or fewest turns a move keeps acting once used, with its user locked into it (Outrage 2). A charging turn does not count. Absent means the condition lasts until something removes it, or the move acts in 1 turn."@en ;
-    rdfs:comment "Items and single moves that change a duration (Grip Claw, Light Clay, Psychic Noise) stay in text."@en .
+    rdfs:comment "A change of the duration by an item or a single move (Grip Claw, Light Clay, Psychic Noise) is not counted."@en .
 
 pkmn:maxTurns a owl:DatatypeProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Move pkmn:BattleCondition ) ] ;
@@ -373,11 +374,11 @@ pkmn:Item a owl:Class ;
     skos:definition "An in-game item."@en .
 
 pkmn:Berry    a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Berry"@en ;
-    skos:definition "A fruit item that a Pokemon can hold or be given, and that can be grown from itself."@en .
+    skos:definition "A fruit item that a Pokémon can hold or be given, and that can be grown from itself."@en .
 pkmn:Machine  a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Machine"@en ;
-    skos:definition "A TM, HM or TR in 1 version group. The same number in another version group is another node."@en .
+    skos:definition "A TM, HM or TR in 1 version group. The same number in another version group is another machine."@en .
 pkmn:HeldItem a owl:Class ; rdfs:subClassOf pkmn:Item ; rdfs:label "Held Item"@en ;
-    skos:definition "An item that has an effect while a Pokemon holds it."@en .
+    skos:definition "An item that has an effect while a Pokémon holds it."@en .
 
 pkmn:Flavor a owl:Class ;
     rdfs:subClassOf mo:Concept ;
@@ -388,8 +389,8 @@ pkmn:hasFlavor a owl:ObjectProperty ;
     rdfs:domain pkmn:Berry ;
     rdfs:range  pkmn:Flavor ;
     rdfs:label  "has flavor"@en ;
-    skos:definition "A flavor a berry has. A flavor the berry lacks has no edge."@en ;
-    rdfs:comment "In Neo4j the edge carries the property potency, an integer above 0."@en .
+    skos:definition "A flavor a berry has. A flavor the berry lacks is not stated."@en ;
+    rdfs:comment "The link has a potency, an integer above 0."@en .
 
 pkmn:ItemFind a owl:Class ;
     rdfs:subClassOf mo:Concept ;
@@ -416,7 +417,8 @@ pkmn:curesCondition a owl:ObjectProperty ;
 pkmn:restoresStat a owl:ObjectProperty ;
     rdfs:range pkmn:Stat ;
     rdfs:label "restores stat"@en ;
-    skos:definition "Restores HP or PP of the effect's recipient, by amount (fixed points) or hpChange (a share)."@en .
+    skos:definition "Restores HP or PP of the effect's recipient, by amount (fixed points) or hpChange (a share)."@en ;
+    skos:scopeNote "Use restoresStat to give back lost HP or PP. A stat that goes up or down, such as Attack, is affectsStat."@en .
 
 ## Item effects ##
 
@@ -478,8 +480,7 @@ pkmn:lastValidIn a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect pkmn:Evolution pkmn:FormChange ) ] ;
     rdfs:range pkmn:Generation ;
     rdfs:label "last valid in"@en ;
-    skos:definition "The last generation in which an effect, an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en ;
-    rdfs:comment "In Neo4j LAST_VALID_IN. A query for current facts keeps the nodes without it: WHERE NOT (e)-[:LAST_VALID_IN]->()."@en .
+    skos:definition "The last generation in which an effect, an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en .
 
 #################################################################
 #  Moves: flags, effects, learnset
@@ -529,7 +530,7 @@ pkmn:canLearn a owl:ObjectProperty ;
     rdfs:domain pkmn:PokemonSpecies ;
     rdfs:range  pkmn:Move ;
     rdfs:label  "can learn"@en ;
-    skos:definition "Shortcut of hasLearnsetEntry + teachesMove over entries in the snapshot version group (Scarlet/Violet). Learnability in other version groups goes through LearnsetEntry."@en .
+    skos:definition "A move that a species can learn in at least one game: a shortcut for hasLearnsetEntry followed by teachesMove. The learnset entries say in which games and how."@en .
 
 pkmn:inVersionGroup a owl:ObjectProperty ;
     rdfs:range  pkmn:VersionGroup ;
@@ -552,7 +553,7 @@ pkmn:priority   a owl:DatatypeProperty ; rdfs:domain pkmn:Move ; rdfs:range xsd:
     skos:definition "Priority bracket of a move, from -7 to +5. A move of a higher bracket acts first in a turn; 0 for most moves (Quick Attack +1, Trick Room -7)."@en .
 pkmn:target     a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "target"@en ; skos:definition "On a move, the targeting code in snake_case (any_adjacent, ...). On an effect, the recipient: self, ally, foe, field, move (the move the effect's owner uses) or all (every Pokémon on the field). It is the Pokémon that an action edge or an action changes."@en ;
     rdfs:comment "Move targeting codes: any_adjacent, self, all_adjacent_foes, any, all_adjacent, entire_field, user_side, user_and_allies, random_foe, varies, all, foe_side, adjacent_ally, user_or_adjacent_ally, adjacent_foe, all_allies."@en .
-pkmn:effectText a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "effect text"@en ; skos:definition "Short English effect text of a move, ability or item. Effect nodes do not carry it."@en .
+pkmn:effectText a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "effect text"@en ; skos:definition "Short English text on what a move, ability or item does. It belongs to the move, ability or item and not to its single effects."@en .
 
 pkmn:probability a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "probability"@en ; skos:definition "Chance (0-100) an effect triggers."@en .
 pkmn:durationTurns a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "duration in turns"@en ;
@@ -562,19 +563,23 @@ pkmn:statStages  a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "s
 
 ## Multipliers ##
 pkmn:statMultiplier a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "stat multiplier"@en ;
-    skos:definition "Factor on the stat or battle stat that affectsStat points at."@en .
+    skos:definition "Factor on the stat or battle stat that affectsStat points at."@en ;
+    skos:scopeNote "Use statMultiplier when the rule scales a stat, accuracy or evasion, which affectsStat names. A rule that scales the power of moves is powerMultiplier, and one that scales their damage is damageMultiplier. A change counted in stages is statStages."@en .
 pkmn:powerMultiplier a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "power multiplier"@en ;
-    skos:definition "Factor on the base power of the moves that pass the effect's filters."@en .
+    skos:definition "Factor on the base power of the moves that pass the effect's filters."@en ;
+    skos:scopeNote "Use powerMultiplier when the rule scales the power of a move, which is an input of the damage. A factor on the damage itself is damageMultiplier, and a factor on a stat is statMultiplier."@en .
 pkmn:damageMultiplier a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "damage multiplier"@en ;
-    skos:definition "Factor on the final damage of the moves that pass the effect's filters."@en .
+    skos:definition "Factor on the final damage of the moves that pass the effect's filters."@en ;
+    skos:scopeNote "Use damageMultiplier when the rule scales the damage itself, dealt or taken. A factor on the power of a move is powerMultiplier, and a factor on a stat is statMultiplier."@en .
 
 pkmn:trigger     a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "trigger"@en ; skos:definition "When an effect or a form change fires: switch_in, switch_out (holder leaves battle), on_attack (holder uses a move), on_hit (holder is hit), on_knock_out (holder knocks out a Pokémon with a move), low_hp (the HP of the holder falls to hpBelowThreshold), end_of_turn, passive, on_condition_gained (holder gets a status or volatile condition), on_stat_lowered (a stat of the holder is lowered, by anyone), on_other_faint (a Pokémon other than the holder faints, whoever causes it), on_self_faint (the holder or user faints). A move effect with no trigger applies when the move is used. A form change with no trigger is either out of battle with a used item (formKind alternate) or activated by the player (formKind mega, ultra_burst, gigantamax or terastal)."@en ;
-    rdfs:comment "With on_condition_gained, REQUIRES self or curesCondition names the condition."@en .
+    skos:scopeNote "Use trigger for the moment at which an effect or a form change happens, and requires for what must be there at that moment. The event that sets off an evolution is evoTrigger."@en ;
+    rdfs:comment "With on_condition_gained, requires with role self or curesCondition names the condition."@en .
 
 pkmn:action a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "action"@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
     skos:definition "What an effect does when no action edge or multiplier says it. target names the Pokémon whose switch, item, ability, stat stages or moves it changes. One of force_switch (the target leaves battle), block_forced_switch (others cannot make the target leave battle, and it can still switch by choice), steal_item (the owner takes the held item of the target), remove_item (the target loses its held item, and nobody gets it), pass_item (a held item is given to the target or swapped with it), recover_item (the target gets back a used or lost item, or finds one), ignore_ability (the ability of the target does not hinder the move), copy_ability (the owner takes the ability of another Pokémon), replace_ability (the ability of the target becomes another one), reset_stat_stages (the stat stages of the target return to 0), copy_stat_stages (the owner takes the stat stages of another Pokémon), swap_stat_stages (the owner and the target swap stat stages), block_moves (moves do not affect the target), redirect_moves (moves aimed at others hit the owner), never_miss (the move skips the accuracy check), endure (the target keeps at least 1 HP), block_critical_hits (moves cannot land a critical hit on the target)."@en ;
-    rdfs:comment "An effect with action has no action edge and no multiplier. For block_moves, REQUIRES move or condition says which moves. For reset_stat_stages, condition says when only the lowered stages return."@en .
+    rdfs:comment "An effect with an action has no multiplier and no other link that says what it does, such as inflictsCondition. For block_moves, requires with role move or condition says which moves. For reset_stat_stages, condition says when only the lowered stages return."@en .
 
 pkmn:powerBasis a owl:DatatypeProperty ; rdfs:domain pkmn:MoveEffect ; rdfs:range xsd:string ; rdfs:label "power basis"@en ;
     skos:definition "What the power of a move depends on: hp, weight, speed, stat_stages, friendship, consecutive_uses or random."@en .
@@ -600,26 +605,24 @@ pkmn:isOverworld a owl:DatatypeProperty ;
     rdfs:range xsd:boolean ;
     rdfs:label "is overworld"@en ;
     skos:definition "Whether the effect applies outside of battle in at least 1 main-series game (Cut clears small trees, Pickup finds items). Absent means a battle effect."@en ;
-    rdfs:comment "An effect node with isOverworld true may have no action edge; overworldEffect or the owner's effect chunks say what it does. A move or ability has 1 node per battle effect and 1 per overworld effect."@en .
+    rdfs:comment "An effect with isOverworld true may have no link that says what it does. overworldEffect or the text on its move or ability says it. Each battle effect and each effect outside of battle of a move or ability is an effect of its own."@en .
 
 pkmn:overworldEffect a owl:DatatypeProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect ) ] ;
     rdfs:range xsd:string ;
     rdfs:label "overworld effect"@en ;
     skos:definition "What an effect outside of battle does, in 1 short sentence (lowers the rate of wild encounters)."@en ;
-    rdfs:comment "Free text until the overworld effects get a closed vocabulary. Only on a node with isOverworld true."@en .
+    rdfs:comment "Free text. Only on an effect with isOverworld true."@en .
 
 #################################################################
 #  Evolution and forms
 #################################################################
 
 pkmn:Evolution a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "Evolution"@en ;
-    skos:definition "A reified evolution: 1 method of a species pair, with the from-species, the to-species and its conditions."@en ;
-    rdfs:comment "Node key: {from}:{to} for the earliest method of a pair, {from}:{to}:gen{n} for a later one, where n is the generation the method starts in."@en .
+    skos:definition "A reified evolution: 1 method of a species pair, with the from-species, the to-species and its conditions."@en .
 
 pkmn:FormChange a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "Form Change"@en ;
-    skos:definition "A reified change from a species to one of its form nodes, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and what it requires, such as the ability that causes it, an item, a move or a species."@en ;
-    rdfs:comment "Node key: {from}:{to} for the earliest method of a pair, {from}:{to}:gen{n} for a later one, where n is the generation the method starts in."@en .
+    skos:definition "A reified change from a species to one of its forms, 1 method of a species pair: its kind, whether the form lasts only for a battle, its trigger, and what it requires, such as the ability that causes it, an item, a move or a species."@en .
 
 pkmn:fromSpecies a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "from species"@en ; skos:definition "The species an evolution or a form change starts from."@en .
 pkmn:toSpecies   a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "to species"@en ; skos:definition "The species or form an evolution or a form change leads to."@en .
@@ -628,23 +631,26 @@ pkmn:requires a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Item pkmn:Move mo:Location pkmn:PokemonSpecies pkmn:Type pkmn:Ability pkmn:MoveFlag pkmn:MoveDamageClass pkmn:StatusCondition pkmn:VolatileCondition pkmn:FieldCondition ) ] ;
     rdfs:label "requires"@en ;
     skos:definition "A named thing that an effect, an evolution or a form change depends on, or a move or item needed to explore a location fully. On an effect, an evolution or a form change, edges with the same role and the same class of target are alternatives, and all other edges must hold together. On a location every edge stands alone."@en ;
-    rdfs:comment "In Neo4j every REQUIRES edge carries role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove (a move needed to reach part of a location), fieldItem (an item needed to reach part of a location), move (the move involved), field (the field, while the condition is active), self (the holder or user), foe (the other Pokémon the effect involves), ally (an ally of the holder or user). The classes of target that count as alternatives are Type, MoveFlag, MoveDamageClass, Move, StatusCondition and VolatileCondition (together, as 1 class), FieldCondition, Ability, Item, PokemonSpecies and Location."@en .
+    skos:scopeNote "Use requires for a named thing that must be there, and trigger for the moment at which the effect happens. An effect that happens when a Fire move hits the holder has trigger on_hit and requires Fire with role move. A named thing that stops the effect is hasException, and a limit that names no such thing is condition."@en ;
+    rdfs:comment "Each link has a role: use, hold, knownMove, knownMoveType, atLocation, partySpecies, partyType, tradedFor, fusesWith, fieldMove (a move needed to reach part of a location), fieldItem (an item needed to reach part of a location), move (the move involved), field (the field, while the condition is active), self (the holder or user), foe (the other Pokémon the effect involves), ally (an ally of the holder or user). The classes of target that count as alternatives are Type, MoveFlag, MoveDamageClass, Move, StatusCondition and VolatileCondition (together, as 1 class), FieldCondition, Ability, Item, PokemonSpecies and Location."@en .
 
 pkmn:hasException a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Item pkmn:Move pkmn:PokemonSpecies pkmn:Type pkmn:Ability pkmn:MoveFlag pkmn:MoveDamageClass pkmn:StatusCondition pkmn:VolatileCondition pkmn:FieldCondition ) ] ;
     rdfs:label "has exception"@en ;
     skos:definition "A named thing that cancels the effect while it is present. Any 1 is enough."@en ;
-    rdfs:comment "In Neo4j every HAS_EXCEPTION edge carries role: move, field, self, foe or ally, as on REQUIRES."@en .
+    skos:scopeNote "Use hasException for a thing whose presence stops an effect that otherwise applies. A thing the effect cannot do without is requires. A rule that ended with a generation is lastValidIn."@en ;
+    rdfs:comment "Each link has a role, as on requires: move, field, self, foe or ally."@en .
 
 pkmn:role a owl:DatatypeProperty ;
     rdfs:range xsd:string ;
     rdfs:label "role"@en ;
     skos:definition "The part the target of a requires or hasException edge plays: whose thing it is."@en ;
-    rdfs:comment "Edge property of pkmn:requires and pkmn:hasException. It has no rdfs:domain because it belongs to the edge and to no class. The shapes (R1) list its values and the target class of each."@en .
+    skos:scopeNote "role says whose thing a requirement or an exception is. Whom the effect acts on is target. An effect on the foe can require something of the holder."@en ;
+    rdfs:comment "It qualifies a requires or hasException link and no class, so it has no domain. The comment of requires lists its values."@en .
 
 pkmn:evolvesTo a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "evolves to"@en ;
-    skos:definition "Shortcut of the Evolution reification for chain traversal."@en .
+    skos:definition "A species that this species evolves into: a shortcut for the 2 species of an Evolution, which holds the method."@en .
 pkmn:hasForm a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:PokemonSpecies ; rdfs:label "has form"@en ;
     skos:definition "A battle-distinct form of a species. How the species reaches the form, if it can, lives on FormChange."@en .
 
@@ -654,15 +660,17 @@ pkmn:formKind a owl:DatatypeProperty ; rdfs:domain pkmn:FormChange ; rdfs:range 
 pkmn:isBattleOnly a owl:DatatypeProperty ; rdfs:domain pkmn:FormChange ; rdfs:range xsd:boolean ; rdfs:label "is battle only"@en ;
     skos:definition "True when the form exists only in battle and reverts at the latest when the battle ends. False only for formKind alternate."@en .
 
-pkmn:evoTrigger a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "evolution trigger"@en ; skos:definition "The event that sets off an evolution method: level, item, trade or friendship (a level-up with high friendship)."@en .
+pkmn:evoTrigger a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "evolution trigger"@en ; skos:definition "The event that sets off an evolution method: level, item, trade or friendship (a level-up with high friendship)."@en ;
+    skos:scopeNote "Only for evolutions. Effects and form changes use trigger."@en .
 pkmn:minLevel   a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "minimum level"@en ; skos:definition "Minimum level of an evolution or an encounter."@en .
 pkmn:timeOfDay  a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "time of day"@en ;
     skos:definition "The time of day an evolution method requires: day, night or dusk."@en .
 pkmn:gender     a owl:DatatypeProperty ; rdfs:domain pkmn:Evolution ; rdfs:range xsd:string  ; rdfs:label "gender"@en ;
-    skos:definition "The gender a Pokemon must have for an evolution method: male or female."@en .
+    skos:definition "The gender a Pokémon must have for an evolution method: male or female."@en .
 pkmn:condition  a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "condition"@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
-    skos:definition "Residual free-text condition of an evolution or an effect: the limit that no trigger, edge, number or closed value holds (a move's power of 60 or less). It never holds an event that has a trigger or a thing that has a node."@en .
+    skos:definition "Residual free-text condition of an evolution or an effect: the limit that no trigger, link, number or closed value holds (a move's power of 60 or less). It never holds an event that has a trigger or a thing that requires or hasException can name."@en ;
+    skos:scopeNote "The last choice, for a limit that trigger, requires, hasException and the HP thresholds cannot state. The circumstances of an encounter are conditions, in the plural."@en .
 
 #################################################################
 #  Species groups
@@ -693,18 +701,21 @@ pkmn:Encounter a owl:Class ; rdfs:subClassOf mo:Concept ; rdfs:label "Encounter"
 pkmn:hasEncounter a owl:ObjectProperty ; rdfs:domain pkmn:PokemonSpecies ; rdfs:range pkmn:Encounter ; rdfs:label "has encounter"@en ;
     skos:definition "Links a species to one of its encounters."@en .
 pkmn:encounterKind a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:string ; rdfs:label "encounter kind"@en ;
-    skos:definition "How an encounter gives the species: wild (caught in the wild, with a wild method or none), raid (caught after a raid battle), static (a fixed encounter with a set number of Pokémon), gift (received from a character), snag (a Shadow Pokémon snagged from its trainer), migration (brought over from an earlier game at a place in this one)."@en .
+    skos:definition "How an encounter gives the species: wild (caught in the wild, with a wild method or none), raid (caught after a raid battle), static (a fixed encounter with a set number of Pokémon), gift (received from a character), snag (a Shadow Pokémon snagged from its trainer), migration (brought over from an earlier game at a place in this one)."@en ;
+    skos:scopeNote "Every encounter has 1 kind, which says how the game gives the species. method is narrower and optional: the action or feature that leads to the encounter, such as surf or horde. static, gift and snag are values of both."@en .
 pkmn:atLocation   a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Encounter pkmn:ItemFind ) ] ; rdfs:range mo:Location ; rdfs:label "at location"@en ;
-    skos:definition "Where an encounter or an item find happens: the location area when one exists, else the location."@en .
+    skos:definition "Where an encounter or an item find happens: the location area when one exists, else the location."@en ;
+    skos:scopeNote "The place of 1 encounter or 1 item find, with its version and method. To link a species or an item to a place directly, use mo:foundIn."@en .
 pkmn:inVersion    a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Encounter pkmn:ItemFind ) ] ; rdfs:range pkmn:Version ; rdfs:label "in version"@en ;
     skos:definition "The game version an encounter or an item find belongs to."@en .
 
 pkmn:conditions a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:string ; rdfs:label "conditions"@en ;
-    skos:definition "Encounter condition value (time-night, season-spring, swarm-yes). Repeated; absent when unconditional."@en .
+    skos:definition "Encounter condition value (time-night, season-spring, swarm-yes). Repeated; absent when unconditional."@en ;
+    skos:scopeNote "Only for encounters. The free-text limit of an evolution or an effect is condition, in the singular."@en .
 pkmn:maxLevel   a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:integer ; rdfs:label "maximum level"@en ;
-    skos:definition "The highest level a Pokemon of an encounter can have."@en .
+    skos:definition "The highest level a Pokémon of an encounter can have."@en .
 pkmn:chance     a owl:DatatypeProperty ; rdfs:domain pkmn:Encounter ; rdfs:range xsd:integer ; rdfs:label "chance"@en ;
     skos:definition "Encounter slot rate in %."@en .
 
 pkmn:isHidden   a owl:DatatypeProperty ; rdfs:range xsd:boolean ; rdfs:label "is hidden"@en ;
-    skos:definition "Whether an item find is hidden (an item the player finds only by searching) or, on a HAS_ABILITY edge, whether the ability slot is the Hidden Ability."@en .
+    skos:definition "Whether an item find is hidden (an item the player finds only by searching) or, on a hasAbility link, whether the ability slot is the Hidden Ability."@en .
