@@ -26,6 +26,7 @@ muon = "muon.cli:main"
 
 [dependency-groups]
 dev = [
+    "jinja2",
     "mypy",
     "pytest",
     "pytest-asyncio",
@@ -53,6 +54,7 @@ follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 asyncio_mode = "auto"
 markers = [
     "integration: needs a live Neo4j",
