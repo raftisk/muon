@@ -9,7 +9,7 @@ end in `finish_run`, which scores the folder against the gold set and writes the
 import asyncio
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -105,6 +105,8 @@ class ProgressSink(Protocol):
     def start(self, total: int) -> None: ...
 
     def advance(self, key: str, state: ExtractionState) -> None: ...
+
+    def announce(self, message: str) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -315,9 +317,9 @@ async def run_direct(
 ) -> RunOutcome:
     """Call the model once per input, at most `concurrency` at a time."""
     collected, items = await collect_pending(context, items, poll_interval)
-    for item in items:
+    if items:
         # A template error raises here, outside the task group that would wrap it.
-        build_messages(context.prepared.slice_text, item)
+        announce_estimate(context, items)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
@@ -371,15 +373,17 @@ def describe_parse_failure(
     return CallFailure(f"invalid draft: {error}")
 
 
-def estimate_run(
-    prepared: PreparedJob,
-    items: Sequence[InputItem],
-    artifacts: Sequence[Artifact],
-) -> Estimate:
-    """Estimate a run from the request text and the stored answers of the job.
+def announce_estimate(context: RunContext, items: Sequence[InputItem]) -> None:
+    context.progress.announce(format_estimate(estimate_run(context, items)))
+
+
+def estimate_run(context: RunContext, items: Sequence[InputItem]) -> Estimate:
+    """Estimate the calls from the request text and the stored answers of the job.
 
     The cost is the mean of the stored costs, and `None` when no answer has one.
     """
+    prepared = context.prepared
+    artifacts = read_artifacts(context.folder)
     schema_length = len(json.dumps(prepared.schema))
     characters = sum(
         schema_length
@@ -413,16 +417,13 @@ def format_estimate(estimate: Estimate) -> str:
 async def run_batch(
     context: RunContext,
     items: Sequence[InputItem],
-    confirm: Callable[[str], bool],
     poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS,
 ) -> RunOutcome:
-    """Submit the inputs as 1 batch after `confirm` accepts the estimate, and collect it."""
+    """Submit the inputs as 1 batch and collect it."""
     collected, items = await collect_pending(context, items, poll_interval)
     if not items:
         return finish_run(context, collected)
-    estimate = estimate_run(context.prepared, items, read_artifacts(context.folder))
-    if not confirm(format_estimate(estimate)):
-        return finish_run(context, collected)
+    announce_estimate(context, items)
     pending = await submit_items(context, items)
     answered = await collect_batch(context, pending, poll_interval)
     return finish_run(context, [*collected, *answered])

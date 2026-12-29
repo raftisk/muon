@@ -121,12 +121,16 @@ class RecordingProgress:
     def __init__(self) -> None:
         self.totals: list[int] = []
         self.states: dict[str, ExtractionState] = {}
+        self.messages: list[str] = []
 
     def start(self, total: int) -> None:
         self.totals.append(total)
 
     def advance(self, key: str, state: ExtractionState) -> None:
         self.states[key] = state
+
+    def announce(self, message: str) -> None:
+        self.messages.append(message)
 
 
 def build_settings(**values: Any) -> ExtractionSettings:

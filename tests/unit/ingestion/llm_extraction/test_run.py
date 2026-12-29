@@ -40,6 +40,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     PROMPT_TOKENS,
     STARTED_AT,
     FakeProvider,
+    RecordingProgress,
     build_answer,
     build_client,
     build_context,
@@ -84,20 +85,18 @@ async def run_as_batch(
     provider: FakeProvider,
     folder: Path,
     prepared: PreparedJob,
-    answers: list[str] | None = None,
+    progress: RecordingProgress | None = None,
     poll_interval: float = NO_WAIT,
     gold: GoldSet | None = None,
     **settings: str,
 ) -> RunOutcome:
-    def accept(estimate: str) -> bool:
-        if answers is not None:
-            answers.append(estimate)
-        return True
-
     async with build_client(provider) as client:
-        context = replace(build_context(client, folder, prepared, **settings), gold=gold)
-        items = select_items(prepared, folder, ())
-        return await run_batch(context, items, accept, poll_interval)
+        context = replace(
+            build_context(client, folder, prepared, **settings),
+            gold=gold,
+            progress=progress or RecordingProgress(),
+        )
+        return await run_batch(context, select_items(prepared, folder, ()), poll_interval)
 
 
 def read_files(folder: Path) -> dict[str, bytes]:
@@ -284,11 +283,12 @@ async def test_a_batch_run_estimates_submits_once_and_stores(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
     provider = FakeProvider()
-    estimates: list[str] = []
+    progress = RecordingProgress()
 
-    outcome = await run_as_batch(provider, tmp_path, prepared, estimates)
+    outcome = await run_as_batch(provider, tmp_path, prepared, progress)
 
-    assert estimates[0].startswith(f"{len(KEYS)} inputs")
+    (estimate,) = progress.messages
+    assert estimate.startswith(f"{len(KEYS)} inputs")
     assert provider.submit_count == 1
     assert [request["custom_id"] for request in provider.submitted_requests] == list(KEYS)
     sent = provider.submitted_requests[0]["body"]["response_format"]
@@ -357,18 +357,17 @@ async def test_a_connection_with_no_batch_api_is_named_and_leaves_no_pending_fil
     assert read_pending(tmp_path) is None
 
 
-async def test_a_declined_estimate_submits_nothing(tmp_path: Path, prepared: PreparedJob) -> None:
-    provider = FakeProvider()
-    async with build_client(provider) as client:
-        context = build_context(client, tmp_path, prepared)
+async def test_a_direct_run_announces_its_estimate_once(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    async with build_client(FakeProvider()) as client:
+        progress = RecordingProgress()
+        context = replace(build_context(client, tmp_path, prepared), progress=progress)
+        await run_direct(context, build_items(), NO_WAIT)
+        await run_direct(context, select_items(prepared, tmp_path, ()), NO_WAIT)
 
-        outcome = await run_batch(context, build_items(), lambda _: False, NO_WAIT)
-
-    assert provider.submit_count == 0
-    assert sum(outcome.summary.states.values()) == 0
-    assert outcome.report_path is None
-    assert list_reports(tmp_path) == []
-    assert read_pending(tmp_path) is None
+    (estimate,) = progress.messages
+    assert estimate.startswith(f"{len(KEYS)} inputs")
 
 
 async def test_a_stopped_batch_run_resumes_with_no_second_submit(
@@ -384,10 +383,10 @@ async def test_a_stopped_batch_run_resumes_with_no_second_submit(
     assert pending is not None
     assert pending.batch_id == BATCH_ID
     assert [item.key for item in pending.inputs] == list(KEYS)
-    estimates: list[str] = []
-    outcome = await run_as_batch(provider, tmp_path, prepared, estimates)
+    progress = RecordingProgress()
+    outcome = await run_as_batch(provider, tmp_path, prepared, progress)
     assert provider.submit_count == 1
-    assert estimates == []
+    assert progress.messages == []
     assert outcome.summary.states["partial"] == len(KEYS)
     assert read_pending(tmp_path) is None
 
@@ -530,10 +529,14 @@ async def test_a_pending_batch_and_direct_inputs_give_1_report(
     assert list_reports(tmp_path) == [outcome.report_path]
 
 
-def test_the_estimate_uses_the_job_default_with_no_stored_answer(prepared: PreparedJob) -> None:
+async def test_the_estimate_uses_the_job_default_with_no_stored_answer(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
     items = build_items()
+    async with build_client(FakeProvider()) as client:
+        context = build_context(client, tmp_path, prepared)
 
-    estimate = estimate_run(prepared, items, ())
+        estimate = estimate_run(context, items)
 
     assert estimate.output_tokens == len(items) * prepared.job.expected_output_tokens
     assert estimate.input_tokens > 0
@@ -547,8 +550,10 @@ async def test_the_estimate_uses_the_mean_of_the_stored_answers(
     answer = build_answer()
     answer["usage"]["cost"] = ANSWER_COST
     outcome = await run(FakeProvider(answers={KEYS[0]: answer}), tmp_path, prepared, (KEYS[0],))
+    async with build_client(FakeProvider()) as client:
+        context = build_context(client, tmp_path, prepared)
 
-    estimate = estimate_run(prepared, build_items()[1:], read_artifacts(tmp_path))
+        estimate = estimate_run(context, build_items()[1:])
 
     assert outcome.summary.cost == ANSWER_COST
 

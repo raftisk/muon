@@ -2,7 +2,7 @@
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
 `muon ingest bulbapedia species|move|ability|item|location`, `muon apply PLAN_DIR`,
-`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan] [--model MODEL]
+`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--plan] [--model MODEL]
 [--reasoning LEVEL]`,
 `muon schema <prefix> [--refresh] [--json]`,
 `muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher] [--model MODEL]
@@ -284,9 +284,11 @@ ASK_TARGET = "question"
 BULBAPEDIA_SOURCE = "bulbapedia"
 POKEAPI_SOURCE = "pokeapi"
 ASK_JSON_INDENT = 2
-CONFIRM_ANSWERS = frozenset({"y", "yes"})
-SUBMIT_QUESTION = "Submit the batch? [y/N] "
-EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
+EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch"
+EXTRACT_RESUME_MESSAGE = (
+    "planning failed, and the answers are stored: run the same command again, and it calls the "
+    "model only for the inputs with no answer"
+)
 NO_ITEMS_MESSAGE = "0 items called"
 NO_GOLD_MESSAGE = "gold: no gold set for this job"
 NO_ENTRIES_LABEL = "none"
@@ -570,7 +572,8 @@ def build_parser() -> argparse.ArgumentParser:
 def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     extract = commands.add_parser(
         EXTRACT_COMMAND,
-        help="run an extraction entry of a universe and store its answers, or plan them",
+        help="call the model for an extraction entry of a universe, store its answers and plan "
+        "them",
     )
     extract.add_argument("universe", help="universe prefix, the folder of its universe.toml")
     extract.add_argument("entry", help="name of an [[extraction]] entry of universe.toml")
@@ -586,16 +589,10 @@ def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentPa
         "--batch", action="store_true", dest="is_batch", help="call through the Batch API"
     )
     extract.add_argument(
-        "--yes",
-        action="store_true",
-        dest="is_confirmed",
-        help="submit the batch without asking",
-    )
-    extract.add_argument(
         "--plan",
         action="store_true",
         dest="should_plan",
-        help="call no model and plan the stored batches",
+        help="call no model and only plan the stored answers",
     )
     add_model_arguments(extract)
 
@@ -1566,11 +1563,6 @@ def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
     return EXIT_SUCCESS
 
 
-def ask_confirmation(display: ExtractDisplay, estimate: str) -> bool:
-    answer = display.prompt(f"{estimate}\n{SUBMIT_QUESTION}")
-    return answer.strip().lower() in CONFIRM_ANSWERS
-
-
 def load_job_gold(settings: Settings, prepared: PreparedJob) -> GoldSet | None:
     job = prepared.job
     path = build_gold_path(settings.universes.universes_dir, job.universe, job.name)
@@ -1595,10 +1587,7 @@ async def run_extract(
             )
             if not arguments.is_batch:
                 return await run_direct(context, items)
-            confirm = (
-                (lambda _: True) if arguments.is_confirmed else partial(ask_confirmation, display)
-            )
-            return await run_batch(context, items, confirm)
+            return await run_batch(context, items)
 
 
 async def run_extract_plan(
@@ -1706,6 +1695,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
 
 
 def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
+    """Call the model for the inputs with no current answer, unless `--plan`, and then plan."""
     failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
     try:
         target = build_extract_target(settings, arguments)
@@ -1713,35 +1703,59 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
         STDOUT.print(f"model: {chosen.model}, reasoning: {chosen.reasoning_label}", soft_wrap=True)
         for path in find_other_pending(target.folder):
             STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
-        if arguments.should_plan:
-            plan = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
-            warn_unmatched_rejections(plan)
-            counts: list[str] = []
-            details = format_extract_plan(plan, PLAN_ROOT)
-        else:
-            gold = load_job_gold(settings, target.prepared)
-            outcome = asyncio.run(run_extract(target, arguments, gold))
-            warn_unmatched_gold(outcome)
-            counts = [*format_extract_report(outcome.summary), *format_extract_score(outcome)]
-            report_line = (
-                NO_ITEMS_MESSAGE
-                if outcome.report_path is None
-                else f"run report: {outcome.report_path}"
-            )
-            details = [report_line]
-    except ValidationError as error:
-        reason = (
-            describe_settings_error(error)
-            if error.title in SETTINGS_PREFIXES
-            else f"invalid settings or job data: {error}"
-        )
-        STDERR.print(f"{failure_prefix} {reason}")
+        STDOUT.print(f"artifact folder: {target.folder}")
+        if not arguments.should_plan:
+            execute_extract_calls(target, arguments, settings)
+    except (ValidationError, *EXTRACT_ERRORS) as error:
+        STDERR.print(f"{failure_prefix} {describe_extract_error(error)}")
         return EXIT_FAILURE
-    except EXTRACT_ERRORS as error:
-        STDERR.print(f"{failure_prefix} {error}")
+    return execute_extract_plan(settings, target, arguments)
+
+
+def describe_extract_error(error: Exception) -> str:
+    if not isinstance(error, ValidationError):
+        return str(error)
+    if error.title in SETTINGS_PREFIXES:
+        return describe_settings_error(error)
+    return f"invalid settings or job data: {error}"
+
+
+def execute_extract_calls(
+    target: ExtractTarget, arguments: argparse.Namespace, settings: Settings
+) -> None:
+    """Run the calls and print their results, so that a failed plan cannot hide them."""
+    gold = load_job_gold(settings, target.prepared)
+    outcome = asyncio.run(run_extract(target, arguments, gold))
+    warn_unmatched_gold(outcome)
+    report_line = (
+        NO_ITEMS_MESSAGE if outcome.report_path is None else f"run report: {outcome.report_path}"
+    )
+    lines = [
+        f"{EXTRACT_COMMAND} {describe_target(arguments)}: calls done",
+        *format_extract_report(outcome.summary),
+        *format_extract_score(outcome),
+        report_line,
+    ]
+    STDOUT.print("\n".join(lines))
+
+
+def execute_extract_plan(
+    settings: Settings, target: ExtractTarget, arguments: argparse.Namespace
+) -> int:
+    failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
+    try:
+        outcome = asyncio.run(run_extract_plan(settings, target, arguments.item_keys))
+    except (ValidationError, *EXTRACT_ERRORS) as error:
+        STDERR.print(f"{failure_prefix} {describe_extract_error(error)}")
+        if not arguments.should_plan:
+            STDERR.print(EXTRACT_RESUME_MESSAGE)
         return EXIT_FAILURE
-    lines = [f"{EXTRACT_COMMAND} {describe_target(arguments)}: done", *counts]
-    STDOUT.print("\n".join([*lines, f"artifact folder: {target.folder}", *details]))
+    warn_unmatched_rejections(outcome)
+    lines = [
+        f"{EXTRACT_COMMAND} {describe_target(arguments)}: planning done",
+        *format_extract_plan(outcome, PLAN_ROOT),
+    ]
+    STDOUT.print("\n".join(lines))
     return EXIT_SUCCESS
 
 
@@ -1837,11 +1851,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command in `argv` and return the process exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
-    if (
-        arguments.command == EXTRACT_COMMAND
-        and arguments.should_plan
-        and (arguments.is_batch or arguments.is_confirmed)
-    ):
+    if arguments.command == EXTRACT_COMMAND and arguments.should_plan and arguments.is_batch:
         parser.error(EXTRACT_PLAN_CONFLICT_MESSAGE)
     if arguments.command == FETCH_COMMAND and arguments.source == POKEAPI_SOURCE:
         if arguments.page_type is not None or arguments.titles or arguments.export_paths:
