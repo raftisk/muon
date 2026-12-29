@@ -176,7 +176,7 @@ Pokemon text and facts come from [Bulbapedia](https://bulbapedia.bulbagarden.net
 
 ## License
 
-The code and the ontology files are released under the [MIT License](LICENSE). The license covers this repository only. Bulbapedia content keeps its own CC BY-NC-SA 2.5 terms. Fetched pages are not committed: the repository holds the page titles and revision ids muon pins, and short wikitext samples in unit tests.
+The code is released under the [MIT License](LICENSE) and the files in `ontology/` under [CC BY 4.0](ontology/LICENSE). Both licenses cover this repository only. Bulbapedia content keeps its own CC BY-NC-SA 2.5 terms. Fetched pages are not committed: the repository holds the page titles and revision ids muon pins, and short wikitext samples in unit tests.
 
 ## Author
 

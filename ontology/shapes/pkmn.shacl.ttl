@@ -8,6 +8,8 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
 
 # Shapes for the pkmn universe, validated against the projection of a Neo4j
 # write transaction. Sections follow ontology/universes/pkmn.ttl. The ttl
@@ -15,9 +17,18 @@
 # have no banner here.
 
 <https://w3id.org/muon/pkmn-shapes> a owl:Ontology ;
-    dcterms:title   "muon: Pokémon SHACL shapes"@en ;
-    owl:versionInfo "0.9.0" ;
-    owl:imports     <https://w3id.org/muon/pkmn> ;
+    owl:versionIRI <https://w3id.org/muon/pkmn-shapes/0.10.0> ;
+    owl:versionInfo "0.10.0" ;
+    owl:imports <https://w3id.org/muon/pkmn> ;
+    dcterms:title "muon: Pokémon SHACL shapes"@en ;
+    dcterms:description "SHACL shapes that check data described with the muon Pokémon extension: required values, value ranges, closed value lists and the links between nodes. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
+    dcterms:creator "Konstantinos Raftis" ;
+    dcterms:created "2026-10-03"^^xsd:date ;
+    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    vann:preferredNamespacePrefix "pkmn-shape" ;
+    vann:preferredNamespaceUri "https://w3id.org/muon/pkmn-shapes#" ;
+    bibo:status <http://purl.org/ontology/bibo/status/draft> ;
     sh:declare [ sh:prefix "pkmn" ; sh:namespace "https://w3id.org/muon/pkmn#"^^xsd:anyURI ] ,
                [ sh:prefix "mo" ; sh:namespace "https://w3id.org/muon/core#"^^xsd:anyURI ] ,
                [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,

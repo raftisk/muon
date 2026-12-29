@@ -3,9 +3,22 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+@prefix bibo: <http://purl.org/ontology/bibo/> .
 
 <https://w3id.org/muon/core> a owl:Ontology ;
-    owl:versionInfo "0.7.1" ;
+    owl:versionIRI <https://w3id.org/muon/core/0.8.0> ;
+    owl:versionInfo "0.8.0" ;
+    dcterms:title "muon: core ontology"@en ;
+    dcterms:description "Shared vocabulary for knowledge graphs of fictional universes. It describes what exists inside a universe, such as agents, locations, objects and events, and the real-world works and creators behind it. Each universe extends it with an ontology of its own."@en ;
+    dcterms:creator "Konstantinos Raftis" ;
+    dcterms:created "2026-07-04"^^xsd:date ;
+    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    vann:preferredNamespacePrefix "mo" ;
+    vann:preferredNamespaceUri "https://w3id.org/muon/core#" ;
+    bibo:status <http://purl.org/ontology/bibo/status/draft> ;
     skos:definition "Universe-agnostic shared vocabulary (mo:) for the muon multi-universe knowledge graph."@en .
 
 #################################################################
@@ -48,7 +61,7 @@ mo:Concept a owl:Class ;
 
 mo:TimePeriod a owl:Class ;
     rdfs:subClassOf mo:Entity ;
-    rdfs:label "TimePeriod"@en ;
+    rdfs:label "Time Period"@en ;
     skos:definition "Any in-universe span of time with distinct beginning and end."@en .
 
 ## 1: Agent subclasses ##
@@ -188,7 +201,7 @@ mo:Chapter a owl:Class ;
 
 mo:TextChunk a owl:Class ;
     rdfs:subClassOf mo:Source ;
-    rdfs:label "TextChunk"@en ;
+    rdfs:label "Text Chunk"@en ;
     skos:definition "A retrieval-sized unit of source text."@en ;
     rdfs:comment "The minimum unit of text that may describe in-universe entities."@en .
 
@@ -242,8 +255,7 @@ mo:affiliatedWith a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Group ;
     rdfs:label "affiliated with"@en ;
-    skos:definition "Association of an agent with a group, without formal membership."@en ;
-    rdfs:comment ""@en .
+    skos:definition "Association of an agent with a group, without formal membership."@en .
 
 mo:parentOf a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
@@ -278,7 +290,7 @@ mo:participatesIn a owl:ObjectProperty ;
 mo:hasSpecies a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Species ;
-    rdfs:label "has Species"@en ;
+    rdfs:label "has species"@en ;
     skos:definition "Species of an agent."@en .
 
 mo:speaks a owl:ObjectProperty ;
@@ -290,7 +302,7 @@ mo:speaks a owl:ObjectProperty ;
 mo:hasPower a owl:ObjectProperty ;
     rdfs:domain mo:Agent ;
     rdfs:range  mo:Power ;
-    rdfs:label "has Power"@en ;
+    rdfs:label "has power"@en ;
     skos:definition "A power possessed by an agent."@en .
 
 ## Properties in the non-diegetic meta plane ##
@@ -329,13 +341,13 @@ mo:fromWork a owl:ObjectProperty ;
 mo:ofUniverse a owl:ObjectProperty ;
     rdfs:domain mo:Source ;
     rdfs:range  mo:Universe ;
-    rdfs:label "of Universe"@en ;
+    rdfs:label "of universe"@en ;
     skos:definition "Associates a source work with the fictional universe it belongs to."@en .
 
 mo:inUniverse a owl:ObjectProperty ;
     rdfs:domain mo:Entity ;
     rdfs:range  mo:Universe ;
-    rdfs:label "in Universe"@en ;
+    rdfs:label "in universe"@en ;
     skos:definition "Associates a diegetic item with the universe it belongs to."@en ;
     rdfs:comment "Also injected as a lowercase namespace label (e.g. :pkmn) in the Neo4j realization."@en .
 
@@ -379,7 +391,7 @@ mo:sourceUrl a owl:DatatypeProperty ;
 mo:extractedBy a owl:DatatypeProperty ;
     rdfs:domain mo:Entity ;
     rdfs:range  xsd:string ;
-    rdfs:label "extractedBy"@en ;
+    rdfs:label "extracted by"@en ;
     skos:definition "The extraction run that produced a node: its job, prompt version and model."@en ;
     rdfs:comment "The value has the format {job}:{prompt version}:{model}."@en .
 

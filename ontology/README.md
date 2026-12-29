@@ -4,10 +4,10 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 
 | File | Namespace | Content |
 | --- | --- | --- |
-| `core/muon.ttl` | `mo:` `https://w3id.org/muon/core#` | Core T-Box, version 0.7.1, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.14.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
+| `core/muon.ttl` | `mo:` `https://w3id.org/muon/core#` | Core T-Box, version 0.8.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.15.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
-| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://w3id.org/muon/pkmn-shapes#` | Pokemon SHACL shapes, version 0.9.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
+| `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://w3id.org/muon/pkmn-shapes#` | Pokemon SHACL shapes, version 0.10.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
 A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/<prefix>.ttl` and declares `owl:imports <https://w3id.org/muon/core>`. Its closed vocabularies go in `individuals/<prefix>.ttl` under the same namespace.
 
@@ -18,7 +18,8 @@ A universe gets a short lowercase prefix (`pkmn`). Its T-Box goes in `universes/
 - `skos:definition` states what a term means. `rdfs:comment` holds modelling notes, such as scope limits and "not to be confused with".
 - `skos:scopeNote` says how a term is used and how it differs from its neighbours, for readers of the ontology. The instructions for the extraction model are in `extraction_notes.toml` of the universe plugin.
 - `xsd:` types every datatype property range.
-- `rdfs:label` is the display name, always tagged `@en`.
+- `rdfs:label` is the display name in readable words, always tagged `@en`, 1 per term. A class uses title case (`Learnset Entry`) and a property lowercase (`base HP`). HP, PP, EV, URL and Pokédex keep their own spelling. `tests/unit/ontology/test_annotations.py` checks these rules.
+- `dcterms:`, `vann:` and `bibo:` describe the ontology itself in its header, see [Versions and deprecation](#versions-and-deprecation).
 
 Individuals are typed by their class only (no `owl:NamedIndividual`). Cardinality and value constraints are not expressed in OWL.
 
@@ -35,6 +36,17 @@ Individuals are typed by their class only (no `owl:NamedIndividual`). Cardinalit
 | Individual | `lowerCamelCase`, class prefix on a name clash | `pkmn:adamant`, `pkmn:eggGroupBug` |
 
 A property shared by unrelated classes declares `rdfs:range` only, with no `rdfs:domain`.
+
+## Versions and deprecation
+
+The header of the core, of each universe T-Box and of each shapes file carries the title, description, creator, created and modified dates, license, version, version IRI, preferred prefix and namespace, and status. Every file has the status draft.
+
+- A change to a file raises `owl:versionInfo`, `owl:versionIRI` and `dcterms:modified` together. The version IRI is the ontology IRI, a slash and the version (`https://w3id.org/muon/pkmn/0.15.0`).
+- After the first release a term is never deleted or renamed. It gets `owl:deprecated true`, and `dcterms:isReplacedBy` points at its replacement when it has one. Its label and definition stay.
+
+## License
+
+The files in this directory are licensed under [CC BY 4.0](LICENSE), not under the MIT license of the code. The pkmn ontology is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company.
 
 ## Core ontology (mo:)
 
