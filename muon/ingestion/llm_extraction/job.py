@@ -132,14 +132,10 @@ class ReferenceIndex(Protocol):
 
 
 class VersionRange(JobModel):
-    """The 2 edges that hold the first and the last version a record applies in.
-
-    `details` are the IRIs of the properties whose change alone makes no new version.
-    """
+    """The 2 edges that hold the first and the last version a record applies in."""
 
     first: str
     last: str
-    details: frozenset[str] = frozenset()
 
 
 class Job(Protocol):

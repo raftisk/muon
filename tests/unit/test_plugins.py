@@ -333,18 +333,6 @@ def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) ->
             EXTRACTION_TOML.replace("link =", 'skip_unknown = ["weight", "weight"]\nlink ='),
             "repeat: weight",
         ),
-        (
-            EXTRACTION_TOML.replace("link =", 'version_details = ["weight"]\nlink ='),
-            "needs version_range",
-        ),
-        (
-            EXTRACTION_TOML.replace(
-                "link =",
-                'version_range = ["since", "until"]\nversion_details = ["weight", "weight"]\n'
-                "link =",
-            ),
-            "version_details repeat: weight",
-        ),
         (EXTRACTION_TOML + '[extraction.edge_values]\ngear = { sort = ["a"] }', "no class lists"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = {}", "is empty"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = { sort = [] }", "has no value"),
