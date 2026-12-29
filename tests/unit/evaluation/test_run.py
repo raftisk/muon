@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,6 +12,7 @@ from muon.agent.events import AnswerFinished, AskEvent, AskResult
 from muon.agent.routing import AgentRuntime
 from muon.config import AgentSettings, ModelChoice, Settings, load_agent_settings
 from muon.evaluation.eval_scores import compare_nodes, score_answer
+from muon.evaluation.owners import READ_END_OWNERS
 from muon.evaluation.questions import EvalError, EvalSet, load_eval_sets, select_questions
 from muon.evaluation.run import (
     GOLD_STEP,
@@ -24,7 +25,7 @@ from muon.evaluation.run import (
     summarize_sets,
     write_run,
 )
-from muon.graph import GraphConnectionError
+from muon.graph import GraphConnectionError, GraphQueryError
 from muon.llm.client import ModelCallError
 from muon.plugins import UniverseRegistry, discover_universes
 from tests.fixtures.toy_ontology import TOY_UNIVERSE, copy_toy_ontology
@@ -38,8 +39,10 @@ from tests.unit.evaluation.fakes import (
     RETRIEVE_TOKENS,
     WIDGET_QUERY,
     build_ask_result,
+    build_chunk_key,
     build_eval_client,
     build_evidence,
+    build_owner_row,
     build_question_toml,
     build_widget_node,
 )
@@ -231,6 +234,32 @@ async def test_a_lost_connection_keeps_the_finished_questions(tmp_path: Path) ->
 
     assert [record.question_id for record in run.records] == ["Q01"]
     assert run.stop == "Q02: Neo4j is down"
+
+
+async def test_a_cited_chunk_scores_as_the_entity_it_describes(tmp_path: Path) -> None:
+    setup = build_setup(tmp_path)
+    setup.client.answers[READ_END_OWNERS] = lambda parameters: [build_owner_row("c1", "b")]
+    result = build_ask_result(cited_widget_ids=["a"], cited_keys=[build_chunk_key("c1")])
+
+    run = await run_with(setup, build_outcomes(Q01=result))
+
+    score = run.records[0].score
+    assert score is not None
+    assert (score.precision, score.recall) == (1.0, 1.0)
+
+
+async def test_a_failed_owner_read_keeps_the_finished_questions(tmp_path: Path) -> None:
+    def fail(parameters: Mapping[str, Any]) -> list[dict[str, Any]]:
+        raise GraphQueryError("no such label")
+
+    setup = build_setup(tmp_path)
+    setup.client.answers[READ_END_OWNERS] = fail
+    result = build_ask_result(cited_keys=[build_chunk_key("c1")])
+
+    run = await run_with(setup, build_outcomes(Q02=result))
+
+    assert [record.question_id for record in run.records] == ["Q01"]
+    assert run.stop == "Q02: no such label"
 
 
 async def test_on_result_fires_once_per_question(tmp_path: Path) -> None:

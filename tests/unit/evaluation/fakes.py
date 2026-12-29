@@ -31,6 +31,7 @@ EVALS_FILE_NAME = "evals.toml"
 EVAL_SET_NAME = "general"
 WIDGET_QUERY = "MATCH (w:ToyWidget:muontoy) RETURN w"
 WIDGET_LABEL = "ToyWidget"
+CHUNK_LABEL = "TextChunk"
 RETRIEVE_TOKENS = (100, 20)
 GENERATE_TOKENS = (50, 10)
 TOTAL_LATENCY_SECONDS = 2.5
@@ -52,6 +53,20 @@ def build_question_toml(question_id: str, **fields: str) -> str:
 
 def build_widget_key(widget_id: str) -> NodeKey:
     return NodeKey(label=WIDGET_LABEL, id=widget_id)
+
+
+def build_chunk_key(chunk_id: str) -> NodeKey:
+    return NodeKey(label=CHUNK_LABEL, id=chunk_id)
+
+
+def build_owner_row(node_id: str, owner_id: str | None) -> dict[str, Any]:
+    """1 row of an owner query, with a widget as the owner or none."""
+    return {
+        "id": node_id,
+        "owner_labels": None if owner_id is None else [*WIDGET_SET],
+        "owner_id": owner_id,
+        "owner_name": owner_id,
+    }
 
 
 def build_widget_node(widget_id: str) -> GraphNode:
@@ -84,13 +99,15 @@ def build_ask_result(
     items: Sequence[Evidence] = (),
     warnings: Sequence[str] = (),
     resolved_names: Sequence[ResolvedName] = (),
+    cited_keys: Sequence[NodeKey] = (),
 ) -> AskResult:
-    """An answer that cites the given widgets and tables, with the given evidence and warnings.
+    """An answer that cites the given widgets, other nodes and tables, with the given evidence
+    and warnings.
 
     The stats hold 1 tool call, 1 `run_cypher` call and the token constants above.
     """
     cited = CitedHandles(
-        node_keys=tuple(build_widget_key(widget_id) for widget_id in cited_widget_ids),
+        node_keys=(*(build_widget_key(widget_id) for widget_id in cited_widget_ids), *cited_keys),
         table_ids=tuple(table_evidence_ids),
         sources=(),
         warnings=tuple(warnings),
