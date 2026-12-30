@@ -254,6 +254,30 @@ def test_repeated_key_class_raises(universes_dir: Path, ontology_dir: Path) -> N
         discover_universes(universes_dir, ontology_dir)
 
 
+@pytest.mark.parametrize(
+    ("line", "cause"),
+    [
+        ('skip_name_lookup = ["toyGadget"]', "does not match"),
+        ('skip_name_lookup = ["ToyGadget", "ToyGadget"]', "repeat: ToyGadget"),
+    ],
+)
+def test_a_bad_skipped_class_raises(
+    universes_dir: Path, ontology_dir: Path, line: str, cause: str
+) -> None:
+    folder = write_toy_plugin(universes_dir)
+    manifest = folder / MANIFEST_FILE_NAME
+    manifest.write_text(f"{line}\n{manifest.read_text(encoding='utf-8')}", encoding="utf-8")
+
+    with pytest.raises(UniverseError, match=cause):
+        discover_universes(universes_dir, ontology_dir)
+
+
+def test_pkmn_plugin_keeps_its_effects_out_of_the_name_lookup() -> None:
+    manifest = discover_universes(DEFAULT_UNIVERSES_DIR, DEFAULT_ONTOLOGY_DIR).get("pkmn").manifest
+
+    assert manifest.skip_name_lookup == ("AbilityEffect", "MoveEffect", "ItemEffect")
+
+
 def test_pkmn_plugin_names_its_key_classes() -> None:
     manifest = discover_universes(DEFAULT_UNIVERSES_DIR, DEFAULT_ONTOLOGY_DIR).get("pkmn").manifest
 

@@ -47,6 +47,7 @@ LOOK_UP_NAMES = """
 UNWIND $queries AS query
 CALL db.index.fulltext.queryNodes($index, query.text) YIELD node, score
 WHERE $universe IN labels(node) AND score >= $min_score
+  AND none(label IN labels(node) WHERE label IN $skipped_labels)
 WITH query.position AS position, node, score
 ORDER BY position, score DESC
 WITH position, collect({node: node, score: score})[0..$fetch_limit] AS hits
@@ -193,6 +194,13 @@ async def check_name_index(client: GraphClient, cause: GraphQueryError) -> None:
         ) from cause
 
 
+def list_skipped_labels(scope: UniverseScope) -> list[str]:
+    """Return the labels of the classes that the plugin keeps out of the name lookup."""
+    names = scope.plugin.manifest.skip_name_lookup
+    iris = scope.materializer.resolve_class_names(names, "Skipped class")
+    return sorted(scope.materializer.map_class_label(iri) for iri in iris)
+
+
 async def look_up_names(
     mentions: Sequence[NameMention], scope: UniverseScope, client: GraphClient
 ) -> list[ResolvedName]:
@@ -212,6 +220,7 @@ async def look_up_names(
             "queries": queries,
             "index": NAME_INDEX,
             "universe": scope.universe_label,
+            "skipped_labels": list_skipped_labels(scope),
             "min_score": MIN_NAME_SCORE,
             "fetch_limit": FETCH_LIMIT,
         }

@@ -17,7 +17,7 @@ PLUGIN = discover_universes(DEFAULT_UNIVERSES_DIR, DEFAULT_ONTOLOGY_DIR).get("pk
 GENERAL_SET, NAME_RESOLUTION_SET, EFFECTS_SET = load_eval_sets(PLUGIN, [])
 QUESTIONS = GENERAL_SET.questions
 NAME_RESOLUTION_COUNT = 8
-EFFECTS_COUNT = 8
+EFFECTS_COUNT = 10
 EMPTY_GOLD_IDS = frozenset({"N08"})
 
 
@@ -77,7 +77,7 @@ class TestEachNameResolutionQuestion:
         assert question.has_empty_gold == (question.id in EMPTY_GOLD_IDS)
 
 
-def test_the_effects_set_holds_8_questions_in_id_order() -> None:
+def test_the_effects_set_holds_10_questions_in_id_order() -> None:
     expected = [f"E{number:02d}" for number in range(1, EFFECTS_COUNT + 1)]
 
     assert [question.id for question in EFFECTS_SET.questions] == expected

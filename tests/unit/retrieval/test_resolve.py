@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -315,3 +316,14 @@ def test_the_block_lists_each_name_with_its_candidates_and_scores() -> None:
 
 def test_no_names_render_an_empty_block() -> None:
     assert render_resolved_names([]) == ""
+
+
+async def test_the_lookup_leaves_out_the_skipped_classes(scope: UniverseScope) -> None:
+    sent: list[Any] = []
+    client = QueryGraphClient({LOOK_UP_NAMES: lambda parameters: sent.append(parameters) or []})
+    manifest = scope.plugin.manifest.model_copy(update={"skip_name_lookup": ("ToyGadget",)})
+    skipping = replace(scope, plugin=replace(scope.plugin, manifest=manifest))
+
+    await look_up_names([NameMention(mention="Widget", label="")], skipping, client)  # type: ignore[arg-type]
+
+    assert sent[0]["skipped_labels"] == ["ToyGadget"]

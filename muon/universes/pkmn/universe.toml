@@ -6,6 +6,8 @@ namespace = "https://w3id.org/muon/pkmn#"
 shapes_namespace = "https://w3id.org/muon/pkmn-shapes#"
 attribution = "Text from Bulbapedia (https://bulbapedia.bulbagarden.net), licensed under CC BY-NC-SA 2.5."
 key_classes = ["Item", "Location"]
+# An effect name starts with the name of its subject, so it would crowd out the subject.
+skip_name_lookup = ["AbilityEffect", "MoveEffect", "ItemEffect"]
 
 [evals]
 general = "evals/general.toml"

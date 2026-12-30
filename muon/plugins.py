@@ -12,7 +12,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from muon.files import TEXT_ENCODING
 from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ontology_paths
@@ -22,7 +30,7 @@ NOTES_FIELD = "notes"
 EXTRACTION_NOTES_FIELD = "extraction_notes"
 EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
-KEY_CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 REJECTED_DIR_NAME = "rejected"
 REJECTED_SUFFIX = ".toml"
 IGNORED_FOLDER_NAMES = frozenset({"__pycache__"})
@@ -64,9 +72,9 @@ class ArtifactManifest(BaseModel):
     @classmethod
     def check_properties(cls, properties: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
         for class_name, names in properties.items():
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(class_name):
+            if not CLASS_NAME_PATTERN.fullmatch(class_name):
                 raise ValueError(
-                    f"artifact class {class_name!r} does not match {KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"artifact class {class_name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
             repeated = sorted({name for name in names if names.count(name) > 1})
             if repeated:
@@ -151,10 +159,9 @@ class ExtractionEntry(BaseModel):
     @classmethod
     def check_classes(cls, classes: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
         for class_name, names in classes.items():
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(class_name):
+            if not CLASS_NAME_PATTERN.fullmatch(class_name):
                 raise ValueError(
-                    f"extraction class {class_name!r} does not match "
-                    f"{KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"extraction class {class_name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
             if not names:
                 raise ValueError(f"extraction class {class_name!r} has no field")
@@ -208,9 +215,10 @@ class UniverseManifest(BaseModel):
     `namespace` and `shapes_namespace` are the IRI prefixes of the universe T-Box and its
     shapes; both end with `#` or `/`. `projection` maps edge properties to sub-properties
     for the Validator. `key_classes` lists the local names of the classes whose label keys
-    a node by `id` for the whole class family below them. `artifact` lists the node
-    properties that answer artifacts keep, per class. `extraction` lists the kinds of fact
-    a model extracts, each with its own name.
+    a node by `id` for the whole class family below them. `skip_name_lookup` lists the local
+    names of the classes whose nodes the name lookup of a question leaves out. `artifact`
+    lists the node properties that answer artifacts keep, per class. `extraction` lists the
+    kinds of fact a model extracts, each with its own name.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -225,6 +233,7 @@ class UniverseManifest(BaseModel):
     evals: dict[str, str] | None = None
     projection: tuple[ProjectionEntry, ...] = ()
     key_classes: tuple[str, ...] = ()
+    skip_name_lookup: tuple[str, ...] = ()
     artifact: ArtifactManifest = ArtifactManifest()
     extraction: tuple[ExtractionEntry, ...] = ()
 
@@ -235,18 +244,18 @@ class UniverseManifest(BaseModel):
             raise ValueError(f"namespace {namespace!r} must end with '#' or '/'")
         return namespace
 
-    @field_validator("key_classes")
+    @field_validator("key_classes", "skip_name_lookup")
     @classmethod
-    def check_key_classes(cls, key_classes: tuple[str, ...]) -> tuple[str, ...]:
-        for name in key_classes:
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(name):
+    def check_class_names(cls, names: tuple[str, ...], info: ValidationInfo) -> tuple[str, ...]:
+        for name in names:
+            if not CLASS_NAME_PATTERN.fullmatch(name):
                 raise ValueError(
-                    f"key class {name!r} does not match {KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"{info.field_name}: {name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
-        repeated = sorted({name for name in key_classes if key_classes.count(name) > 1})
+        repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
-            raise ValueError(f"key classes repeat: {', '.join(repeated)}")
-        return key_classes
+            raise ValueError(f"{info.field_name} repeat: {', '.join(repeated)}")
+        return names
 
     @field_validator("extraction")
     @classmethod

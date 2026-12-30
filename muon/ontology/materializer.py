@@ -36,15 +36,19 @@ class LabelMaterializer:
         self.model = model
         self.key_class_iris = self.resolve_key_classes(key_classes)
 
-    def resolve_key_classes(self, key_classes: Collection[str]) -> frozenset[str]:
+    def resolve_class_names(self, names: Collection[str], role: str) -> frozenset[str]:
+        """Return the IRIs of the classes with these local names. `role` names the list in
+        the `OntologyError` of an unknown name."""
         iris_by_name = {extract_local_name(iri): iri for iri in self.model.classes}
-        resolved: set[str] = set()
-        for name in sorted(key_classes):
-            if name not in iris_by_name:
-                raise OntologyError(
-                    f"Key class {name!r} is not a class of the {self.model.universe} model"
-                )
-            resolved.add(iris_by_name[name])
+        unknown = sorted(set(names) - iris_by_name.keys())
+        if unknown:
+            raise OntologyError(
+                f"{role} {unknown[0]!r} is not a class of the {self.model.universe} model"
+            )
+        return frozenset(iris_by_name[name] for name in names)
+
+    def resolve_key_classes(self, key_classes: Collection[str]) -> frozenset[str]:
+        resolved = self.resolve_class_names(key_classes, "Key class")
         for iri in sorted(resolved):
             nested = sorted(self.model.ancestors[iri] & resolved)
             if nested:
@@ -52,7 +56,7 @@ class LabelMaterializer:
                     f"Key class {extract_local_name(iri)!r} has the key class "
                     f"{extract_local_name(nested[0])!r} as an ancestor"
                 )
-        return frozenset(resolved)
+        return resolved
 
     @property
     def universe_label(self) -> str:
