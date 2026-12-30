@@ -429,6 +429,31 @@ def test_different_names_stay(draft_model: type[BaseModel], prepared: PreparedJo
     assert [record.node.name for record in mapped.records] == ["Feebas: first", "Feebas: second"]
 
 
+@pytest.mark.parametrize("can_skip", [True, False])
+def test_a_target_listed_twice(
+    draft_model: type[BaseModel], prepared: PreparedJob, can_skip: bool
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [
+        {"target": {"name": "Prism Scale"}, "role": role} for role in ("hold", "self", "foe")
+    ]
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared) if can_skip else prepared, answer)
+
+    roles = [
+        edge.properties["role"]
+        for record in mapped.records
+        for edge in record.edges
+        if edge.property_iri == REQUIRES
+    ]
+    assert roles == (["hold"] if can_skip else [])
+    causes = [note.cause for note in mapped.notes]
+    if can_skip:
+        assert causes == ["the record lists this target twice, link left out"] * 2
+    else:
+        assert causes == ["the record lists this target twice"]
+
+
 ABILITY_EFFECT = PKMN + "AbilityEffect"
 EFFECT_DECIMALS = ("powerMultiplier", "hpChange")
 

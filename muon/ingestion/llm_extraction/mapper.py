@@ -7,7 +7,8 @@ against the shapes (`ShapeChecker`). The id comes after the inherited facts and 
 a null field and its inherited value give 1 id. A record that fails a step is dropped with a
 note. Decimals arrive as written text and leave as numbers. The node name is the subject and
 the name of the model, and `name_records` makes equal names distinct. A target that names no
-node costs only its link on an edge that allows it. `decide_state` names the outcome.
+node, or a target listed twice, costs only its link on an edge that allows it. `decide_state`
+names the outcome.
 """
 
 from collections import Counter
@@ -79,6 +80,7 @@ REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_I
 
 
 LEFT_OUT_SUFFIX = ", link left out"
+REPEATED_CAUSE = "the record lists this target twice"
 MAX_DESCRIPTION_LENGTH = 120  # characters of the part the model writes
 NAMED_BY_ID_SUFFIX = ", the record is named by its id"
 
@@ -231,8 +233,17 @@ class RecordMapper:
                     )
                     continue
                 if any(is_same_edge(link, earlier) for earlier in links):
-                    cause = "the record lists this target twice"
-                    raise build_drop(class_term.name, edge.name, target.id, cause)
+                    if not edge.can_skip_unknown:
+                        raise build_drop(class_term.name, edge.name, target.id, REPEATED_CAUSE)
+                    left_out.append(
+                        MapNote(
+                            class_name=class_term.name,
+                            field=edge.name,
+                            value=target.id,
+                            cause=REPEATED_CAUSE + LEFT_OUT_SUFFIX,
+                        )
+                    )
+                    continue
                 links.append(link)
                 self.nodes[target.node_ref] = target
         name, name_notes = read_description(
