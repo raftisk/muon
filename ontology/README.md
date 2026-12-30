@@ -5,7 +5,7 @@ This directory holds the schema of the muon knowledge graph as RDF/OWL Turtle. T
 | File | Namespace | Content |
 | --- | --- | --- |
 | `core/muon.ttl` | `mo:` `https://w3id.org/muon/core#` | Core T-Box, version 0.8.0, shared by every universe. 34 classes, 21 object properties, 8 datatype properties |
-| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.15.0. Imports the core. 39 classes, 51 object properties, 75 datatype properties |
+| `universes/pkmn.ttl` | `pkmn:` `https://w3id.org/muon/pkmn#` | Pokemon T-Box, version 0.16.0. Imports the core. 39 classes, 52 object properties, 75 datatype properties |
 | `individuals/pkmn.ttl` | `pkmn:` | Pokemon A-Box: 251 enumerable individuals in 20 classes |
 | `shapes/pkmn.shacl.ttl` | `pkmn-shape:` `https://w3id.org/muon/pkmn-shapes#` | Pokemon SHACL shapes, version 0.10.0. Imports the pkmn T-Box. 43 rules, listed in [Shapes](#shapes) |
 
@@ -41,7 +41,7 @@ A property shared by unrelated classes declares `rdfs:range` only, with no `rdfs
 
 The header of the core, of each universe T-Box and of each shapes file carries the title, description, creator, created and modified dates, license, version, version IRI, preferred prefix and namespace, and status. Every file has the status draft.
 
-- A change to a file raises `owl:versionInfo`, `owl:versionIRI` and `dcterms:modified` together. The version IRI is the ontology IRI, a slash and the version (`https://w3id.org/muon/pkmn/0.15.0`).
+- A change to a file raises `owl:versionInfo`, `owl:versionIRI` and `dcterms:modified` together. The version IRI is the ontology IRI, a slash and the version (`https://w3id.org/muon/pkmn/0.16.0`).
 - After the first release a term is never deleted or renamed. It gets `owl:deprecated true`, and `dcterms:isReplacedBy` points at its replacement when it has one. Its label and definition stay.
 
 ## Release
@@ -170,6 +170,8 @@ The pkmn ontology models species and game mechanics. It holds no individual Poke
 
 Moves, abilities and items share 1 effect model. `hasEffect` links the owner to reified `MoveEffect`, `AbilityEffect` or `ItemEffect` nodes, one node per effect.
 
+`validIn` (`VALID_IN`) links an effect to each generation it holds in, 1 edge per generation, with or without a gap. An effect has no `introducedIn` and no `lastValidIn`: `introducedIn` is the debut of an entity. `inVersionGroup` on an effect limits it to the games of the version groups it names, and an effect with none holds in every game of its generations. An effect that is current has `VALID_IN` to the generation with the highest `sequenceNumber`.
+
 Action edges say what the effect does:
 
 - `inflictsCondition`, `curesCondition`, `blocksCondition` (status, volatile or weather)
@@ -217,7 +219,7 @@ The A-Box holds 45 condition edges: 15 `immuneTo` (Fire to Burn, Ice to Freeze, 
 - `FormChange` reifies 1 method by which a species reaches a form: `fromSpecies`, `toSpecies`, `requires`, `trigger`, `hpBelowThreshold`, `hpAboveThreshold`, `formKind` (alternate, battle, mega, primal, ultra_burst, gigantamax, terastal) and `isBattleOnly`.
 - `requires` points at an Item, Move, Location, PokemonSpecies, Type or Ability. An `Evolution` or `FormChange` also takes the roles `field` (to a FieldCondition) and `self` (to an Ability, StatusCondition or VolatileCondition). A held item keeps `hold` and a known move keeps `knownMove`.
 - A species pair holds 1 node per method. The earliest method is keyed `{from id}:{to id}`, and a method that starts in a later generation is keyed `{from id}:{to id}:gen{n}`, with `n` that generation.
-- Every method has `introducedIn`, the first generation in which it applied. A method that ended also has `lastValidIn` (`LAST_VALID_IN`), the last generation, inclusive. `MoveEffect`, `AbilityEffect` and `ItemEffect` nodes take the same 2 edges. A query for current facts filters on `WHERE NOT (e)-[:LAST_VALID_IN]->()`.
+- Every method has `introducedIn`, the first generation in which it applied. A method that ended also has `lastValidIn` (`LAST_VALID_IN`), the last generation, inclusive. A query for current methods filters on `WHERE NOT (e)-[:LAST_VALID_IN]->()`. Effects use `validIn` instead, see [Effects](#effects).
 
 ### Items
 
@@ -264,7 +266,7 @@ Every shape carries `pkmn-shape:scope`, the classes it checks, or `pkmn-shape:Al
 The shapes check a projection of the batch, not the Neo4j data:
 
 - The node key `id` becomes `pkmn:id` and `name` becomes `rdfs:label`. Neither is declared in the ttl.
-- A stub that names an A-Box individual also carries that individual's datatype properties, so G3 can compare `sequenceNumber`. The batch itself keeps the stub with `name` only.
+- A stub that names an A-Box individual also carries that individual's datatype properties, so G3 can compare `sequenceNumber`. A stub that names an A-Box individual with `mo:partOf` also carries those edges, so a shape can read the generation of a version group. The batch itself keeps the stub with `name` only and has neither.
 - Each label becomes an `rdf:type`, and the T-Box subclass closure resolves `sh:class`.
 - An edge property that the `[[projection]]` table of `universe.toml` maps replaces the edge's property: `HAS_TYPE {slot:1}` becomes `pkmn:primaryType` and `{slot:2}` becomes `pkmn:secondaryType`, with no reified node. The table has `property`, `edge_property` and `values`, and the manifest also holds `namespace` and `shapes_namespace`.
 - An edge with properties (`REQUIRES {role}`, `YIELDS_EV {amount}`) becomes a reified edge node with `rdf:subject`, `rdf:predicate`, `rdf:object` and the edge properties.

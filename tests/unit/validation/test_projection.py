@@ -14,6 +14,8 @@ REQUIRES = PKMN + "requires"
 GENERATION = PKMN + "Generation"
 MOVE_EFFECT = PKMN + "MoveEffect"
 SEQUENCE_NUMBER = URIRef(MO + "sequenceNumber")
+PART_OF = URIRef(MO + "partOf")
+VERSION_GROUP = PKMN + "VersionGroup"
 NODE_BASE = PKMN + "node/"
 
 
@@ -155,3 +157,28 @@ def test_stub_without_an_abox_match_gets_no_properties(
     projected = project_batch(build_test_batch([MOVE_EFFECT], [generation]), pkmn_model, pkmn_rules)
 
     assert list(projected.graph.subject_objects(SEQUENCE_NUMBER)) == []
+
+
+def test_a_game_stub_carries_its_generation(
+    pkmn_model: OntologyModel, pkmn_rules: ProjectionRules
+) -> None:
+    games = build_node(VERSION_GROUP, "heartgold-soulsilver")
+
+    projected = project_batch(build_test_batch([MOVE_EFFECT], [games]), pkmn_model, pkmn_rules)
+
+    term = URIRef(NODE_BASE + "VersionGroup/heartgold-soulsilver")
+    generation = URIRef(NODE_BASE + "Generation/generation-iv")
+    assert list(projected.graph.objects(term, PART_OF)) == [generation]
+
+
+def test_a_type_stub_gets_no_chart_edge(
+    pkmn_model: OntologyModel, pkmn_rules: ProjectionRules
+) -> None:
+    fire = build_node(TYPE, "fire")
+
+    projected = project_batch(build_test_batch([MOVE_EFFECT], [fire]), pkmn_model, pkmn_rules)
+
+    term = URIRef(NODE_BASE + "Type/fire")
+    predicates = set(projected.graph.predicates(term))
+    assert not {URIRef(PKMN + "superEffectiveAgainst"), PART_OF} & predicates
+    assert {str(end) for end in projected.graph.objects(term)} - {TYPE} <= {"fire"}

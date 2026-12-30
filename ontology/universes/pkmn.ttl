@@ -9,14 +9,14 @@
 @prefix bibo: <http://purl.org/ontology/bibo/> .
 
 <https://w3id.org/muon/pkmn> a owl:Ontology ;
-    owl:versionIRI <https://w3id.org/muon/pkmn/0.15.0> ;
-    owl:versionInfo "0.15.0" ;
+    owl:versionIRI <https://w3id.org/muon/pkmn/0.16.0> ;
+    owl:versionInfo "0.16.0" ;
     owl:imports <https://w3id.org/muon/core> ;
     dcterms:title "muon: Pokémon extension"@en ;
     dcterms:description "Extension of the muon core ontology for the Pokémon main series games. It covers species, types, moves, abilities, items, evolutions and forms, learnsets, battle effects and encounters. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
     dcterms:creator "Konstantinos Raftis" ;
     dcterms:created "2026-07-26"^^xsd:date ;
-    dcterms:modified "2026-12-29"^^xsd:date ;
+    dcterms:modified "2026-12-30"^^xsd:date ;
     dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
     vann:preferredNamespacePrefix "pkmn" ;
     vann:preferredNamespaceUri "https://w3id.org/muon/pkmn#" ;
@@ -474,13 +474,20 @@ pkmn:GenerationMechanic a owl:Class ; rdfs:subClassOf mo:Meta ; rdfs:label "Gene
 pkmn:introducedIn a owl:ObjectProperty ;
     rdfs:range pkmn:Generation ;
     rdfs:label "introduced in"@en ;
-    skos:definition "The generation a species, move, ability, item, location, flavor, mechanic, region, type, nature, terrain, egg group, entry hazard, status condition or weather debuted in, or the first generation in which an effect, an evolution method or a form change method applied."@en .
+    skos:definition "The generation a species, move, ability, item, location, flavor, mechanic, region, type, nature, terrain, egg group, entry hazard, status condition or weather debuted in, or the first generation in which an evolution method or a form change method applied."@en .
 
 pkmn:lastValidIn a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect pkmn:Evolution pkmn:FormChange ) ] ;
     rdfs:range pkmn:Generation ;
     rdfs:label "last valid in"@en ;
     skos:definition "The last generation in which an effect, an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en .
+
+pkmn:validIn a owl:ObjectProperty ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
+    rdfs:range pkmn:Generation ;
+    rdfs:label "valid in"@en ;
+    skos:definition "A generation in which an effect holds as stated."@en ;
+    skos:scopeNote "1 edge per generation the effect holds in, with or without a gap between them. introducedIn is the debut of an entity and no effect has it. inVersionGroup limits an effect to some games of these generations."@en .
 
 #################################################################
 #  Moves: flags, effects, learnset
@@ -535,7 +542,7 @@ pkmn:canLearn a owl:ObjectProperty ;
 pkmn:inVersionGroup a owl:ObjectProperty ;
     rdfs:range  pkmn:VersionGroup ;
     rdfs:label  "in version group"@en ;
-    skos:definition "The version group a learnset entry or a machine belongs to."@en .
+    skos:definition "The version group a learnset entry or a machine belongs to, or a version group that an effect is limited to. An effect with none holds in every game of its generations."@en .
 
 pkmn:viaMachine a owl:ObjectProperty ;
     rdfs:domain pkmn:LearnsetEntry ;
@@ -639,7 +646,7 @@ pkmn:hasException a owl:ObjectProperty ;
     rdfs:range [ a owl:Class ; owl:unionOf ( pkmn:Item pkmn:Move pkmn:PokemonSpecies pkmn:Type pkmn:Ability pkmn:MoveFlag pkmn:MoveDamageClass pkmn:StatusCondition pkmn:VolatileCondition pkmn:FieldCondition ) ] ;
     rdfs:label "has exception"@en ;
     skos:definition "A named thing that cancels the effect while it is present. Any 1 is enough."@en ;
-    skos:scopeNote "Use hasException for a thing whose presence stops an effect that otherwise applies. A thing the effect cannot do without is requires. A rule that ended with a generation is lastValidIn."@en ;
+    skos:scopeNote "Use hasException for a thing whose presence stops an effect that otherwise applies. A thing the effect cannot do without is requires. A rule that holds in some generations only is stated with validIn."@en ;
     rdfs:comment "Each link has a role, as on requires: move, field, self, foe or ally."@en .
 
 pkmn:role a owl:DatatypeProperty ;
