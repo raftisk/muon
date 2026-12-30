@@ -23,6 +23,7 @@ from muon.ingestion.llm_extraction.job import (
 )
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
+    KEPT_ONCE_CAUSE,
     MAX_DESCRIPTION_LENGTH,
     DroppedRecordError,
     ExtractionState,
@@ -399,7 +400,24 @@ def test_different_names_stay(draft_model: type[BaseModel], prepared: PreparedJo
 
 
 @pytest.mark.parametrize("can_skip", [True, False])
-def test_a_target_listed_twice(
+def test_an_identical_link_is_kept_once(
+    draft_model: type[BaseModel], prepared: PreparedJob, can_skip: bool
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] *= 3
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared) if can_skip else prepared, answer)
+
+    (record,) = mapped.records
+    assert [edge.end.id for edge in record.edges if edge.property_iri == REQUIRES] == [
+        "prism-scale"
+    ]
+    (note,) = mapped.notes
+    assert (note.field, note.value, note.cause) == ("requires", "prism-scale", KEPT_ONCE_CAUSE)
+
+
+@pytest.mark.parametrize("can_skip", [True, False])
+def test_a_target_listed_twice_with_different_values(
     draft_model: type[BaseModel], prepared: PreparedJob, can_skip: bool
 ) -> None:
     answer = copy.deepcopy(WORKED_EXAMPLE)

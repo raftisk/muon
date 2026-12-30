@@ -31,7 +31,8 @@ class EdgeSlice(JobModel):
     property_iri: str
     edge_properties: tuple[str, ...] = ()
     property_values: Mapping[str, tuple[str, ...]] = {}
-    # A target that names no node, or is listed twice, loses its link and the record stays.
+    # A target that names no node, or is listed twice with different values, loses its link and
+    # the record stays.
     can_skip_unknown: bool = False
 
 

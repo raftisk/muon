@@ -104,8 +104,8 @@ class ExtractionEntry(BaseModel):
     the versions it holds in. `classes` maps a class to the fields the model may fill.
     `edge_values` maps an edge to the properties it carries and the values the model may give
     each. `skip_unknown` names the edges that leave out a target with no node, or listed
-    twice, and keep the record. `detail_fields` names the fields that only detail a fact,
-    which the run report compares records by.
+    twice with different values, and keep the record. `detail_fields` names the fields that
+    only detail a fact, which the run report compares records by.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

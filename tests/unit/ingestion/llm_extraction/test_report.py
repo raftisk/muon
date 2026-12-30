@@ -8,7 +8,11 @@ import pytest
 from muon.ingestion.batch import EdgeRecord, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.gold import GoldBar, GoldScore, load_gold_set, score_gold
 from muon.ingestion.llm_extraction.job import MapNote, MappedRecord
-from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
+from muon.ingestion.llm_extraction.mapper import (
+    EXTRACTED_BY,
+    KEPT_ONCE_CAUSE,
+    ExtractionState,
+)
 from muon.ingestion.llm_extraction.report import (
     EvaluationInput,
     FolderCounts,
@@ -481,4 +485,21 @@ def test_unknown_numbers_and_overlaps_are_listed() -> None:
     assert (
         "## Records that hold at the same time and differ only in details\n\n"
         "- Ability `thick-fat`: `thick-fat-g3` and `thick-fat-other`\n\n##"
+    ) in report
+
+
+def test_a_repeated_target_is_listed() -> None:
+    kept, dropped = (
+        MapNote(class_name="AbilityEffect", field="immuneTo", value=value, cause=cause)
+        for value, cause in (("fire", KEPT_ONCE_CAUSE), ("ice", "unknown"))
+    )
+    artifact = build_artifact("thick-fat", ExtractionState.PARTIAL).model_copy(
+        update={"notes": (kept, dropped)}
+    )
+
+    report = render_run_report(build_input((artifact,), None))
+
+    assert (
+        "## Lists with a repeated target\n\n"
+        "- Ability `thick-fat`: AbilityEffect.immuneTo `fire`\n\n##"
     ) in report

@@ -7,8 +7,9 @@ asks the job for each `id` and checks each record against the shapes (`ShapeChec
 id comes after the inherited facts and the join, so a null field and its inherited value give
 1 id. A record that fails a step is dropped with a note. Decimals arrive as written text and
 leave as numbers. The node name is the subject and the description of the model, and `name_records`
-makes equal names distinct. A target that names no node, or a target listed twice, costs only
-its link on an edge that allows it. `decide_state` names the outcome.
+makes equal names distinct. An identical link listed twice is kept once, with a note. A target
+that names no node, or that is listed twice with different values, costs only its link on an
+edge that allows it. `decide_state` names the outcome.
 """
 
 from collections import Counter
@@ -87,6 +88,7 @@ REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_I
 
 LEFT_OUT_SUFFIX = ", link left out"
 REPEATED_CAUSE = "the record lists this target twice"
+KEPT_ONCE_CAUSE = f"{REPEATED_CAUSE}, 1 link kept"
 MAX_DESCRIPTION_LENGTH = 120  # characters of the part the model writes
 NAMED_BY_ID_SUFFIX = ", the record is named by its id"
 
@@ -252,7 +254,7 @@ class RecordMapper:
         self, class_term: ClassTerm, drafted: BaseModel
     ) -> tuple[ResolvedRecord, tuple[MapNote, ...]]:
         """Return the record with its targets and inherited facts, and a note per part left
-        out."""
+        out or listed twice."""
         links: list[ResolvedLink] = []
         left_out: list[MapNote] = []
         for edge in class_term.edges:
@@ -266,6 +268,16 @@ class RecordMapper:
                         note.model_copy(update={"cause": note.cause + LEFT_OUT_SUFFIX})
                         for note in error.notes
                     )
+                    continue
+                if link in links:
+                    note = MapNote(
+                        class_name=class_term.name,
+                        field=edge.name,
+                        value=target.id,
+                        cause=KEPT_ONCE_CAUSE,
+                    )
+                    if note not in left_out:
+                        left_out.append(note)
                     continue
                 if any(is_same_edge(link, earlier) for earlier in links):
                     if not edge.can_skip_unknown:

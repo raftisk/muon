@@ -27,7 +27,7 @@ from muon.ingestion.llm_extraction.gold import (
     RecordMatch,
 )
 from muon.ingestion.llm_extraction.job import MappedRecord
-from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
+from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, KEPT_ONCE_CAUSE, ExtractionState
 from muon.ingestion.llm_extraction.record_checks import find_overlaps, list_unknown_numbers
 from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, add_usage
 from muon.ingestion.plan import RUN_ID_TIME_FORMAT
@@ -207,6 +207,13 @@ def render_review(artifacts: Sequence[Artifact], report: RunReportInput) -> list
             for artifact in artifacts
             for record in artifact.records
             if (numbers := list_unknown_numbers(record))
+        ],
+        # A model that repeats itself often lists targets the text does not name.
+        "Lists with a repeated target": [
+            render_for_owner(artifact, f"{note.class_name}.{note.field} `{note.value}`")
+            for artifact in artifacts
+            for note in artifact.notes
+            if note.cause == KEPT_ONCE_CAUSE
         ],
         "Records that hold at the same time and differ only in details": [
             render_for_owner(artifact, f"`{first}` and `{second}`")
