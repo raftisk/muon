@@ -28,6 +28,7 @@ from muon.ingestion.llm_extraction.gold import (
 )
 from muon.ingestion.llm_extraction.job import MappedRecord
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
+from muon.ingestion.llm_extraction.record_checks import find_overlaps, list_unknown_numbers
 from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, add_usage
 from muon.ingestion.plan import RUN_ID_TIME_FORMAT
 from muon.ontology.model import extract_local_name
@@ -91,6 +92,9 @@ class RunReportInput:
     summary: RunSummary
     folder: FolderCounts
     score: GoldScore | None = None
+    # The job's version edge and detail fields, which the record checks compare by.
+    version_field: str | None = None
+    detail_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -138,7 +142,7 @@ def render_run_report(report: RunReportInput) -> str:
     )
     sections = [
         render_header(report),
-        *render_review(sorted(report.artifacts, key=lambda artifact: artifact.key)),
+        *render_review(sorted(report.artifacts, key=lambda artifact: artifact.key), report),
         *(render_item(artifact) for artifact in ordered),
         *([] if report.score is None else [render_gold_section(report.score)]),
         render_footer(report.folder),
@@ -173,7 +177,7 @@ def render_header(report: RunReportInput) -> str:
     )
 
 
-def render_review(artifacts: Sequence[Artifact]) -> list[str]:
+def render_review(artifacts: Sequence[Artifact], report: RunReportInput) -> list[str]:
     """Return the lists a person checks after a run. A list with no line is left out."""
     proposals = sorted(
         ((artifact, entry) for artifact in artifacts for entry in list_proposals(artifact)),
@@ -198,8 +202,25 @@ def render_review(artifacts: Sequence[Artifact]) -> list[str]:
             for artifact in artifacts
             for quote in find_unmatched_quotes(artifact)
         ],
+        "Names with an unknown number": [
+            render_for_owner(artifact, render_unknown_numbers(record, numbers))
+            for artifact in artifacts
+            for record in artifact.records
+            if (numbers := list_unknown_numbers(record))
+        ],
+        "Records that hold at the same time and differ only in details": [
+            render_for_owner(artifact, f"`{first}` and `{second}`")
+            for artifact in artifacts
+            for first, second in find_overlaps(
+                artifact.records, report.version_field, report.detail_fields
+            )
+        ],
     }
     return [f"## {title}\n\n" + "\n".join(lines) for title, lines in lists.items() if lines]
+
+
+def render_unknown_numbers(record: MappedRecord, numbers: Sequence[str]) -> str:
+    return f'`{record.node.id}` "{record.node.name}": {", ".join(numbers)}'
 
 
 def render_for_owner(artifact: Artifact, line: str) -> str:

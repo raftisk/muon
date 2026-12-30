@@ -162,6 +162,11 @@ class Job(Protocol):
         ...
 
     @property
+    def detail_fields(self) -> tuple[str, ...]:
+        """Return the IRIs of the fields that only detail a fact."""
+        ...
+
+    @property
     def expected_output_tokens(self) -> int: ...
 
     @property

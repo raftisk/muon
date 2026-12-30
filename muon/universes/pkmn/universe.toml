@@ -33,6 +33,7 @@ skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
 versions = { field = "validIn", since = "introducedIn" }
 skip_unknown = ["hasException"]
+detail_fields = ["condition", "hasException"]
 
 [extraction.edge_values]
 requires = { role = ["move", "field", "self", "foe", "ally"] }

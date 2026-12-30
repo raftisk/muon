@@ -327,6 +327,14 @@ def fail_to_build() -> ReferenceIndex:
     raise AssertionError("an entry with no named target needs no lookup")
 
 
+def test_the_detail_fields_of_an_entry_are_read(sources: SliceSources) -> None:
+    entry = ENTRY.model_copy(update={"detail_fields": ("luck",)})
+
+    job = build_job(entry, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
+
+    assert job.detail_fields == (NS + "luck",)
+
+
 def test_a_lookup_is_built_only_for_a_named_target(sources: SliceSources) -> None:
     build_job(ENTRY, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
 

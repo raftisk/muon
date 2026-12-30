@@ -71,6 +71,7 @@ class ConfiguredJob:
     link_iri: str
     items: tuple[InputItem, ...]
     versions: VersionTerms | None = None
+    detail_fields: tuple[str, ...] = ()
     expected_output_tokens: int = EXPECTED_OUTPUT_TOKENS
     reference_index: ReferenceIndex = NoReferenceIndex()
 
@@ -141,6 +142,9 @@ def build_job(
         link_iri=link_iri,
         items=build_items(entry, inputs.texts, fact_iris),
         versions=versions,
+        detail_fields=tuple(
+            resolve_term(name, entry, sources, namespace) for name in entry.detail_fields
+        ),
         reference_index=reference_index,
     )
 

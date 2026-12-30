@@ -542,6 +542,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
     score, evaluation_path = evaluate_folder(context)
     if not artifacts:
         return RunOutcome(summary, None, score, evaluation_path)
+    versions = context.prepared.job.versions
     report = RunReportInput(
         universe=context.prepared.job.universe,
         job=context.prepared.job.name,
@@ -553,6 +554,8 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
         summary=summary,
         folder=count_folder(context.prepared, context.folder),
         score=score,
+        version_field=None if versions is None else versions.field,
+        detail_fields=context.prepared.job.detail_fields,
     )
     report_path = write_run_report(context.folder, report)
     return RunOutcome(summary, report_path, score, evaluation_path)

@@ -106,6 +106,7 @@ class FeebasJob:
     )
     expected_output_tokens = 500
     versions: VersionTerms | None = None
+    detail_fields: tuple[str, ...] = ()
 
     def __init__(self) -> None:
         self.reference_index = DictReferenceIndex(

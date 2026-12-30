@@ -55,6 +55,11 @@ NAMED_TARGETS = (
     ("Item", "Iron Ball"),
     ("Item", "Punching Glove"),
     ("Move", "Thousand Arrows"),
+    ("Move", "Rototiller"),
+    ("Move", "Magnetic Flux"),
+    ("Move", "Gear Up"),
+    ("Move", "Struggle"),
+    ("Move", "Beat Up"),
     *(("Ability", name) for name in NAMED_ABILITIES),
 )
 

@@ -346,6 +346,14 @@ def test_the_versions_of_an_entry_are_read(universes_dir: Path, ontology_dir: Pa
             EXTRACTION_TOML.replace("link =", 'skip_unknown = ["weight", "weight"]\nlink ='),
             "repeat: weight",
         ),
+        (
+            EXTRACTION_TOML.replace("link =", 'detail_fields = ["gear"]\nlink ='),
+            "detail fields that no class lists: gear",
+        ),
+        (
+            EXTRACTION_TOML.replace("link =", 'detail_fields = ["weight", "weight"]\nlink ='),
+            "repeat: weight",
+        ),
         (EXTRACTION_TOML + '[extraction.edge_values]\ngear = { sort = ["a"] }', "no class lists"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = {}", "is empty"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = { sort = [] }", "has no value"),

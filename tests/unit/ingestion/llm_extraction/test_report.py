@@ -457,3 +457,28 @@ def test_the_evaluation_names_a_missing_unmodelled_fact(tmp_path: Path) -> None:
     assert line in render_score_summary(score)
     evaluation = render_evaluation(build_evaluation(score))
     assert "Unmodelled:\n- the gold set expects an unmodelled fact" in evaluation
+
+
+def test_unknown_numbers_and_overlaps_are_listed() -> None:
+    plain = build_record()
+    node = plain.node.model_copy(
+        update={
+            "id": "thick-fat-other",
+            "name": "Thick Fat: Halves 75%",
+            "properties": {**plain.node.properties, PKMN + "condition": "Only at night."},
+        }
+    )
+    other = plain.model_copy(update={"node": node})
+    artifact = build_artifact("thick-fat", ExtractionState.EXTRACTED, records=(plain, other))
+    report_input = replace(build_input((artifact,)), detail_fields=(PKMN + "condition",))
+
+    report = render_run_report(report_input)
+
+    assert (
+        "## Names with an unknown number\n\n"
+        '- Ability `thick-fat`: `thick-fat-other` "Thick Fat: Halves 75%": 75%\n\n##'
+    ) in report
+    assert (
+        "## Records that hold at the same time and differ only in details\n\n"
+        "- Ability `thick-fat`: `thick-fat-g3` and `thick-fat-other`\n\n##"
+    ) in report

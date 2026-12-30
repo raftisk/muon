@@ -96,7 +96,8 @@ class ExtractionEntry(BaseModel):
     the versions it holds in. `classes` maps a class to the fields the model may fill.
     `edge_values` maps an edge to the properties it carries and the values the model may give
     each. `skip_unknown` names the edges that leave out a target with no node, or listed
-    twice, and keep the record.
+    twice, and keep the record. `detail_fields` names the fields that only detail a fact,
+    which the run report compares records by.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -112,14 +113,18 @@ class ExtractionEntry(BaseModel):
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
     edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
     skip_unknown: tuple[str, ...] = ()
+    detail_fields: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def check_edges(self) -> Self:
         listed = {name for names in self.classes.values() for name in names}
         unlisted = sorted({*self.edge_values, *self.skip_unknown} - listed)
+        unlisted_details = sorted(set(self.detail_fields) - listed)
         if unlisted:
             raise ValueError(f"edges that no class lists: {', '.join(unlisted)}")
-        lists = {"skip_unknown": self.skip_unknown}
+        if unlisted_details:
+            raise ValueError(f"detail fields that no class lists: {', '.join(unlisted_details)}")
+        lists = {"skip_unknown": self.skip_unknown, "detail_fields": self.detail_fields}
         for edge, properties in self.edge_values.items():
             if not properties:
                 raise ValueError(f"edge_values of {edge!r} is empty")
