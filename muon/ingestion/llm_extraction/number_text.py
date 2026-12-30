@@ -1,5 +1,5 @@
 """Reads numbers as a text writes them: integer, decimal, percentage or fraction, also a
-fraction written as 1 character."""
+fraction written as 1 character and a whole number with a fraction, such as 2 1/4."""
 
 import re
 import unicodedata
@@ -14,6 +14,7 @@ ASCII_SIGNS = str.maketrans({"\u2044": FRACTION_BAR, "\u2212": "-"})
 # The 1-character fractions of Unicode, such as the thirds and eighths of a page text.
 VULGAR_FRACTIONS = "\u00bc\u00bd\u00be" + "".join(map(chr, range(0x2150, 0x215F)))
 NUMBER_PATTERN = re.compile(r"[+-]?(?:\d+/\d+|(?:\d+(?:\.\d+)?|\.\d+)%?)")
+MIXED_NUMBER_PATTERN = re.compile(r"([+-]?)(\d+) (\d+/\d+)")
 # A sign counts only when no letter or digit stands before it, so "2-5" holds 2 and 5.
 WRITTEN_NUMBER_PATTERN = re.compile(
     f"(?:(?<![\\w.])[+\\-\u2212])?(?:\\d+(?:\\.\\d+)?(?:[/\u2044]\\d+|%)?|[{VULGAR_FRACTIONS}])"
@@ -26,6 +27,10 @@ def parse_number(text: str) -> float:
     A percentage is divided by 100. Raises `ValueError` for any other text.
     """
     written = expand_fraction(text.strip()).translate(ASCII_SIGNS)
+    if mixed := MIXED_NUMBER_PATTERN.fullmatch(written):
+        sign, whole, fraction = mixed.groups()
+        value = int(whole) + parse_number(fraction)
+        return round(-value if sign == "-" else value, NUMBER_DECIMALS)
     if not NUMBER_PATTERN.fullmatch(written):
         raise ValueError(f"not 1 number: {text!r}")
     if FRACTION_BAR in written:

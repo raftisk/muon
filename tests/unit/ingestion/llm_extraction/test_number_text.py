@@ -23,6 +23,10 @@ from muon.ingestion.llm_extraction.number_text import find_numbers, parse_number
         ("\u2153", 0.3333),
         ("\u00bc", 0.25),
         ("-\u215b", -0.125),
+        ("2 1/4", 2.25),
+        ("-2 1/4", -2.25),
+        ("1 1352/4096", 1.3301),
+        ("1 819\u20444096", 1.2),
     ],
 )
 def test_a_written_number_is_read(text: str, value: float) -> None:
@@ -30,7 +34,8 @@ def test_a_written_number_is_read(text: str, value: float) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["", "1/0", "half", "1/2 or 1/4", "1/2%", "50 percent", "1,5", "1\u00bd"]
+    "text",
+    ["", "1/0", "half", "1/2 or 1/4", "1/2%", "50 percent", "1,5", "1\u00bd", "2 1/0", "2 3"],
 )
 def test_other_text_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="number|division by 0"):
