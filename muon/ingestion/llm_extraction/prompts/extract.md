@@ -8,6 +8,13 @@ Fill the form with the facts the text states about its subject.
 - Leave a field null, or a list empty, when the text gives no value for it.
 - A statement that something has no effect is not a fact.
 
+# Descriptions and numbers
+- description: 1 line of at most 12 words that says what happens, to whom, how much and when.
+  Leave out the subject and the versions it holds in. Write numbers as the text has them. Say
+  what sets the record apart from your other records.
+- A number field takes the number as the text has it, such as 1/16, 30% or 1.5. When the field
+  is a factor, write the factor: a 30% boost is 1.3.
+
 # Facts that do not fit
 - Write a record when its fields can state what happens. A limit that no field holds goes in
   the field for leftover limits, when the class has one.

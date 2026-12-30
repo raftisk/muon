@@ -149,10 +149,22 @@ MANIFEST = UniverseManifest(
 FIRST_AGE = NodeRecord(class_iri=NS + "Age", id="first-age", name="First Age")
 ANSWER = {
     "Boon": [
-        {"quote": "It gives 3 luck.", "luck": 3, "knownSince": None},
-        {"quote": "It gives 50 luck.", "luck": 50, "knownSince": None},
+        {"quote": "It gives 3 luck.", "luck": 3, "knownSince": None, "description": "gives 3 luck"},
+        {
+            "quote": "It gives 50 luck.",
+            "luck": 50,
+            "knownSince": None,
+            "description": "gives 50 luck",
+        },
     ],
-    "Curse": [{"quote": "It hurts since the Second Age.", "pain": 2, "knownSince": "second-age"}],
+    "Curse": [
+        {
+            "quote": "It hurts since the Second Age.",
+            "pain": 2,
+            "knownSince": "second-age",
+            "description": "causes 2 pain",
+        }
+    ],
     "unmodelled": [],
     "proposals": [],
 }

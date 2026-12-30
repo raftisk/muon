@@ -290,7 +290,7 @@ def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
     text = render_slice_text(build_slice(ABILITY_SLICE_SPEC, sources))
 
     assert "- immuneTo (list of choices): " in text
-    assert "- powerMultiplier (number): " in text
+    assert "- powerMultiplier (number, written as in the text): " in text
     assert "- isOverworld (boolean): " in text
 
 

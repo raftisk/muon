@@ -43,7 +43,12 @@ VALUE_TYPES: Mapping[str, type[str | int | float | bool]] = {
     str(XSD.float): float,
     str(XSD.boolean): bool,
 }
-TYPE_NAMES: Mapping[type, str] = {str: "text", int: "integer", float: "number", bool: "boolean"}
+TYPE_NAMES: Mapping[type, str] = {
+    str: "text",
+    int: "integer",
+    float: "number, written as in the text",
+    bool: "boolean",
+}
 
 
 class SliceError(Exception):

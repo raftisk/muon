@@ -6,16 +6,23 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.job import (
+    ClassSlice,
+    EdgeSlice,
     InputItem,
     MapNote,
     MappedDraft,
+    ResolvedRecord,
+    SliceSpec,
     SubjectFact,
     VersionRange,
 )
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
+    MAX_DESCRIPTION_LENGTH,
+    DroppedRecordError,
     ExtractionState,
     MapTools,
     RecordMapper,
@@ -23,7 +30,10 @@ from muon.ingestion.llm_extraction.mapper import (
     format_extracted_by,
     map_draft,
 )
-from muon.ingestion.llm_extraction.run import PreparedJob
+from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job
+from muon.ingestion.llm_extraction.slice import load_slice_sources
+from muon.ingestion.policy import WritePolicy
+from muon.plugins import read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import (
     BERRY,
     FROM_SPECIES,
@@ -35,6 +45,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
     TO_SPECIES,
     FeebasJob,
     build_stub,
+    build_text_item,
 )
 from tests.unit.ingestion.llm_extraction.run_fakes import prepare_feebas
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
@@ -346,3 +357,146 @@ def test_a_target_with_no_single_node_leaves_its_link_out(
     assert note.cause.startswith(cause)
     assert note.cause.endswith(", link left out")
     assert decide_state(mapped, 0) is ExtractionState.PARTIAL
+
+
+def set_names(*names: str) -> dict[str, Any]:
+    answer = build_two_methods("Prism Scale")
+    for record, name in zip(answer["Evolution"], names, strict=True):
+        record["description"] = name
+    return answer
+
+
+def test_a_node_is_named_by_the_subject_and_the_name_of_the_record(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = "  evolves\n when   traded "
+
+    (record,) = run_mapper(draft_model, prepared, answer).records
+
+    assert record.node.name == "Feebas: evolves when traded"
+
+
+def test_another_name_keeps_the_id(draft_model: type[BaseModel], prepared: PreparedJob) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = "another name"
+
+    first, second = (
+        run_mapper(draft_model, prepared, each).records[0] for each in (WORKED_EXAMPLE, answer)
+    )
+
+    assert first.node.id == second.node.id
+    assert first.node.name != second.node.name
+
+
+@pytest.mark.parametrize(
+    ("name", "cause"),
+    [
+        ("  ", "the record has no description"),
+        ("x" * (MAX_DESCRIPTION_LENGTH + 1), "the description has 121 characters"),
+    ],
+    ids=["empty", "too-long"],
+)
+def test_an_unusable_name_keeps_the_record_under_its_id(
+    draft_model: type[BaseModel], prepared: PreparedJob, name: str, cause: str
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = name
+
+    mapped = run_mapper(draft_model, prepared, answer)
+
+    (record,) = mapped.records
+    assert record.node.name == f"Feebas: {record.node.id}"
+    (note,) = mapped.notes
+    assert note.field == "description"
+    assert note.cause.startswith(cause)
+
+
+def test_equal_names_get_the_hash_part_of_their_id(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    mapped = run_mapper(draft_model, prepared, set_names("same", "same"))
+
+    assert [record.node.name for record in mapped.records] == [
+        "Feebas: same (milotic:gen5)",
+        "Feebas: same (milotic:gen6)",
+    ]
+
+
+def test_different_names_stay(draft_model: type[BaseModel], prepared: PreparedJob) -> None:
+    mapped = run_mapper(draft_model, prepared, set_names("first", "second"))
+
+    assert [record.node.name for record in mapped.records] == ["Feebas: first", "Feebas: second"]
+
+
+ABILITY_EFFECT = PKMN + "AbilityEffect"
+EFFECT_DECIMALS = ("powerMultiplier", "hpChange")
+
+
+class EffectJob(FeebasJob):
+    """A job with decimal fields, which the evolution class lacks."""
+
+    name = "ability-effect"
+    slice_spec = SliceSpec(
+        classes=(
+            ClassSlice(
+                class_iri=ABILITY_EFFECT,
+                datatype_properties=tuple(PKMN + name for name in EFFECT_DECIMALS),
+                edges=(EdgeSlice(property_iri=INTRODUCED_IN),),
+            ),
+        )
+    )
+    policy = WritePolicy(
+        job="ability-effect",
+        owned_classes=frozenset({ABILITY_EFFECT}),
+        owner_properties=frozenset({*(PKMN + name for name in EFFECT_DECIMALS), EXTRACTED_BY}),
+        required_owner_properties=frozenset({EXTRACTED_BY}),
+        edge_properties=frozenset({INTRODUCED_IN}),
+    )
+
+    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
+        return f"blaze:{len(record.properties)}"
+
+
+def resolve_effect(**values: str) -> ResolvedRecord:
+    """Return the record of 1 drafted effect, before the shapes see it."""
+    job = EffectJob()
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
+    prepared = prepare_job(job, load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn"), manifest)
+    record = {
+        "quote": "q",
+        "powerMultiplier": None,
+        "hpChange": None,
+        "introducedIn": "generation-iii",
+        "description": "boosts",
+        **values,
+    }
+    answer = {"AbilityEffect": [record], "unmodelled": [], "proposals": []}
+    draft = prepared.draft_model.model_validate_json(json.dumps(answer))
+    item = build_text_item("blaze:effect:1", NodeRef(class_iri=PKMN + "Ability", id="blaze"), "t")
+    mapper = RecordMapper(item, MapTools(prepared.slice_, job, prepared.checker, STAMP))
+    resolved, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.AbilityEffect[0])
+    return resolved
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "value"),
+    [
+        ("powerMultiplier", "1.3", 1.3),
+        ("hpChange", "1/16", 0.0625),
+        ("hpChange", "\u22121/8", -0.125),
+        ("hpChange", "30%", 0.3),
+        ("hpChange", "1/3", 0.3333),
+    ],
+)
+def test_a_written_number_becomes_a_decimal(field: str, text: str, value: float) -> None:
+    assert resolve_effect(**{field: text}).properties[PKMN + field] == value
+
+
+@pytest.mark.parametrize("text", ["half", "1/0", "1/2 or 1/4"])
+def test_a_value_that_is_no_number_drops_the_record(text: str) -> None:
+    with pytest.raises(DroppedRecordError) as caught:
+        resolve_effect(hpChange=text)
+
+    (note,) = caught.value.notes
+    assert (note.field, note.value) == ("hpChange", text)

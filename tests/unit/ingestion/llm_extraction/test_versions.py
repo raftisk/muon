@@ -35,6 +35,7 @@ def build_record(first: int | None, last: int | None, luck: int = 1) -> Resolved
             if n is not None
         ),
         quote=f"from {first}",
+        name=f"from {first}",
     )
 
 

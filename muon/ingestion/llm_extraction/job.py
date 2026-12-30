@@ -96,6 +96,8 @@ class ResolvedRecord(JobModel):
     properties: Mapping[str, PropertyValue]
     links: tuple[ResolvedLink, ...]
     quote: str
+    # The description of the model, on 1 line. Empty when it gave no usable one.
+    name: str
 
 
 class MappedRecord(JobModel):

@@ -23,6 +23,7 @@ from muon.ingestion.llm_extraction.slice import (
 )
 from muon.llm.batch import build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
+from tests.unit.ingestion.llm_extraction.gold_fakes import ABILITY_SLICE_SPEC
 from tests.unit.ingestion.llm_extraction.link_specs import ABILITY_LINK_SPEC
 
 ROLE_COUNT = 16
@@ -38,6 +39,7 @@ RECORD_FIELDS = {
     "requires",
     "introducedIn",
     "lastValidIn",
+    "description",
 }
 WORKED_EXAMPLE = {
     "Evolution": [
@@ -52,6 +54,7 @@ WORKED_EXAMPLE = {
             "requires": [{"target": {"name": "Prism Scale"}, "role": "hold"}],
             "introducedIn": "generation-v",
             "lastValidIn": None,
+            "description": "evolves into Milotic when traded with a Prism Scale",
         }
     ],
     "unmodelled": [
@@ -151,10 +154,26 @@ def test_a_mixed_target_is_a_choice_of_both(schema: Mapping[str, Any]) -> None:
     assert [set(choice["properties"]) for choice in choices] == [{"abox_id"}, {"name"}]
 
 
-def test_the_model_writes_free_text_after_the_edges(schema: Mapping[str, Any]) -> None:
+def test_the_model_writes_free_text_after_the_edges_and_the_description_last(
+    schema: Mapping[str, Any],
+) -> None:
     order = list(read_record_schema(schema)["properties"])
 
-    assert order[-1] == "condition"
+    assert order[-2:] == ["condition", "description"]
+
+
+def test_a_description_is_text_that_cannot_be_null(schema: Mapping[str, Any]) -> None:
+    assert read_record_schema(schema)["properties"]["description"]["type"] == "string"
+
+
+def test_a_decimal_field_is_nullable_text_in_the_form() -> None:
+    sources = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
+
+    schema = build_draft_schema(build_draft_model(build_slice(ABILITY_SLICE_SPEC, sources)))
+
+    record = resolve(schema, schema["properties"]["AbilityEffect"]["items"])
+    types = [choice["type"] for choice in record["properties"]["powerMultiplier"]["anyOf"]]
+    assert types == ["string", "null"]
 
 
 def test_the_model_writes_the_role_before_the_target(schema: Mapping[str, Any]) -> None:
@@ -183,19 +202,11 @@ def test_the_form_with_both_edges_of_the_ability_entry_is_within_strict_limits()
     build_draft_schema(build_draft_model(build_slice(ABILITY_LINK_SPEC, sources)))
 
 
-def list_keys(node: object) -> set[str]:
-    if isinstance(node, Mapping):
-        return set(node) | {key for child in node.values() for key in list_keys(child)}
-    if isinstance(node, list):
-        return {key for child in node for key in list_keys(child)}
-    return set()
-
-
 def test_the_schema_has_no_description_at_any_depth(schema: Mapping[str, Any]) -> None:
-    keys = list_keys(schema)
+    nodes = list(iterate_schema_nodes(schema))
 
-    assert "properties" in keys
-    assert "description" not in keys
+    assert any("properties" in node for node in nodes)
+    assert not any("description" in node for node in nodes)
 
 
 def test_the_worked_example_validates(draft_model: type[BaseModel]) -> None:
