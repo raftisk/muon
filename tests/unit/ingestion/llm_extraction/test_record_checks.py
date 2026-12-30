@@ -43,6 +43,7 @@ def build_record(
         ("Heals 1/4", 0.25),
         ("Loses 1/8", -0.125),
         ("30% chance", 30),
+        ("1/3 chance", 33),
         ("Power +30%", 1.3),
         ("Attack -25%", 0.75),
         ("Power x1.5", 1.5),

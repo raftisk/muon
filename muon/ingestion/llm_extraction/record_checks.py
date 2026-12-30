@@ -12,6 +12,8 @@ from muon.ingestion.llm_extraction.number_text import ASCII_SIGNS, find_numbers,
 NAME_SEPARATOR = ": "
 NUMBER_TOLERANCE = 0.001
 PERCENT_FACTOR = 100
+# A percent value is a whole number, so a written fraction may differ by half a percent.
+PERCENT_TOLERANCE = 0.005
 
 
 def list_unknown_numbers(record: MappedRecord) -> tuple[str, ...]:
@@ -53,9 +55,13 @@ def is_given(number: str, values: Sequence[float]) -> bool:
     given = [
         candidate
         for value in values
-        for candidate in (abs(value), abs(value) / PERCENT_FACTOR, abs(value - 1))
+        for candidate in (
+            (abs(value), NUMBER_TOLERANCE),
+            (abs(value - 1), NUMBER_TOLERANCE),
+            (abs(value) / PERCENT_FACTOR, PERCENT_TOLERANCE),
+        )
     ]
-    return any(math.isclose(parsed, candidate, abs_tol=NUMBER_TOLERANCE) for candidate in given)
+    return any(math.isclose(parsed, value, abs_tol=tolerance) for value, tolerance in given)
 
 
 def find_overlaps(
