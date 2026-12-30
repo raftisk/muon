@@ -20,13 +20,18 @@ from muon.ingestion.llm_extraction.number_text import find_numbers, parse_number
         ("1/3", 0.3333),
         ("2/3", 0.6667),
         (" 0.33 ", 0.33),
+        ("\u2153", 0.3333),
+        ("\u00bc", 0.25),
+        ("-\u215b", -0.125),
     ],
 )
 def test_a_written_number_is_read(text: str, value: float) -> None:
     assert parse_number(text) == value
 
 
-@pytest.mark.parametrize("text", ["", "1/0", "half", "1/2 or 1/4", "1/2%", "50 percent", "1,5"])
+@pytest.mark.parametrize(
+    "text", ["", "1/0", "half", "1/2 or 1/4", "1/2%", "50 percent", "1,5", "1\u00bd"]
+)
 def test_other_text_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="number|division by 0"):
         parse_number(text)
@@ -39,6 +44,7 @@ def test_other_text_is_refused(text: str) -> None:
         ("loses \u22121/8 and 30% more", ("\u22121/8", "30%")),
         ("hits 2-5 times at 1.5x power.", ("2", "5", "1.5")),
         ("lowers Attack by -1.", ("-1",)),
+        ("\u2153 of its HP, then 1\u00bd", ("\u2153", "1", "\u00bd")),
         ("no number here", ()),
     ],
 )
