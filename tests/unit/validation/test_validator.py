@@ -9,7 +9,7 @@ TYPE = PKMN + "Type"
 ABILITY = PKMN + "Ability"
 HAS_TYPE = PKMN + "hasType"
 HAS_ABILITY = PKMN + "hasAbility"
-MOVE_EFFECT = PKMN + "MoveEffect"
+EVOLUTION = PKMN + "Evolution"
 GENERATION = PKMN + "Generation"
 
 
@@ -97,16 +97,19 @@ async def test_shapes_are_selected_once_per_scope(pkmn_validator_inputs: Validat
 async def test_generation_scope_is_checked_on_abox_stubs(
     pkmn_validator_inputs: ValidatorInputs,
 ) -> None:
-    effect = build_node(MOVE_EFFECT, "bite:1", {PKMN + "isOverworld": True})
+    method = build_node(EVOLUTION, "pichu:pikachu", {PKMN + "evoTrigger": "friendship"})
+    species = (build_node(SPECIES, "pichu"), build_node(SPECIES, "pikachu"))
     first = build_node(GENERATION, "generation-iv")
     last = build_node(GENERATION, "generation-iii")
     batch = GraphBatch(
         universe=UNIVERSE,
-        scope=frozenset({MOVE_EFFECT}),
-        nodes=(effect, first, last),
+        scope=frozenset({EVOLUTION}),
+        nodes=(method, *species, first, last),
         edges=(
-            build_edge(PKMN + "introducedIn", effect, first),
-            build_edge(PKMN + "lastValidIn", effect, last),
+            build_edge(PKMN + "fromSpecies", method, species[0]),
+            build_edge(PKMN + "toSpecies", method, species[1]),
+            build_edge(PKMN + "introducedIn", method, first),
+            build_edge(PKMN + "lastValidIn", method, last),
         ),
         can_create_stubs=True,
     )

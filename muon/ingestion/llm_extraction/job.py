@@ -133,11 +133,12 @@ class ReferenceIndex(Protocol):
         ...
 
 
-class VersionRange(JobModel):
-    """The 2 edges that hold the first and the last version a record applies in."""
+class VersionTerms(JobModel):
+    """`field` is the edge to each version a record holds in. `since` is the edge of the
+    subject to its first version."""
 
-    first: str
-    last: str
+    field: str
+    since: str
 
 
 class Job(Protocol):
@@ -156,8 +157,8 @@ class Job(Protocol):
     def policy(self) -> WritePolicy: ...
 
     @property
-    def version_range(self) -> VersionRange | None:
-        """Return the version edges, or `None` when no record has a range to join."""
+    def versions(self) -> VersionTerms | None:
+        """Return the version terms, or `None` when no record states its versions."""
         ...
 
     @property

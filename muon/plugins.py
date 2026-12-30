@@ -76,17 +76,27 @@ class ArtifactManifest(BaseModel):
         return properties
 
 
+class VersionFields(BaseModel):
+    """The `versions` table of an entry: the edge of a record to each version it holds in,
+    and the edge of the subject to its first version."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    field: str
+    since: str
+
+
 class ExtractionEntry(BaseModel):
     """One `[[extraction]]` table of `universe.toml`: a kind of fact a model extracts.
 
     `source` and `pages` name the parsed pages. `sections` are the top sections whose text is
     sent and `skip_sections` the titles left out at any depth. `link` is the edge from the
     subject of a page to each new record, and `inherit` names the facts of the subject that
-    a record takes when the model leaves them empty. `version_range` names the
-    edges to the first and last version of a record. `classes` maps a class to the fields
-    the model may fill. `edge_values` maps an edge to the properties it carries and the
-    values the model may give each. `skip_unknown` names the edges that leave out a target
-    with no node and keep the record.
+    a record takes when the model leaves them empty. `versions` names how a record states
+    the versions it holds in. `classes` maps a class to the fields the model may fill.
+    `edge_values` maps an edge to the properties it carries and the values the model may give
+    each. `skip_unknown` names the edges that leave out a target with no node, or listed
+    twice, and keep the record.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -98,7 +108,7 @@ class ExtractionEntry(BaseModel):
     skip_sections: tuple[str, ...] = ()
     link: str
     inherit: tuple[str, ...] = ()
-    version_range: tuple[str, str] | None = None
+    versions: VersionFields | None = None
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
     edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
     skip_unknown: tuple[str, ...] = ()

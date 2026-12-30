@@ -7,6 +7,7 @@ from muon.plugins import (
     MANIFEST_FILE_NAME,
     UniverseError,
     UniverseRegistry,
+    VersionFields,
     discover_universes,
     read_rejected_records,
 )
@@ -314,7 +315,19 @@ def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) ->
     (entry,) = manifest.extraction
     assert entry.name == "gadget-part"
     assert entry.classes == {"ToyWidget": ("weight",)}
-    assert (entry.skip_sections, entry.inherit) == ((), ())
+    assert (entry.skip_sections, entry.inherit, entry.versions) == ((), (), None)
+
+
+def test_the_versions_of_an_entry_are_read(universes_dir: Path, ontology_dir: Path) -> None:
+    toml = EXTRACTION_TOML.replace(
+        'link = "pairsWith"', 'link = "pairsWith"\nversions = { field = "heldIn", since = "since" }'
+    )
+    write_toy_plugin(universes_dir, extra_toml=toml)
+
+    manifest = discover_universes(universes_dir, ontology_dir).get(TOY_UNIVERSE).manifest
+
+    (entry,) = manifest.extraction
+    assert entry.versions == VersionFields(field="heldIn", since="since")
 
 
 @pytest.mark.parametrize(

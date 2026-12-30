@@ -477,10 +477,10 @@ pkmn:introducedIn a owl:ObjectProperty ;
     skos:definition "The generation a species, move, ability, item, location, flavor, mechanic, region, type, nature, terrain, egg group, entry hazard, status condition or weather debuted in, or the first generation in which an evolution method or a form change method applied."@en .
 
 pkmn:lastValidIn a owl:ObjectProperty ;
-    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect pkmn:Evolution pkmn:FormChange ) ] ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:Evolution pkmn:FormChange ) ] ;
     rdfs:range pkmn:Generation ;
     rdfs:label "last valid in"@en ;
-    skos:definition "The last generation in which an effect, an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en .
+    skos:definition "The last generation in which an evolution method or a form change method applied, inclusive. A fact that still applies has none."@en .
 
 pkmn:validIn a owl:ObjectProperty ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;

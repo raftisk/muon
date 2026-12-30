@@ -8,16 +8,18 @@ from pydantic import BaseModel
 
 from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord, NodeRef
+from muon.ingestion.llm_extraction.configured import ConfiguredJob
 from muon.ingestion.llm_extraction.job import (
     ClassSlice,
     EdgeSlice,
     InputItem,
     MapNote,
     MappedDraft,
+    MappedRecord,
     ResolvedRecord,
     SliceSpec,
     SubjectFact,
-    VersionRange,
+    VersionTerms,
 )
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
@@ -72,7 +74,7 @@ def run_mapper(
 ) -> MappedDraft:
     draft = draft_model.model_validate_json(json.dumps(answer))
     job = job or FeebasJob()
-    tools = MapTools(prepared.slice_, job, prepared.checker, STAMP)
+    tools = MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
     return map_draft(draft, item or job.items[0], tools)
 
 
@@ -270,41 +272,6 @@ def test_a_record_that_breaks_a_shape_is_dropped_and_the_next_is_kept(
     assert "before it starts" in note.cause
 
 
-def test_equal_facts_with_touching_generations_give_1_record(
-    draft_model: type[BaseModel], prepared: PreparedJob
-) -> None:
-    answer = build_two_methods("Prism Scale")
-    first, second = answer["Evolution"]
-    answer["Evolution"] = [first, {**copy.deepcopy(first), "introducedIn": second["introducedIn"]}]
-    answer["Evolution"][0]["lastValidIn"] = "generation-v"
-    job = FeebasJob()
-    job.version_range = VersionRange(first=INTRODUCED_IN, last=PKMN + "lastValidIn")
-
-    split = run_mapper(draft_model, prepared, answer)
-    joined = run_mapper(draft_model, prepared, answer, job=job)
-
-    assert len(split.records) == 2
-    (record,) = joined.records
-    ends = {edge.property_iri: edge.end.id for edge in record.edges}
-    assert ends[INTRODUCED_IN] == "generation-v"
-    assert PKMN + "lastValidIn" not in ends
-    assert joined.notes == ()
-
-
-def test_a_choice_with_a_class_maps_to_that_node_only(
-    draft_model: type[BaseModel], prepared: PreparedJob
-) -> None:
-    answer = copy.deepcopy(WORKED_EXAMPLE)
-    answer["Evolution"][0]["requires"] = [
-        {"target": {"abox_id": "StatusCondition:poison"}, "role": "self"}
-    ]
-
-    mapped = run_mapper(draft_model, prepared, answer)
-
-    ends = [edge.end for edge in mapped.records[0].edges if edge.property_iri == REQUIRES]
-    assert ends == [NodeRef(class_iri=PKMN + "StatusCondition", id="poison")]
-
-
 @pytest.mark.parametrize(
     ("target", "class_name"), [({"name": "Psychic"}, "Move"), ({"abox_id": "psychic"}, "Type")]
 )
@@ -316,7 +283,9 @@ def test_a_name_and_a_choice_of_the_same_word_give_their_own_node(
     draft = draft_model.model_validate_json(json.dumps(answer))
     job = FeebasJob()
     job.reference_index.nodes += (build_stub(PKMN + "Move", "Psychic"),)
-    mapper = RecordMapper(job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP))
+    mapper = RecordMapper(
+        job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
+    )
 
     record, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
 
@@ -455,51 +424,189 @@ def test_a_target_listed_twice(
 
 
 ABILITY_EFFECT = PKMN + "AbilityEffect"
-EFFECT_DECIMALS = ("powerMultiplier", "hpChange")
+VALID_IN = PKMN + "validIn"
+IN_VERSION_GROUP = PKMN + "inVersionGroup"
+EFFECT_VALUES = ("powerMultiplier", "hpChange", "condition")
+EFFECT_EDGES = (VALID_IN, IN_VERSION_GROUP)
+BLAZE = NodeRef(class_iri=PKMN + "Ability", id="blaze")
 
 
 class EffectJob(FeebasJob):
-    """A job with decimal fields, which the evolution class lacks."""
+    """A job with decimal and version fields, which the evolution class lacks."""
 
     name = "ability-effect"
+    versions = VersionTerms(field=VALID_IN, since=INTRODUCED_IN)
     slice_spec = SliceSpec(
         classes=(
             ClassSlice(
                 class_iri=ABILITY_EFFECT,
-                datatype_properties=tuple(PKMN + name for name in EFFECT_DECIMALS),
-                edges=(EdgeSlice(property_iri=INTRODUCED_IN),),
+                datatype_properties=tuple(PKMN + name for name in EFFECT_VALUES),
+                edges=tuple(EdgeSlice(property_iri=iri) for iri in EFFECT_EDGES),
             ),
         )
     )
     policy = WritePolicy(
         job="ability-effect",
         owned_classes=frozenset({ABILITY_EFFECT}),
-        owner_properties=frozenset({*(PKMN + name for name in EFFECT_DECIMALS), EXTRACTED_BY}),
+        owner_properties=frozenset({*(PKMN + name for name in EFFECT_VALUES), EXTRACTED_BY}),
         required_owner_properties=frozenset({EXTRACTED_BY}),
-        edge_properties=frozenset({INTRODUCED_IN}),
+        edge_properties=frozenset(EFFECT_EDGES),
+    )
+    build_id = ConfiguredJob.build_id
+
+
+def prepare_effects() -> PreparedJob:
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
+    sources = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
+    return prepare_job(EffectJob(), sources, manifest)
+
+
+@pytest.fixture(scope="module")
+def effects() -> PreparedJob:
+    return prepare_effects()
+
+
+def build_effect(**values: object) -> dict[str, Any]:
+    return {
+        "quote": "q",
+        "powerMultiplier": "1.5",
+        "hpChange": None,
+        "validIn": [],
+        "inVersionGroup": [],
+        "condition": None,
+        "description": "boosts",
+        **values,
+    }
+
+
+def build_blaze_item(debut: str | None = "generation-iii") -> InputItem:
+    item = build_text_item("blaze", BLAZE, "t")
+    if debut is None:
+        return item
+    generation = NodeRecord(class_iri=PKMN + "Generation", id=debut, name=debut)
+    fact = SubjectFact(property_iri=INTRODUCED_IN, target=generation)
+    return item.model_copy(update={"inherited": (fact,)})
+
+
+def map_effects(
+    effects: PreparedJob, *records: dict[str, Any], item: InputItem | None = None
+) -> MappedDraft:
+    answer = {"AbilityEffect": list(records), "unmodelled": [], "proposals": []}
+    return run_mapper(effects.draft_model, effects, answer, EffectJob(), item or build_blaze_item())
+
+
+def list_ends(record: MappedRecord, property_iri: str) -> list[str]:
+    ends = [edge.end.id for edge in record.edges if edge.property_iri == property_iri]
+    return [end.removeprefix("generation-") for end in ends]
+
+
+def test_a_record_with_no_generation_takes_every_one_since_the_debut(
+    effects: PreparedJob,
+) -> None:
+    mapped = map_effects(effects, build_effect())
+
+    (record,) = mapped.records
+    assert mapped.notes == ()
+    assert list_ends(record, VALID_IN) == ["iii", "iv", "v", "vi", "vii", "viii", "ix"]
+    assert "generation-ix" in {stub.id for stub in mapped.stubs}
+
+
+def test_a_gap_stays_in_1_record(effects: PreparedJob) -> None:
+    generations = ["generation-iii", *(f"generation-{n}" for n in ("v", "vi", "vii"))]
+
+    (record,) = map_effects(effects, build_effect(validIn=generations)).records
+
+    assert list_ends(record, VALID_IN) == ["iii", "v", "vi", "vii"]
+
+
+def test_2_records_of_1_fact_are_joined(effects: PreparedJob) -> None:
+    mapped = map_effects(
+        effects,
+        build_effect(validIn=["generation-v"], description="later", quote="later"),
+        build_effect(validIn=["generation-iii"], description="first", quote="first"),
     )
 
-    def build_id(self, item: InputItem, record: ResolvedRecord) -> str:
-        return f"blaze:{len(record.properties)}"
+    (record,) = mapped.records
+    assert list_ends(record, VALID_IN) == ["iii", "v"]
+    assert (record.node.name, record.quote) == ("Blaze: first", "first")
+
+
+def test_records_that_differ_in_condition_stay(effects: PreparedJob) -> None:
+    mapped = map_effects(
+        effects,
+        build_effect(validIn=["generation-iii"], condition="At dawn."),
+        build_effect(
+            validIn=["generation-v", "generation-vi", "generation-vii"], condition="At noon."
+        ),
+    )
+
+    assert [record.node.name for record in mapped.records] == [
+        "Blaze: boosts (Generation III)",
+        "Blaze: boosts (Generation V to Generation VII)",
+    ]
+
+
+def test_records_with_1_name_and_1_set_of_versions_get_the_hash_too(
+    effects: PreparedJob,
+) -> None:
+    mapped = map_effects(
+        effects, build_effect(condition="At dawn."), build_effect(condition="At noon.")
+    )
+
+    first, second = (record.node for record in mapped.records)
+    assert first.name != second.name
+    for node in (first, second):
+        assert node.name.endswith(f"({node.id.partition(':')[2]})")
+        assert "(Generation III to Generation IX)" in node.name
+
+
+def test_a_game_with_no_generation_takes_the_generation_of_the_game(
+    effects: PreparedJob,
+) -> None:
+    record = build_effect(inVersionGroup=["heartgold-soulsilver"])
+
+    mapped = map_effects(effects, record)
+
+    assert mapped.notes == ()
+    assert list_ends(mapped.records[0], VALID_IN) == ["iv"]
+    assert list_ends(mapped.records[0], IN_VERSION_GROUP) == ["heartgold-soulsilver"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"validIn": []},
+        {"validIn": ["generation-v"], "inVersionGroup": ["heartgold-soulsilver"]},
+    ],
+    ids=["no-debut", "another-generation"],
+)
+def test_wrong_generations_drop_the_record(effects: PreparedJob, values: dict[str, Any]) -> None:
+    mapped = map_effects(effects, build_effect(**values), item=build_blaze_item(None))
+
+    assert mapped.records == ()
+    assert {note.field for note in mapped.notes} == {"G5"}
 
 
 def resolve_effect(**values: str) -> ResolvedRecord:
     """Return the record of 1 drafted effect, before the shapes see it."""
     job = EffectJob()
-    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
-    prepared = prepare_job(job, load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn"), manifest)
+    prepared = prepare_effects()
     record = {
         "quote": "q",
         "powerMultiplier": None,
         "hpChange": None,
-        "introducedIn": "generation-iii",
+        "validIn": ["generation-iii"],
+        "inVersionGroup": [],
+        "condition": None,
         "description": "boosts",
         **values,
     }
     answer = {"AbilityEffect": [record], "unmodelled": [], "proposals": []}
     draft = prepared.draft_model.model_validate_json(json.dumps(answer))
     item = build_text_item("blaze:effect:1", NodeRef(class_iri=PKMN + "Ability", id="blaze"), "t")
-    mapper = RecordMapper(item, MapTools(prepared.slice_, job, prepared.checker, STAMP))
+    mapper = RecordMapper(
+        item, MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
+    )
     resolved, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.AbilityEffect[0])
     return resolved
 

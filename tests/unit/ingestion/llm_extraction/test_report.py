@@ -268,8 +268,7 @@ DRAFTED = [
         "hpBelowThreshold": 0.33,
         "trigger": "on_attack",
         "requires": [("Type", "fire", {"role": "move"})],
-        "introducedIn": [("Generation", "generation-iii")],
-        "lastValidIn": [("Generation", "generation-v")],
+        "validIn": [("Generation", "generation-iii"), ("Generation", "generation-v")],
     },
     {
         "statMultiplier": 1.5,
@@ -278,7 +277,7 @@ DRAFTED = [
         "trigger": "on_attack",
         "target": "foe",
         "requires": [("Type", "fire", {"role": "move"})],
-        "introducedIn": [("Generation", "generation-v")],
+        "validIn": [("Generation", "generation-v")],
     },
     {"damageMultiplier": 1.5, "trigger": "on_attack"},
 ]
@@ -318,7 +317,7 @@ gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input
   precision 0.33 (1 of 3 written records are right)
   recall 0.33 (1 of 3 gold records are found)
   coverage 0.82 (9 of 11 gold facts are found)
-  scope 0.00 (0 of 1 right records have the right introducedIn, lastValidIn)
+  scope 0.00 (0 of 1 right records have the right validIn)
   no bar set
 ```
 
@@ -328,13 +327,13 @@ Inputs: `blaze:effect:1` extracted.
 
 Right:
 - AbilityEffect `drafted-1`: hpBelowThreshold 0.33, powerMultiplier 1.5, trigger on_attack, \
-requires Type `fire` (role move), introducedIn Generation `generation-iii`, lastValidIn Generation \
+requires Type `fire` (role move), validIn Generation `generation-iii`, validIn Generation \
 `generation-v`
-  - lastValidIn: expected Generation `generation-iv`, drafted Generation `generation-v`
+  - validIn: expected Generation `generation-iv`, drafted Generation `generation-v`
 
 Wrong:
 - AbilityEffect `drafted-2`: hpBelowThreshold 0.3333, statMultiplier 1.5, target foe, trigger \
-on_attack, affectsStat Stat `attack`, requires Type `fire` (role move), introducedIn Generation \
+on_attack, affectsStat Stat `attack`, requires Type `fire` (role move), validIn Generation \
 `generation-v`
   - affectsStat: missing Stat `special-attack`
   - target: expected self or nothing, drafted foe

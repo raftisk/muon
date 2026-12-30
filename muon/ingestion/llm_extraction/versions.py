@@ -1,101 +1,156 @@
-"""Joins the records of 1 answer that state the same fact for touching version ranges.
+"""The versions a record holds in: fills an empty field, joins records and names versions.
 
-A model may write a fact twice because a detail of the text changed between 2 versions.
-The record of a fact keeps 1 range, from the first version it applies in to the last.
+Map: `read_version_index` takes from the A-Box what orders the versions and what is part of
+one. `fill_versions` gives a record that names no version those of the games it names, or
+else every version since the subject's first. `merge_versions` joins the records of 1 answer
+that differ only in their versions. `describe_versions` writes a set of versions for a name.
 """
 
-import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from muon.ingestion.batch import NodeRecord, NodeRef
-from muon.ingestion.llm_extraction.job import ResolvedLink, ResolvedRecord, VersionRange
+from muon.ingestion.batch import GraphBatch, NodeRef
+from muon.ingestion.llm_extraction.job import ResolvedLink, ResolvedRecord, VersionTerms
 from muon.ontology.model import CORE_NAMESPACE
+from muon.validation.projection import index_parents
 
 SEQUENCE_NUMBER = CORE_NAMESPACE + "sequenceNumber"
+RUN_LENGTH = 3  # versions in a row from which a run is written as first to last
 
 
 @dataclass(frozen=True)
-class Span:
-    """The versions of a record by sequence number. An open end is infinite."""
+class VersionIndex:
+    """`numbers` orders the nodes that have a sequence number. `parents` holds what each
+    node is part of, and `names` the display name of every node."""
 
-    first: float
-    last: float
+    numbers: Mapping[NodeRef, int]
+    parents: Mapping[NodeRef, tuple[NodeRef, ...]]
+    names: Mapping[NodeRef, str]
 
 
-def read_version_order(nodes: Sequence[NodeRecord]) -> dict[NodeRef, int]:
-    """Return the sequence number of every node that has one."""
-    order: dict[NodeRef, int] = {}
-    for node in nodes:
+def read_version_index(abox: GraphBatch) -> VersionIndex:
+    numbers: dict[NodeRef, int] = {}
+    for node in abox.nodes:
         number = node.properties.get(SEQUENCE_NUMBER)
         if isinstance(number, int):
-            order[node.node_ref] = number
-    return order
+            numbers[node.node_ref] = number
+    return VersionIndex(
+        numbers=numbers,
+        parents=index_parents(abox.edges),
+        names={node.node_ref: node.name for node in abox.nodes},
+    )
+
+
+def fill_versions(
+    record: ResolvedRecord, terms: VersionTerms, since: NodeRef | None, index: VersionIndex
+) -> ResolvedRecord:
+    """Return the record with its version field filled.
+
+    `since` is the first version of the subject. Without it, a record that names no game
+    stays as it is.
+    """
+    if read_versions(record, terms):
+        return record
+    versions = find_named_versions(record, since, index) or list_later_versions(since, index)
+    return record.model_copy(
+        update={"links": (*record.links, *build_version_links(terms, versions))}
+    )
+
+
+def find_named_versions(
+    record: ResolvedRecord, since: NodeRef | None, index: VersionIndex
+) -> list[NodeRef]:
+    """Return the versions that the targets of the record are part of."""
+    parents = {
+        parent
+        for link in record.links
+        for parent in index.parents.get(link.target, ())
+        if parent in index.numbers and (since is None or parent.class_iri == since.class_iri)
+    }
+    return sort_versions(parents, index)
+
+
+def list_later_versions(since: NodeRef | None, index: VersionIndex) -> list[NodeRef]:
+    """Return `since` and every version of its class with a higher sequence number."""
+    if since is None or since not in index.numbers:
+        return []
+    return sort_versions(
+        (
+            node_ref
+            for node_ref, number in index.numbers.items()
+            if node_ref.class_iri == since.class_iri and number >= index.numbers[since]
+        ),
+        index,
+    )
 
 
 def merge_versions(
-    records: Sequence[ResolvedRecord], fields: VersionRange, order: Mapping[NodeRef, int]
+    records: Sequence[ResolvedRecord], terms: VersionTerms, index: VersionIndex
 ) -> tuple[ResolvedRecord, ...]:
-    """Join records that differ only in `fields` and whose ranges touch or overlap.
+    """Join the records that state 1 fact into 1 with the union of their versions.
 
-    A joined record takes the place, start and quote of its earliest part. A record whose
-    range is reversed or has a version with no sequence number stays as it is.
+    A record with no version, or with a version that has no sequence number, stays as it is.
     """
-    groups: dict[object, list[tuple[Span, ResolvedRecord]]] = {}
+    groups: dict[object, list[ResolvedRecord]] = {}
     for position, record in enumerate(records):
-        span = read_span(record, fields, order)
-        key = position if span is None else build_fact_key(record, fields)
-        groups.setdefault(key, []).append((span or Span(-math.inf, math.inf), record))
-    return tuple(record for group in groups.values() for record in join_group(group, fields))
+        versions = read_versions(record, terms)
+        is_comparable = bool(versions) and all(version in index.numbers for version in versions)
+        key = build_fact_key(record, terms) if is_comparable else position
+        groups.setdefault(key, []).append(record)
+    return tuple(join_group(group, terms, index) for group in groups.values())
 
 
 def join_group(
-    group: Sequence[tuple[Span, ResolvedRecord]], fields: VersionRange
-) -> list[ResolvedRecord]:
-    joined: list[tuple[Span, ResolvedRecord]] = []
-    for span, record in sorted(group, key=lambda entry: entry[0].first):
-        if not joined or span.first > joined[-1][0].last + 1:
-            joined.append((span, record))
-            continue
-        earlier_span, earlier = joined[-1]
-        if span.last > earlier_span.last:
-            joined[-1] = (
-                Span(earlier_span.first, span.last),
-                extend_range(earlier, record, fields),
-            )
-    return [record for _, record in joined]
-
-
-def extend_range(
-    earlier: ResolvedRecord, later: ResolvedRecord, fields: VersionRange
+    group: Sequence[ResolvedRecord], terms: VersionTerms, index: VersionIndex
 ) -> ResolvedRecord:
-    """Return `earlier` with the end of `later`, open when `later` has none."""
-    kept = tuple(link for link in earlier.links if link.property_iri != fields.last)
-    end = tuple(link for link in later.links if link.property_iri == fields.last)
-    return earlier.model_copy(update={"links": (*kept, *end)})
-
-
-def read_span(
-    record: ResolvedRecord, fields: VersionRange, order: Mapping[NodeRef, int]
-) -> Span | None:
-    """Return the range of a record, or `None` when it cannot be compared."""
-    ends = {link.property_iri: link.target for link in record.links}
-    first, last = ends.get(fields.first), ends.get(fields.last)
-    if any(end is not None and end not in order for end in (first, last)):
-        return None
-    span = Span(
-        first=-math.inf if first is None else order[first],
-        last=math.inf if last is None else order[last],
+    """Return the record with the earliest version, holding the versions of the group."""
+    if len(group) == 1:
+        return group[0]
+    earliest = min(
+        group,
+        key=lambda record: min(index.numbers[each] for each in read_versions(record, terms)),
     )
-    return span if span.first <= span.last else None
+    versions = sort_versions(
+        {version for record in group for version in read_versions(record, terms)}, index
+    )
+    kept = tuple(link for link in earliest.links if link.property_iri != terms.field)
+    return earliest.model_copy(update={"links": (*kept, *build_version_links(terms, versions))})
 
 
-def build_fact_key(record: ResolvedRecord, fields: VersionRange) -> object:
-    """Return what the record states, without its versions and quote."""
+def read_versions(record: ResolvedRecord, terms: VersionTerms) -> list[NodeRef]:
+    return [link.target for link in record.links if link.property_iri == terms.field]
+
+
+def sort_versions(versions: Iterable[NodeRef], index: VersionIndex) -> list[NodeRef]:
+    return sorted(versions, key=lambda version: (index.numbers[version], version.id))
+
+
+def build_version_links(terms: VersionTerms, versions: Sequence[NodeRef]) -> list[ResolvedLink]:
+    return [
+        ResolvedLink(property_iri=terms.field, target=version, properties={})
+        for version in versions
+    ]
+
+
+def describe_versions(versions: Iterable[NodeRef], index: VersionIndex) -> str:
+    """Return the names of the versions in order, a run of 3 or more as first to last."""
+    runs: list[list[NodeRef]] = []
+    for version in sort_versions((each for each in versions if each in index.numbers), index):
+        if runs and index.numbers[version] == index.numbers[runs[-1][-1]] + 1:
+            runs[-1].append(version)
+        else:
+            runs.append([version])
+    parts = []
+    for run in runs:
+        names = [index.names[version] for version in run]
+        parts += [f"{names[0]} to {names[-1]}"] if len(run) >= RUN_LENGTH else names
+    return ", ".join(parts)
+
+
+def build_fact_key(record: ResolvedRecord, terms: VersionTerms) -> object:
+    """Return what the record states, without its versions, name and quote."""
     links = frozenset(
-        build_link_key(link)
-        for link in record.links
-        if link.property_iri not in (fields.first, fields.last)
+        build_link_key(link) for link in record.links if link.property_iri != terms.field
     )
     return record.class_iri, frozenset(record.properties.items()), links
 

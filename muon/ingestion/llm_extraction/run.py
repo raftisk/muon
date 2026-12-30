@@ -77,6 +77,7 @@ from muon.ingestion.llm_extraction.store import (
     write_artifact,
     write_pending,
 )
+from muon.ingestion.llm_extraction.versions import VersionIndex, read_version_index
 from muon.ingestion.policy import check_policy
 from muon.llm.batch import (
     DEFAULT_POLL_INTERVAL_SECONDS,
@@ -120,6 +121,7 @@ class PreparedJob:
     draft_model: type[BaseModel]
     schema: Mapping[str, Any]
     checker: ShapeChecker
+    versions: VersionIndex
 
     @property
     def prompt_label(self) -> str:
@@ -196,6 +198,7 @@ def prepare_job(job: Job, sources: SliceSources, manifest: UniverseManifest) -> 
         draft_model=draft_model,
         schema=schema,
         checker=build_shape_checker(sources, manifest, job.policy.owned_classes),
+        versions=read_version_index(sources.abox),
     )
 
 
@@ -295,7 +298,8 @@ def read_answer(
     extracted_by = format_extracted_by(
         job.name, context.prepared.prompt_label, context.settings.model_label
     )
-    tools = MapTools(context.prepared.slice_, job, context.prepared.checker, extracted_by)
+    prepared = context.prepared
+    tools = MapTools(prepared.slice_, job, prepared.checker, extracted_by, prepared.versions)
     mapped = map_draft(draft, item, tools)
     state = decide_state(mapped, len(getattr(draft, PROPOSALS_FIELD)))
     batch = job.build_batch(item, mapped)

@@ -31,8 +31,7 @@ pages = "ability"
 sections = ["Effect"]
 skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
-inherit = ["introducedIn"]
-version_range = ["introducedIn", "lastValidIn"]
+versions = { field = "validIn", since = "introducedIn" }
 skip_unknown = ["hasException"]
 
 [extraction.edge_values]
@@ -47,5 +46,5 @@ AbilityEffect = [
     "hpChange", "hpBasis", "hpBelowThreshold", "durationTurns", "trigger", "target",
     "isProtectable", "isOverworld", "overworldEffect", "condition",
     "requires", "hasException", "action", "hpAboveThreshold",
-    "introducedIn", "lastValidIn",
+    "validIn", "inVersionGroup",
 ]

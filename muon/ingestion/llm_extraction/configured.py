@@ -23,7 +23,7 @@ from muon.ingestion.llm_extraction.job import (
     SliceSpec,
     SubjectText,
     TextSection,
-    VersionRange,
+    VersionTerms,
 )
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY
 from muon.ingestion.llm_extraction.slice import (
@@ -70,7 +70,7 @@ class ConfiguredJob:
     policy: WritePolicy
     link_iri: str
     items: tuple[InputItem, ...]
-    version_range: VersionRange | None = None
+    versions: VersionTerms | None = None
     expected_output_tokens: int = EXPECTED_OUTPUT_TOKENS
     reference_index: ReferenceIndex = NoReferenceIndex()
 
@@ -131,14 +131,16 @@ def build_job(
         raise build_entry_error(entry, f"link {entry.link!r} is not an edge")
     inherited_iris = tuple(resolve_term(name, entry, sources, namespace) for name in entry.inherit)
     check_inherited(entry, inherited_iris, spec)
+    versions = build_versions(entry, sources, namespace, spec)
+    fact_iris = inherited_iris if versions is None else (*inherited_iris, versions.since)
     return ConfiguredJob(
         name=entry.name,
         universe=manifest.prefix,
         slice_spec=spec,
         policy=build_policy(entry, spec, link_iri),
         link_iri=link_iri,
-        items=build_items(entry, inputs.texts, inherited_iris),
-        version_range=build_version_range(entry, sources, namespace),
+        items=build_items(entry, inputs.texts, fact_iris),
+        versions=versions,
         reference_index=reference_index,
     )
 
@@ -250,16 +252,21 @@ def check_inherited(entry: ExtractionEntry, inherited_iris: Sequence[str], spec:
             raise build_entry_error(entry, cause)
 
 
-def build_version_range(
-    entry: ExtractionEntry, sources: SliceSources, namespace: str
-) -> VersionRange | None:
-    if entry.version_range is None:
+def build_versions(
+    entry: ExtractionEntry, sources: SliceSources, namespace: str, spec: SliceSpec
+) -> VersionTerms | None:
+    """Return the version terms. The field is an edge of a class, `since` any edge."""
+    if entry.versions is None:
         return None
-    first, last = (resolve_term(name, entry, sources, namespace) for name in entry.version_range)
-    for iri, name in zip((first, last), entry.version_range, strict=True):
+    names = (entry.versions.field, entry.versions.since)
+    field_iri, since_iri = (resolve_term(name, entry, sources, namespace) for name in names)
+    for iri, name in zip((field_iri, since_iri), names, strict=True):
         if iri not in sources.model.object_properties:
-            raise build_entry_error(entry, f"version field {name!r} is not an edge")
-    return VersionRange(first=first, last=last)
+            raise build_entry_error(entry, f"version term {name!r} is not an edge")
+    if not any(edge.property_iri == field_iri for item in spec.classes for edge in item.edges):
+        cause = f"version field {entry.versions.field!r} is a field of no class"
+        raise build_entry_error(entry, cause)
+    return VersionTerms(field=field_iri, since=since_iri)
 
 
 def build_policy(entry: ExtractionEntry, spec: SliceSpec, link_iri: str) -> WritePolicy:
@@ -276,7 +283,7 @@ def build_policy(entry: ExtractionEntry, spec: SliceSpec, link_iri: str) -> Writ
 
 
 def build_items(
-    entry: ExtractionEntry, texts: Sequence[SubjectText], inherited_iris: Sequence[str]
+    entry: ExtractionEntry, texts: Sequence[SubjectText], fact_iris: Sequence[str]
 ) -> tuple[InputItem, ...]:
     """Return 1 input per subject that has text in the sections of the entry."""
     check_section_titles(entry, texts)
@@ -290,7 +297,7 @@ def build_items(
                 key=text.subject.id,
                 owner=NodeRef(class_iri=text.subject.class_iri, id=text.subject.id),
                 name=text.subject.name,
-                inherited=tuple(fact for fact in text.facts if fact.property_iri in inherited_iris),
+                inherited=tuple(fact for fact in text.facts if fact.property_iri in fact_iris),
                 sections=sections,
             )
         )

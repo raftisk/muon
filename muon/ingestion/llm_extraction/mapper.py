@@ -1,18 +1,18 @@
 """Turns a filled draft into records, stubs and notes, with no graph read.
 
 Map: `map_draft` resolves the targets of each drafted record through the A-Box and the
-job's reference index and fills in the inherited facts. It joins the records that differ
-only in their versions (`merge_versions`), asks the job for each `id` and checks each record
-against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
-a null field and its inherited value give 1 id. A record that fails a step is dropped with a
-note. Decimals arrive as written text and leave as numbers. The node name is the subject and
-the name of the model, and `name_records` makes equal names distinct. A target that names no
-node, or a target listed twice, costs only its link on an edge that allows it. `decide_state`
-names the outcome.
+job's reference index and fills in the inherited facts. It fills an empty version field
+(`fill_versions`), joins the records that differ only in their versions (`merge_versions`),
+asks the job for each `id` and checks each record against the shapes (`ShapeChecker`). The
+id comes after the inherited facts and the join, so a null field and its inherited value give
+1 id. A record that fails a step is dropped with a note. Decimals arrive as written text and
+leave as numbers. The node name is the subject and the description of the model, and `name_records`
+makes equal names distinct. A target that names no node, or a target listed twice, costs only
+its link on an edge that allows it. `decide_state` names the outcome.
 """
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -42,6 +42,7 @@ from muon.ingestion.llm_extraction.job import (
     MappedRecord,
     ResolvedLink,
     ResolvedRecord,
+    VersionTerms,
 )
 from muon.ingestion.llm_extraction.number_text import parse_number
 from muon.ingestion.llm_extraction.slice import (
@@ -52,7 +53,12 @@ from muon.ingestion.llm_extraction.slice import (
     SliceSources,
     TargetSet,
 )
-from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
+from muon.ingestion.llm_extraction.versions import (
+    VersionIndex,
+    describe_versions,
+    fill_versions,
+    merge_versions,
+)
 from muon.ontology.model import CORE_NAMESPACE
 from muon.plugins import UniverseManifest
 from muon.validation.projection import ProjectionRules, build_projection_rules, project_batch
@@ -134,6 +140,7 @@ class MapTools:
     job: Job
     checker: ShapeChecker
     extracted_by: str
+    versions: VersionIndex
 
 
 def format_extracted_by(job_name: str, prompt_label: str, model: str) -> str:
@@ -175,22 +182,49 @@ def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft
                 continue
             records[node_ref] = record
             stubs.update({target.node_ref: target for target in targets})
+    named = tuple(records.values())
     return MappedDraft(
-        records=name_records(tuple(records.values())),
+        records=name_records(named, describe_records(named, tools)),
         stubs=tuple(stubs.values()),
         notes=tuple(notes),
     )
 
 
-def name_records(records: Sequence[MappedRecord]) -> tuple[MappedRecord, ...]:
-    """Add the hash part of its id to each name that 2 records of a draft share."""
-    counts = Counter(record.node.name for record in records)
-    return tuple(
-        record
-        if counts[record.node.name] == 1
-        else rename_record(record, f"{record.node.name} ({read_id_hash(record.node.id)})")
+def describe_records(records: Sequence[MappedRecord], tools: MapTools) -> Mapping[NodeRef, str]:
+    """Return the versions of each record in words."""
+    terms = tools.job.versions
+    if terms is None:
+        return {}
+    return {
+        record.node.node_ref: describe_versions(
+            (edge.end for edge in record.edges if edge.property_iri == terms.field),
+            tools.versions,
+        )
         for record in records
-    )
+    }
+
+
+def name_records(
+    records: Sequence[MappedRecord], versions: Mapping[NodeRef, str]
+) -> tuple[MappedRecord, ...]:
+    """Make the names of a draft distinct: by the versions of the records that share one,
+    and then by the hash part of their ids."""
+    described = suffix_shared_names(records, lambda record: versions.get(record.node.node_ref, ""))
+    return suffix_shared_names(described, lambda record: read_id_hash(record.node.id))
+
+
+def suffix_shared_names(
+    records: Sequence[MappedRecord], read_suffix: Callable[[MappedRecord], str]
+) -> tuple[MappedRecord, ...]:
+    """Add its suffix in brackets to each name that 2 records share."""
+    counts = Counter(record.node.name for record in records)
+    named = []
+    for record in records:
+        suffix = read_suffix(record)
+        if counts[record.node.name] > 1 and suffix:
+            record = rename_record(record, f"{record.node.name} ({suffix})")
+        named.append(record)
+    return tuple(named)
 
 
 def read_id_hash(node_id: str) -> str:
@@ -211,6 +245,7 @@ class RecordMapper:
         self.job = tools.job
         self.checker = tools.checker
         self.extracted_by = tools.extracted_by
+        self.versions = tools.versions
         self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
     def resolve_record(
@@ -260,10 +295,21 @@ class RecordMapper:
         return fill_inherited(resolved, class_term, self.item), tuple(left_out)
 
     def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
-        fields = self.job.version_range
-        if fields is None:
+        """Fill each empty version field and join the records that state 1 fact."""
+        terms = self.job.versions
+        if terms is None:
             return records
-        return merge_versions(records, fields, read_version_order(self.slice_.abox_nodes))
+        since = find_since(self.item, terms)
+        filled = [fill_versions(record, terms, since, self.versions) for record in records]
+        for record in filled:
+            for link in record.links:
+                if link.property_iri == terms.field and link.target not in self.nodes:
+                    self.nodes[link.target] = NodeRecord(
+                        class_iri=link.target.class_iri,
+                        id=link.target.id,
+                        name=self.versions.names[link.target],
+                    )
+        return merge_versions(filled, terms, self.versions)
 
     def finish_record(
         self, class_name: str, resolved: ResolvedRecord
@@ -338,6 +384,18 @@ class RecordMapper:
             for link in resolved.links
         )
         return MappedRecord(node=node, edges=edges, quote=resolved.quote)
+
+
+def find_since(item: InputItem, terms: VersionTerms) -> NodeRef | None:
+    """Return the first version of the subject, or `None` when the input does not state it."""
+    return next(
+        (
+            fact.target.node_ref
+            for fact in item.inherited
+            if fact.property_iri == terms.since and fact.target is not None
+        ),
+        None,
+    )
 
 
 def select_targets(edge: EdgeTerm, properties: Mapping[str, PropertyValue]) -> TargetSet:

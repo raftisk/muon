@@ -4,7 +4,9 @@ from tests.unit.shapes.edge_fixtures import role_edge
 from tests.unit.shapes.games_fixtures import (
     GENERATION_NODE,
     IN_FIRST_GENERATION,
+    VALID_IN_FIRST_GENERATION,
     build_generation,
+    build_version_group,
 )
 
 EFFECT_CLASSES = ["MoveEffect", "AbilityEffect", "ItemEffect"]
@@ -13,7 +15,7 @@ EFFECT_CLASSES = ["MoveEffect", "AbilityEffect", "ItemEffect"]
 def effect(
     properties: str,
     effect_class: str = "MoveEffect",
-    scope: str = IN_FIRST_GENERATION,
+    scope: str = VALID_IN_FIRST_GENERATION,
     local_name: str = "effect",
 ) -> str:
     pairs = " ; ".join(pair for pair in (properties, scope) if pair)
@@ -139,40 +141,88 @@ def test_unseen_fist_effect_conforms(validate_fixture):
     assert validate_fixture(data).conforms
 
 
+GAMES = build_version_group("games", "games")
+TWO_GENERATIONS = build_generation(3) + build_generation(4)
+
+
+def method(scope: str) -> str:
+    """An evolution, the kind of node that still states its generations as a range."""
+    species = "".join(
+        f'ex:{name} a pkmn:PokemonSpecies ; pkmn:id "{name}" ; pkmn:pokedexNumber {dex} ; '
+        "pkmn:primaryType ex:electric ; pkmn:isGenderless false ; pkmn:femaleRate 0.5 ."
+        for name, dex in (("pichu", 172), ("pikachu", 25))
+    )
+    electric = 'ex:electric a pkmn:Type ; pkmn:id "electric" .'
+    node = (
+        'ex:method a pkmn:Evolution ; pkmn:id "pichu:pikachu" ; pkmn:fromSpecies ex:pichu ; '
+        f'pkmn:toSpecies ex:pikachu ; pkmn:evoTrigger "friendship" ; {scope} .'
+    )
+    return GENERATION_NODE + TWO_GENERATIONS + species + electric + node
+
+
 @pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
+def test_an_effect_with_2_generations_and_a_gap_conforms(validate_fixture, effect_class):
+    scope = "pkmn:validIn ex:gen1 , ex:gen3"
+    data = build_generation(3) + effect("pkmn:powerMultiplier 1.5", effect_class, scope)
+    assert validate_fixture(data).conforms
+
+
+@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
+@pytest.mark.parametrize(
+    "scope",
+    [
+        "",
+        "pkmn:validIn ex:gen1 ; pkmn:introducedIn ex:gen1",
+        "pkmn:validIn ex:gen1 ; pkmn:lastValidIn ex:gen1",
+    ],
+    ids=["no-generation", "introduced-in", "last-valid-in"],
+)
+def test_an_effect_with_wrong_generation_edges_fails(validate_fixture, effect_class, scope):
+    data = effect("pkmn:powerMultiplier 1.5", effect_class, scope)
+    assert validate_fixture(data).rule_ids == {"G5"}
+
+
+@pytest.mark.parametrize(
+    ("generations", "conforms"),
+    [("ex:gen1", True), ("ex:gen1 , ex:gen3", False), ("ex:gen3", False)],
+    ids=["same", "one-more", "another"],
+)
+def test_the_generations_of_the_games_are_those_of_the_effect(
+    validate_fixture, generations, conforms
+):
+    scope = f"pkmn:validIn {generations} ; pkmn:inVersionGroup ex:games"
+    data = GAMES + build_generation(3) + effect("pkmn:powerMultiplier 1.5", scope=scope)
+
+    report = validate_fixture(data)
+
+    assert report.rule_ids == (set() if conforms else {"G5"})
+
+
 @pytest.mark.parametrize(
     "scope",
     ["", "pkmn:introducedIn ex:gen1 , ex:gen3"],
     ids=["no-start", "two-starts"],
 )
-def test_effect_without_exactly_one_start_fails(validate_fixture, effect_class, scope):
-    data = build_generation(3) + effect("pkmn:powerMultiplier 1.5", effect_class, scope)
-    assert validate_fixture(data).rule_ids == {"G3"}
+def test_method_without_exactly_one_start_fails(validate_fixture, scope):
+    assert validate_fixture(method(scope)).rule_ids == {"G3"}
 
 
-def test_effect_with_two_ends_fails(validate_fixture):
+def test_method_with_two_ends_fails(validate_fixture):
     scope = IN_FIRST_GENERATION + " ; pkmn:lastValidIn ex:gen3 , ex:gen4"
-    data = build_generation(3) + build_generation(4) + effect("", scope=scope)
-    assert validate_fixture(data).rule_ids == {"G3"}
+    assert validate_fixture(method(scope)).rule_ids == {"G3"}
 
 
-def test_effect_that_ends_before_it_starts_fails_and_names_both(validate_fixture):
-    scope = "pkmn:introducedIn ex:gen4 ; pkmn:lastValidIn ex:gen3"
-    data = build_generation(3) + build_generation(4) + effect("", "ItemEffect", scope)
-
-    report = validate_fixture(data)
+def test_method_that_ends_before_it_starts_fails_and_names_both(validate_fixture):
+    report = validate_fixture(method("pkmn:introducedIn ex:gen4 ; pkmn:lastValidIn ex:gen3"))
 
     assert report.rule_ids == {"G3"}
     assert any("gen3" in message and "gen4" in message for message in report.messages)
 
 
-def test_effect_that_starts_and_ends_in_1_generation_conforms(validate_fixture):
-    # Sitrus Berry restored 30 HP in Generation III only.
-    scope = "pkmn:introducedIn ex:gen3 ; pkmn:lastValidIn ex:gen3"
-    data = build_generation(3) + effect(
-        'pkmn:trigger "low_hp" ; pkmn:hpBelowThreshold 0.5', "ItemEffect", scope
-    )
-    assert validate_fixture(data).conforms
+def test_method_that_starts_and_ends_in_1_generation_conforms(validate_fixture):
+    report = validate_fixture(method("pkmn:introducedIn ex:gen3 ; pkmn:lastValidIn ex:gen3"))
+
+    assert report.conforms, report.messages
 
 
 @pytest.mark.parametrize(
@@ -478,9 +528,7 @@ def test_hp_above_threshold_above_1_fails(validate_fixture):
 
 def test_immunity_to_a_field_condition_conforms(validate_fixture):
     properties = 'pkmn:immuneTo ex:sandstorm ; pkmn:trigger "passive"'
-    data = (
-        GENERATION_NODE + SANDSTORM + effect(properties, "AbilityEffect", scope=IN_FIRST_GENERATION)
-    )
+    data = GENERATION_NODE + SANDSTORM + effect(properties, "AbilityEffect")
     assert validate_fixture(data).conforms
 
 

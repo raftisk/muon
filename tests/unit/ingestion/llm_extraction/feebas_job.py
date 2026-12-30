@@ -11,7 +11,7 @@ from muon.ingestion.llm_extraction.job import (
     ResolvedRecord,
     SliceSpec,
     TextSection,
-    VersionRange,
+    VersionTerms,
 )
 from muon.ingestion.policy import WritePolicy
 
@@ -105,7 +105,7 @@ class FeebasJob:
         ),
     )
     expected_output_tokens = 500
-    version_range: VersionRange | None = None
+    versions: VersionTerms | None = None
 
     def __init__(self) -> None:
         self.reference_index = DictReferenceIndex(
