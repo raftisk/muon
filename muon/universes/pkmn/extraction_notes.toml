@@ -5,7 +5,7 @@
 affectsStat = "The stats that statStages or statMultiplier changes. Never hp."
 immuneTo = "The types, flags or field conditions that do not affect the holder. trigger is passive."
 restoresStat = "hp, when hpChange is positive."
-validIn = "The generations this record holds in, each one listed. Leave it empty when it holds in every generation since the subject's debut."
+validIn = "The generations this record holds in, each one listed. Leave it empty when it holds in every generation since the subject's debut. A text section headed with a generation states what holds from that generation on, until a later section changes it."
 inVersionGroup = "The version groups of the games the text limits the fact to, with their generations in validIn. A fact of 1 game always lists its games. Empty when the text names no game, and when the fact holds from a game onward, which the text field of the record states."
 isProtectable = "Only when the effect changes whether Protect blocks the moves it applies to: false when they get through."
 target = "Who receives the effect: self (the holder or user), ally, foe, move (the move being used) or all (every Pokémon on the field). Fill it with affectsStat, restoresStat, inflictsCondition, curesCondition, setsType, hpChange and action, and only with those. With affectsStat it is the Pokémon whose stat changes, never move: the accuracy of a move belongs to the Pokémon using it. Never field. With copy_ability it is the Pokémon that gets the ability."
@@ -24,7 +24,7 @@ AbilityEffect = """
 The holder is the Pokémon with the ability.
 A record states 1 outcome: what happens, to whom, by how much, at which trigger and with which requirements.
 - When any of these differs, write another record. When none does, write 1 record, such as a type change of moves and the power multiplier of the changed moves.
-- When a later generation changes which moves or Pokémon the effect applies to, write 1 record for each version, each with its own validIn.
+- When a later generation changes which moves or Pokémon the effect applies to, write 1 record for each version, each with its own validIn. A later generation that only adds or removes exceptions makes no new version.
 - A statement that holds in several generations, with or without a gap, is 1 record with all of them.
 - A detail that changes none of these goes in condition of its record or is skipped. A detail or an exception never gets a record of its own.
 - 2 records that differ only in condition or hasException share no generation, unless the text states 2 separate facts.
