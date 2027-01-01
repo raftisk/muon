@@ -497,7 +497,7 @@ def test_a_repeated_target_is_listed() -> None:
         update={"notes": (kept, dropped)}
     )
 
-    report = render_run_report(build_input((artifact,), None))
+    report = render_run_report(build_input((artifact,)))
 
     assert (
         "## Lists with a repeated target\n\n"
