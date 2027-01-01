@@ -123,6 +123,7 @@ def build_input(artifacts: tuple[Artifact, ...]) -> RunReportInput:
         universe="pkmn",
         job="ability-effect",
         model="test-model",
+        reasoning="high",
         prompt_label="aaaaaaaa",
         started_at=STARTED_AT,
         artifacts=artifacts,
@@ -134,7 +135,7 @@ def build_input(artifacts: tuple[Artifact, ...]) -> RunReportInput:
 GOLDEN = """\
 # Extraction run 20261222-101500
 
-Universe pkmn, entry ability-effect, model test-model, prompt aaaaaaaa, mode direct.
+Universe pkmn, entry ability-effect, model test-model, reasoning high, prompt aaaaaaaa, mode direct.
 
 | State | Items |
 |---|---|
@@ -299,14 +300,18 @@ def build_score(folder: Path) -> GoldScore:
 
 def build_evaluation(score: GoldScore) -> EvaluationInput:
     return EvaluationInput(
-        job="ability-effect", model="test-model", prompt_label="aaaaaaaa", score=score
+        job="ability-effect",
+        model="test-model",
+        reasoning="high",
+        prompt_label="aaaaaaaa",
+        score=score,
     )
 
 
 GOLDEN_EVALUATION = """\
 # Gold evaluation
 
-Job ability-effect, model test-model, prompt aaaaaaaa.
+Job ability-effect, model test-model, reasoning high, prompt aaaaaaaa.
 
 ```text
 gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input

@@ -84,6 +84,7 @@ class RunReportInput:
     universe: str
     job: str
     model: str
+    reasoning: str
     prompt_label: str
     started_at: datetime
     artifacts: Sequence[Artifact]
@@ -96,6 +97,7 @@ class RunReportInput:
 class EvaluationInput:
     job: str
     model: str
+    reasoning: str
     prompt_label: str
     score: GoldScore
 
@@ -161,7 +163,7 @@ def render_header(report: RunReportInput) -> str:
         [
             f"# Extraction run {report.started_at.strftime(RUN_ID_TIME_FORMAT)}",
             f"Universe {report.universe}, entry {report.job}, model {report.model}, "
-            f"prompt {report.prompt_label}, mode {modes}.",
+            f"reasoning {report.reasoning}, prompt {report.prompt_label}, mode {modes}.",
             *([f"Hosts: {', '.join(hosts)}."] if hosts else []),
             f"| State | Items |\n|---|---|\n{states}",
             f"Tokens: {tokens.input_tokens} input ({tokens.cached_input_tokens} cached), "
@@ -375,7 +377,8 @@ def render_evaluation(report: EvaluationInput) -> str:
     score = report.score
     sections = [
         "# Gold evaluation",
-        f"Job {report.job}, model {report.model}, prompt {report.prompt_label}.",
+        f"Job {report.job}, model {report.model}, reasoning {report.reasoning}, "
+        f"prompt {report.prompt_label}.",
         render_summary_block(score),
         *(render_owner(owner) for owner in score.owners if owner.has_errors),
     ]

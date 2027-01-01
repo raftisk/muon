@@ -1659,9 +1659,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     return ExtractTarget(
         prepared=prepared,
         extraction_settings=extraction_settings,
-        folder=resolve_job_folder(
-            ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings.model
-        ),
+        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings),
     )
 
 
@@ -1669,6 +1667,8 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
     try:
         target = build_extract_target(settings, arguments)
+        chosen = target.extraction_settings
+        STDOUT.print(f"model: {chosen.model}, reasoning: {chosen.reasoning_label}", soft_wrap=True)
         for path in find_other_pending(target.folder):
             STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:

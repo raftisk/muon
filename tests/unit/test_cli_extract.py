@@ -138,6 +138,24 @@ def test_a_direct_run_prints_the_counts_and_the_folder(
     assert cli.NO_ITEMS_MESSAGE in capsys.readouterr().out
 
 
+def test_a_level_is_printed_and_reuses_no_answer_of_another(
+    provider: FakeProvider,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+    assert capsys.readouterr().out.startswith("model: test-model, reasoning: provider default\n")
+    monkeypatch.setattr(cli, "ExtractionSettings", partial(build_settings, reasoning="high"))
+
+    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+
+    output = capsys.readouterr().out
+    assert output.startswith("model: test-model, reasoning: high\n")
+    assert f"artifact folder: {build_folder(tmp_path)}@high" in output
+    assert len(provider.chat_keys) == 2
+
+
 def test_a_pending_batch_under_another_prompt_is_warned_about(
     provider: FakeProvider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

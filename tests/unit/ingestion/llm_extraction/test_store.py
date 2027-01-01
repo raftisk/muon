@@ -23,6 +23,7 @@ from muon.ingestion.llm_extraction.store import (
     write_pending,
 )
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, FeebasJob
+from tests.unit.ingestion.llm_extraction.run_fakes import build_settings
 
 USAGE = ArtifactUsage(
     input_tokens=1_000_000, cached_input_tokens=400_000, output_tokens=500_000, reasoning_tokens=7
@@ -50,9 +51,20 @@ def build_artifact(
 
 
 def test_the_folder_names_the_universe_job_prompt_and_model(tmp_path: Path) -> None:
-    folder = resolve_job_folder(tmp_path, FeebasJob(), "3fa9c2d1", "Qwen3.8 Flash")
+    settings = build_settings(model="Qwen3.8 Flash")
+
+    folder = resolve_job_folder(tmp_path, FeebasJob(), "3fa9c2d1", settings)
 
     assert folder == tmp_path / "pkmn" / "feebas-evolution" / "3fa9c2d1" / "qwen3-8-flash"
+
+
+def test_a_level_has_its_own_folder_beside_the_model(tmp_path: Path) -> None:
+    plain, high = (
+        resolve_job_folder(tmp_path, FeebasJob(), "3fa9c2d1", build_settings(**values))
+        for values in ({}, {"reasoning": "high"})
+    )
+
+    assert high == plain.with_name(f"{plain.name}@high")
 
 
 def test_a_pending_batch_of_another_prompt_is_found(tmp_path: Path) -> None:
@@ -87,11 +99,11 @@ def test_an_artifact_round_trips_and_rewrites_the_same_bytes(tmp_path: Path) -> 
     assert read_artifacts(tmp_path) == (artifact,)
 
 
-def test_an_artifact_stored_without_a_cost_is_read(tmp_path: Path) -> None:
+def test_an_artifact_stored_without_a_cost_or_level_is_read(tmp_path: Path) -> None:
     write_artifact(tmp_path, build_artifact())
     path = build_item_path(tmp_path, ITEM_KEY)
     stored = json.loads(path.read_text("utf-8"))
-    del stored["cost"]
+    del stored["cost"], stored["reasoning"]
     path.write_text(json.dumps(stored), encoding="utf-8")
 
     assert read_artifact(tmp_path, ITEM_KEY) == build_artifact()

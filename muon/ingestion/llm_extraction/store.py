@@ -1,7 +1,8 @@
 """The files of 1 job folder: an artifact per input and a pending batch.
 
-A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`. Every file here is JSON
-with sorted keys and holds no time of its own, so equal inputs and responses give equal files.
+A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`, where a set
+reasoning level ends the model as `@<level>`. Every file here is JSON with sorted keys and
+holds no time of its own, so equal inputs and responses give equal files.
 
 Map: `Artifact` and `should_skip` (the item files), `PendingBatch`
 (`pending-batch.json`). `report.py` writes the run reports.
@@ -15,7 +16,7 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_serializer
 
-from muon.config import PROJECT_ROOT
+from muon.config import PROJECT_ROOT, ExtractionSettings, ReasoningLevel
 from muon.files import dump_json, write_text_atomically
 from muon.ingestion.batch import GraphBatch, NodeRef, build_node_id, serialize_batch
 from muon.ingestion.llm_extraction.job import (
@@ -59,7 +60,8 @@ class CallMode(StrEnum):
 class Artifact(StoreModel):
     """Everything 1 call took and gave. `failure` holds the reason of a `failed` state.
 
-    `cost` is what the provider charged, or `None` when it reports none.
+    `reasoning` is the level that was sent, or `None` when none was. `cost` is what the provider
+    charged, or `None` when it reports none.
     """
 
     key: str
@@ -68,6 +70,7 @@ class Artifact(StoreModel):
     job: str
     prompt_hash: str
     model: str
+    reasoning: ReasoningLevel | None = None
     mode: CallMode
     messages: tuple[Mapping[str, Any], ...]
     response: Mapping[str, Any] | None = None
@@ -93,8 +96,12 @@ class PendingBatch(StoreModel):
     inputs: tuple[InputItem, ...]
 
 
-def resolve_job_folder(root: Path, job: Job, prompt_label: str, model: str) -> Path:
-    return root / job.universe / job.name / prompt_label / build_node_id(model)
+def resolve_job_folder(
+    root: Path, job: Job, prompt_label: str, settings: ExtractionSettings
+) -> Path:
+    """Return the folder of 1 model and level. With no level it is the model alone."""
+    model_folder = f"{build_node_id(settings.model)}{settings.level_suffix}"
+    return root / job.universe / job.name / prompt_label / model_folder
 
 
 def find_other_pending(folder: Path) -> tuple[Path, ...]:

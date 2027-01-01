@@ -152,6 +152,34 @@ def test_missing_extraction_model_names_it(tmp_path: Path) -> None:
         ExtractionSettings(_env_file=tmp_path / ".env")
 
 
+@pytest.mark.parametrize(
+    ("values", "model_label", "reasoning_label"),
+    [
+        ({}, "extraction-model", "provider default"),
+        ({"reasoning": "high"}, "extraction-model@high", "high"),
+        ({"reasoning": "none"}, "extraction-model@none", "none"),
+    ],
+)
+def test_extraction_labels_hold_a_set_level(
+    provider_env_file: Path, values: dict[str, str], model_label: str, reasoning_label: str
+) -> None:
+    settings = ExtractionSettings(_env_file=provider_env_file, **values)
+
+    assert settings.model_label == model_label
+    assert settings.reasoning_label == reasoning_label
+
+
+def test_extraction_reasoning_reads_from_env_and_rejects_an_unknown_level(
+    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MUON_EXTRACTION_REASONING", "low")
+    assert ExtractionSettings(_env_file=provider_env_file).reasoning == "low"
+    monkeypatch.setenv("MUON_EXTRACTION_REASONING", "fast")
+
+    with pytest.raises(ValidationError, match="reasoning"):
+        ExtractionSettings(_env_file=provider_env_file)
+
+
 def test_extraction_concurrency_has_a_default_and_reads_from_env(
     provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

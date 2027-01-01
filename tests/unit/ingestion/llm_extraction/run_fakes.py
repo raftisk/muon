@@ -39,6 +39,7 @@ PROMPT_TOKENS = 100
 CACHED_TOKENS = 40
 OUTPUT_TOKENS = 20
 SERVER_ERROR = 500
+NOT_FOUND = 404
 KEY_PATTERN = re.compile(r"^note (\S+)", re.MULTILINE)
 
 
@@ -63,14 +64,17 @@ def build_answer(content: str | None = None) -> dict[str, Any]:
 class FakeProvider:
     """Answers chat calls and 1 batch. Keys of `failing_keys` fail on either path.
 
-    The batch reads `in_progress` for the first `pending_polls` retrievals.
+    The batch reads `in_progress` for the first `pending_polls` retrievals. With
+    `has_batch_api` false, the file upload is not found.
     """
 
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
     failing_keys: set[str] = field(default_factory=set)
     batch_status: str = "completed"
+    has_batch_api: bool = True
     pending_polls: int = 0
     chat_keys: list[str] = field(default_factory=list)
+    chat_bodies: list[dict[str, Any]] = field(default_factory=list)
     submitted_lines: list[dict[str, Any]] = field(default_factory=list)
     submit_count: int = 0
 
@@ -78,6 +82,8 @@ class FakeProvider:
         match request.method, request.url.path:
             case "POST", "/v1/chat/completions":
                 return self.answer_chat(json.loads(request.content))
+            case "POST", "/v1/files" if not self.has_batch_api:
+                return httpx2.Response(NOT_FOUND, json={"error": {"message": "no such route"}})
             case "POST", "/v1/files":
                 self.submitted_lines = [
                     json.loads(line)
@@ -98,6 +104,7 @@ class FakeProvider:
         match_ = KEY_PATTERN.search(body["messages"][-1]["content"])
         key = match_.group(1) if match_ else ""
         self.chat_keys.append(key)
+        self.chat_bodies.append(body)
         if key in self.failing_keys:
             return httpx2.Response(SERVER_ERROR, json={"error": {"message": "boom"}})
         return httpx2.Response(200, json=self.answers.get(key, build_answer()))

@@ -9,15 +9,20 @@ end in `finish_run`, which scores the folder against the gold set and writes the
 import asyncio
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import openai
 from openai import AsyncOpenAI
-from openai.types.chat import ChatCompletion, ParsedChatCompletion
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+    ParsedChatCompletion,
+)
+from openai.types.chat.completion_create_params import CompletionCreateParamsNonStreaming
 from pydantic import BaseModel, ValidationError
 
 from muon.config import ExtractionSettings
@@ -224,6 +229,7 @@ def finish_item(
         job=job.name,
         prompt_hash=prepared.prompt_hash,
         model=context.settings.model,
+        reasoning=context.settings.reasoning,
         mode=call.mode,
         messages=tuple(dict(message) for message in build_messages(prepared.slice_text, call.item)),
         state=ExtractionState.FAILED,
@@ -276,7 +282,7 @@ def read_answer(
     if draft is None:
         return {"failure": NO_DRAFT_REASON}
     extracted_by = format_extracted_by(
-        job.name, context.prepared.prompt_label, context.settings.model
+        job.name, context.prepared.prompt_label, context.settings.model_label
     )
     tools = MapTools(context.prepared.slice_, job, context.prepared.checker, extracted_by)
     mapped = map_draft(draft, item, tools)
@@ -317,15 +323,24 @@ async def run_direct(
     return finish_run(context, [*collected, *(call.result() for call in calls)])
 
 
+def build_call_params(
+    settings: ExtractionSettings, messages: Iterable[ChatCompletionMessageParam]
+) -> CompletionCreateParamsNonStreaming:
+    """Return the parameters of 1 call, direct or batch. An unset level is left out."""
+    params: CompletionCreateParamsNonStreaming = {"model": settings.model, "messages": messages}
+    if settings.reasoning is not None:
+        params["reasoning_effort"] = settings.reasoning
+    return params
+
+
 async def call_model(
     context: RunContext, item: InputItem
 ) -> ParsedChatCompletion[BaseModel] | CallFailure:
     prepared = context.prepared
+    params = build_call_params(context.settings, build_messages(prepared.slice_text, item))
     try:
         return await context.client.chat.completions.parse(
-            model=context.settings.model,
-            messages=build_messages(prepared.slice_text, item),
-            response_format=prepared.draft_model,
+            **cast(dict[str, Any], params), response_format=prepared.draft_model
         )
     except openai.APIError as error:
         return CallFailure(f"api error: {error}")
@@ -409,10 +424,7 @@ async def submit_items(context: RunContext, items: Sequence[InputItem]) -> Pendi
     lines = [
         build_chat_line(
             item.key,
-            {
-                "model": context.settings.model,
-                "messages": build_messages(prepared.slice_text, item),
-            },
+            build_call_params(context.settings, build_messages(prepared.slice_text, item)),
             prepared.draft_model,
         )
         for item in items
@@ -512,6 +524,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
         universe=context.prepared.job.universe,
         job=context.prepared.job.name,
         model=context.settings.model,
+        reasoning=context.settings.reasoning_label,
         prompt_label=context.prepared.prompt_label,
         started_at=context.started_at,
         artifacts=artifacts,
@@ -532,6 +545,7 @@ def evaluate_folder(context: RunContext) -> tuple[GoldScore | None, Path | None]
     report = EvaluationInput(
         job=job.name,
         model=context.settings.model,
+        reasoning=context.settings.reasoning_label,
         prompt_label=context.prepared.prompt_label,
         score=score,
     )

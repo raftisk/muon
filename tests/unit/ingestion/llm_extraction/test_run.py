@@ -2,13 +2,14 @@ import asyncio
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from muon.ingestion.batch import GraphBatch
 from muon.ingestion.llm_extraction.gold import GoldSet, load_gold_set
 from muon.ingestion.llm_extraction.job import InputItem, MappedDraft
-from muon.ingestion.llm_extraction.mapper import ExtractionState
+from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunError,
@@ -20,13 +21,14 @@ from muon.ingestion.llm_extraction.run import (
     select_items,
 )
 from muon.ingestion.llm_extraction.store import (
+    Artifact,
     CallMode,
     read_artifact,
     read_artifacts,
     read_pending,
     resolve_job_folder,
 )
-from muon.llm.batch import build_response_format
+from muon.llm.batch import BatchSubmitError, build_response_format
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob, build_text_item
 from tests.unit.ingestion.llm_extraction.gold_fakes import FEEBAS_GOLD, write_gold
 from tests.unit.ingestion.llm_extraction.run_fakes import (
@@ -42,8 +44,10 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     build_client,
     build_context,
     build_items,
+    build_settings,
     prepare_feebas,
 )
+from tests.unit.llm.fakes import MOCK_BASE_URL
 
 NO_WAIT = 0.0
 STOP_AFTER_SECONDS = 0.2
@@ -69,9 +73,10 @@ async def run(
     prepared: PreparedJob,
     keys: tuple[str, ...] = (),
     gold: GoldSet | None = None,
+    **settings: str,
 ) -> RunOutcome:
     async with build_client(provider) as client:
-        context = replace(build_context(client, folder, prepared), gold=gold)
+        context = replace(build_context(client, folder, prepared, **settings), gold=gold)
         return await run_direct(context, select_items(prepared, folder, keys), NO_WAIT)
 
 
@@ -82,6 +87,7 @@ async def run_as_batch(
     answers: list[str] | None = None,
     poll_interval: float = NO_WAIT,
     gold: GoldSet | None = None,
+    **settings: str,
 ) -> RunOutcome:
     def accept(estimate: str) -> bool:
         if answers is not None:
@@ -89,7 +95,7 @@ async def run_as_batch(
         return True
 
     async with build_client(provider) as client:
-        context = replace(build_context(client, folder, prepared), gold=gold)
+        context = replace(build_context(client, folder, prepared, **settings), gold=gold)
         items = select_items(prepared, folder, ())
         return await run_batch(context, items, accept, poll_interval)
 
@@ -190,7 +196,8 @@ async def test_a_new_prompt_hash_uses_its_own_folder_and_calls_every_input(
 ) -> None:
     edited = replace(prepared, prompt_hash="f" * 64)
     old_folder, new_folder = (
-        resolve_job_folder(tmp_path, job.job, job.prompt_label, "m") for job in (prepared, edited)
+        resolve_job_folder(tmp_path, job.job, job.prompt_label, build_settings())
+        for job in (prepared, edited)
     )
     await run(FakeProvider(), old_folder, prepared)
     first = read_files(old_folder)
@@ -290,6 +297,60 @@ async def test_a_batch_run_estimates_submits_once_and_stores(
     assert {artifact.mode for artifact in read_artifacts(tmp_path)} == {CallMode.BATCH}
     assert read_pending(tmp_path) is None
     assert provider.chat_keys == []
+
+
+def list_bodies(provider: FakeProvider, is_batch: bool) -> list[dict[str, Any]]:
+    return [line["body"] for line in provider.submitted_lines] if is_batch else provider.chat_bodies
+
+
+def list_stamps(artifact: Artifact) -> set[object]:
+    return {record.node.properties[EXTRACTED_BY] for record in artifact.records}
+
+
+@pytest.mark.parametrize("is_batch", [False, True])
+async def test_an_unset_level_is_not_sent(
+    tmp_path: Path, prepared: PreparedJob, is_batch: bool
+) -> None:
+    provider = FakeProvider()
+
+    await (run_as_batch if is_batch else run)(provider, tmp_path, prepared)
+
+    bodies = list_bodies(provider, is_batch)
+    assert len(bodies) == len(KEYS)
+    assert not any("reasoning_effort" in body for body in bodies)
+    for artifact in read_artifacts(tmp_path):
+        assert artifact.reasoning is None
+        assert list_stamps(artifact) == {f"feebas-evolution:{prepared.prompt_label}:test-model"}
+
+
+@pytest.mark.parametrize("is_batch", [False, True])
+async def test_a_set_level_is_sent_stored_and_stamped(
+    tmp_path: Path, prepared: PreparedJob, is_batch: bool
+) -> None:
+    provider = FakeProvider()
+
+    outcome = await (run_as_batch if is_batch else run)(
+        provider, tmp_path, prepared, reasoning="high"
+    )
+
+    bodies = list_bodies(provider, is_batch)
+    assert [body["reasoning_effort"] for body in bodies] == ["high"] * len(KEYS)
+    for artifact in read_artifacts(tmp_path):
+        assert artifact.reasoning == "high"
+        assert list_stamps(artifact) == {
+            f"feebas-evolution:{prepared.prompt_label}:test-model@high"
+        }
+    assert outcome.report_path is not None
+    assert "model test-model, reasoning high," in outcome.report_path.read_text("utf-8")
+
+
+async def test_a_connection_with_no_batch_api_is_named_and_leaves_no_pending_file(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    with pytest.raises(BatchSubmitError, match=MOCK_BASE_URL):
+        await run_as_batch(FakeProvider(has_batch_api=False), tmp_path, prepared)
+
+    assert read_pending(tmp_path) is None
 
 
 async def test_a_declined_estimate_submits_nothing(tmp_path: Path, prepared: PreparedJob) -> None:

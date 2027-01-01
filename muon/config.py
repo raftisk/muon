@@ -41,6 +41,8 @@ MAX_PORT = 65535
 # The values mirror `openai.types.shared.ReasoningEffort`.
 ReasoningLevel = Literal["none", "low", "medium", "high", "xhigh", "max"]
 DEFAULT_REASONING: ReasoningLevel = "none"
+LEVEL_SEPARATOR = "@"
+PROVIDER_DEFAULT_LABEL = "provider default"
 
 
 class Neo4jSettings(BaseSettings):
@@ -90,6 +92,7 @@ class LLMSettings(BaseSettings):
 class ExtractionSettings(BaseSettings):
     """Model of `muon extract`, read from `MUON_EXTRACTION_*` variables.
 
+    `reasoning` is `None` when unset. No level is sent then, so the provider default applies.
     `concurrency` caps the direct calls of a run at one time.
     """
 
@@ -98,7 +101,21 @@ class ExtractionSettings(BaseSettings):
     )
 
     model: str
+    reasoning: ReasoningLevel | None = None
     concurrency: int = Field(default=DEFAULT_EXTRACTION_CONCURRENCY, ge=1)
+
+    @property
+    def model_label(self) -> str:
+        """The model, with its level when one is set. It tells the answers of 2 levels apart."""
+        return f"{self.model}{self.level_suffix}"
+
+    @property
+    def level_suffix(self) -> str:
+        return "" if self.reasoning is None else f"{LEVEL_SEPARATOR}{self.reasoning}"
+
+    @property
+    def reasoning_label(self) -> str:
+        return self.reasoning or PROVIDER_DEFAULT_LABEL
 
 
 class EmbeddingSettings(BaseSettings):
