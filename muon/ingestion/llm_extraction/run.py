@@ -86,9 +86,9 @@ from muon.llm.batch import (
     BatchOutput,
     BatchOutputError,
     BatchStateError,
-    build_chat_line,
-    fetch_batch_results,
+    build_chat_request,
     parse_chat_output,
+    read_batch_results,
     submit_batch,
     wait_for_batch,
 )
@@ -97,7 +97,7 @@ from muon.plugins import UniverseManifest
 
 CHARS_PER_TOKEN = 4
 NO_DRAFT_REASON = "no draft: the response holds no parsed answer"
-NO_OUTPUT_REASON = "batch line: the batch returned no output for it"
+NO_OUTPUT_REASON = "batch request: the batch returned no output for it"
 
 
 class RunError(Exception):
@@ -421,15 +421,15 @@ async def run_batch(
 
 async def submit_items(context: RunContext, items: Sequence[InputItem]) -> PendingBatch:
     prepared = context.prepared
-    lines = [
-        build_chat_line(
+    requests = [
+        build_chat_request(
             item.key,
             build_call_params(context.settings, build_messages(prepared.slice_text, item)),
             prepared.draft_model,
         )
         for item in items
     ]
-    batch = await submit_batch(context.client, lines)
+    batch = await submit_batch(context.client, requests)
     pending = PendingBatch(batch_id=batch.id, inputs=tuple(items))
     write_pending(context.folder, pending)
     return pending
@@ -459,9 +459,7 @@ async def collect_batch(
     context.progress.start(len(pending.inputs))
     batch = await wait_for_batch(context.client, pending.batch_id, poll_interval)
     try:
-        outputs = {
-            output.custom_id: output for output in await fetch_batch_results(context.client, batch)
-        }
+        outputs = {output.custom_id: output for output in read_batch_results(batch)}
         missing_reason = NO_OUTPUT_REASON
     except BatchStateError as error:
         outputs = {}

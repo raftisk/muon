@@ -47,7 +47,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
     build_settings,
     prepare_feebas,
 )
-from tests.unit.llm.fakes import MOCK_BASE_URL
+from tests.unit.llm.fakes import MOCK_BASE_URL, output_row
 
 NO_WAIT = 0.0
 STOP_AFTER_SECONDS = 0.2
@@ -290,8 +290,8 @@ async def test_a_batch_run_estimates_submits_once_and_stores(
 
     assert estimates[0].startswith(f"{len(KEYS)} inputs")
     assert provider.submit_count == 1
-    assert [line["custom_id"] for line in provider.submitted_lines] == list(KEYS)
-    sent = provider.submitted_lines[0]["body"]["response_format"]
+    assert [request["custom_id"] for request in provider.submitted_requests] == list(KEYS)
+    sent = provider.submitted_requests[0]["body"]["response_format"]
     assert sent == build_response_format(prepared.draft_model)
     assert outcome.summary.states["partial"] == len(KEYS)
     assert {artifact.mode for artifact in read_artifacts(tmp_path)} == {CallMode.BATCH}
@@ -300,7 +300,11 @@ async def test_a_batch_run_estimates_submits_once_and_stores(
 
 
 def list_bodies(provider: FakeProvider, is_batch: bool) -> list[dict[str, Any]]:
-    return [line["body"] for line in provider.submitted_lines] if is_batch else provider.chat_bodies
+    return (
+        [request["body"] for request in provider.submitted_requests]
+        if is_batch
+        else provider.chat_bodies
+    )
 
 
 def list_stamps(artifact: Artifact) -> set[object]:
@@ -388,7 +392,7 @@ async def test_a_stopped_batch_run_resumes_with_no_second_submit(
     assert read_pending(tmp_path) is None
 
 
-async def test_a_failed_batch_line_fails_that_input_only(
+async def test_a_failed_batch_request_fails_that_input_only(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
     provider = FakeProvider(failing_keys={KEYS[2]})
@@ -405,6 +409,29 @@ async def test_a_failed_batch_fails_every_input_and_clears_the_pending_file(
     outcome = await run_as_batch(FakeProvider(batch_status="failed"), tmp_path, prepared)
 
     assert outcome.summary.states["failed"] == len(KEYS)
+    assert read_pending(tmp_path) is None
+
+
+async def test_a_failed_batch_gives_its_message_to_every_input(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    provider = FakeProvider(batch_status="failed", batch_fields={"error": {"message": "no batch"}})
+
+    await run_as_batch(provider, tmp_path, prepared)
+
+    assert all("no batch" in str(artifact.failure) for artifact in read_artifacts(tmp_path))
+
+
+async def test_an_expired_batch_keeps_its_finished_answers(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    finished = [output_row(KEYS[0], 200, build_answer())]
+    provider = FakeProvider(batch_status="expired", batch_fields={"results": finished})
+
+    outcome = await run_as_batch(provider, tmp_path, prepared)
+
+    assert outcome.summary.states["partial"] == 1
+    assert outcome.summary.states["failed"] == len(KEYS) - 1
     assert read_pending(tmp_path) is None
 
 

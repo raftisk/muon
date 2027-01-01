@@ -6,17 +6,18 @@ LangChain chat model from `create_chat_model`.
 """
 
 from muon.llm.batch import (
-    BatchLine,
+    Batch,
     BatchOutput,
     BatchOutputError,
+    BatchRequest,
     BatchStateError,
     BatchSubmitError,
     LLMBatchError,
-    build_chat_line,
-    build_embedding_line,
-    fetch_batch_results,
+    build_chat_request,
+    build_embedding_request,
     parse_chat_output,
     parse_embedding_output,
+    read_batch_results,
     submit_batch,
     wait_for_batch,
 )
@@ -24,20 +25,21 @@ from muon.llm.client import ModelCallError, create_chat_model, create_client
 from muon.llm.cost import read_charged_cost
 
 __all__ = [
-    "BatchLine",
+    "Batch",
     "BatchOutput",
     "BatchOutputError",
+    "BatchRequest",
     "BatchStateError",
     "BatchSubmitError",
     "LLMBatchError",
     "ModelCallError",
-    "build_chat_line",
-    "build_embedding_line",
+    "build_chat_request",
+    "build_embedding_request",
     "create_chat_model",
     "create_client",
-    "fetch_batch_results",
     "parse_chat_output",
     "parse_embedding_output",
+    "read_batch_results",
     "read_charged_cost",
     "submit_batch",
     "wait_for_batch",

@@ -14,10 +14,10 @@ from tests.unit.llm.fakes import (
     MOCK_BASE_URL,
     MOCK_MODEL,
     Handler,
+    batch_body,
     build_mock_client,
     build_mock_http_client,
     chat_completion_body,
-    error_line,
 )
 
 QUESTION = "What is the capital of France?"
@@ -106,16 +106,13 @@ async def test_a_body_that_is_no_json_passes_through(content_type: str) -> None:
     assert (response.status_code, response.text) == (200, "not json")
 
 
-async def test_a_downloaded_batch_line_with_an_error_passes_through() -> None:
-    line = error_line("a", "expired", "too late")
+async def test_a_failed_batch_is_read_with_its_error() -> None:
+    body = batch_body("batch-1", "failed", error={"message": "no such model"})
 
-    def handle_request(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, text=line, headers={"content-type": "application/json"})
+    async with build_mock_http_client(answer_with(body)) as client:
+        response = await client.get(f"{MOCK_BASE_URL}/batches/batch-1")
 
-    async with build_mock_client(handle_request) as client:
-        content = await client.files.content("file-1")
-
-    assert content.text == line
+    assert (response.status_code, response.json()) == (200, body)
 
 
 async def test_an_error_in_a_stream_raises() -> None:

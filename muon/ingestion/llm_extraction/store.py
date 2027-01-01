@@ -90,7 +90,7 @@ class Artifact(StoreModel):
 
 
 class PendingBatch(StoreModel):
-    """A submitted batch: its id and the inputs its lines were built from."""
+    """A submitted batch: its id and the inputs its requests were built from."""
 
     batch_id: str
     inputs: tuple[InputItem, ...]

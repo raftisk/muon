@@ -52,8 +52,8 @@ class ProviderErrorTransport(httpx2.AsyncBaseTransport):
 def can_hold_error(request: httpx2.Request, response: httpx2.Response) -> bool:
     """Whether the answer is the JSON of a model call.
 
-    A downloaded batch file is a GET. Its lines have an `error` of their own, which fails 1
-    line and not the download.
+    Reading a batch is a GET. Its `error` says why the batch failed, and the read itself
+    succeeded.
     """
     return (
         request.method == MODEL_CALL_METHOD
