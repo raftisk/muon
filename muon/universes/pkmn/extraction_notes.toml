@@ -5,16 +5,16 @@
 affectsStat = "The stats that statStages or statMultiplier changes. Never hp."
 immuneTo = "The types, flags or field conditions that do not affect the holder. trigger is passive."
 restoresStat = "hp, when hpChange is positive."
-validIn = "The generations this record holds in, each one listed. Leave it empty when it holds in every generation since the subject's debut. A text section headed with a generation states what holds from that generation on, until a later section changes it."
-inVersionGroup = "The version groups of the games the text limits the fact to, with their generations in validIn. A fact of 1 game always lists its games. Empty when the text names no game, and when the fact holds from a game onward, which the text field of the record states."
+validIn = "The generations in which the record is true, each one listed. Empty when that is every generation since the subject's debut. A passage under a generation heading is true from that generation on, and any other passage from the debut on. It stays true in each later generation, until the heading names a last one, or the text changes it or says it has no effect."
+inVersionGroup = "The version groups of the games, only when the text limits the fact to games it names. validIn then lists the generations of those games. Empty when the text says from a game onward, from one game to another, or all games but some. The text field of the record then names the games, and validIn still ends where its own note says."
 isProtectable = "Only when the effect changes whether Protect blocks the moves it applies to: false when they get through."
-target = "Who receives the effect: self (the holder or user), ally, foe, move (the move being used) or all (every Pokémon on the field). Fill it with affectsStat, restoresStat, inflictsCondition, curesCondition, setsType, hpChange and action, and only with those. With affectsStat it is the Pokémon whose stat changes, never move: the accuracy of a move belongs to the Pokémon using it. Never field. With copy_ability it is the Pokémon that gets the ability."
+target = "Who receives the effect: self (the holder or user), ally, foe, all (every Pokémon on the field) or move (the move being used, only when setsType changes it). Fill it with affectsStat, restoresStat, inflictsCondition, curesCondition, setsType, hpChange and action, and only with those. With affectsStat it is the Pokémon whose stat changes, and the accuracy of a move belongs to the Pokémon using it. With copy_ability it is the Pokémon that gets the ability."
 probability = "The chance in percent, only when the text gives one. Round a fraction to a whole percent."
 durationTurns = "How many turns the effect lasts, only when the text gives the number. Null when it lasts until something ends it. Never a delay, and never a length that an item extends."
 statMultiplier = "The factor when the text scales a named stat, accuracy or evasion. Needs affectsStat. Use it when the text names the stat, also when it adds what that does to the damage."
 powerMultiplier = "The factor when the text scales the power of moves."
 damageMultiplier = "The factor when the text scales the damage of moves, dealt or taken."
-trigger = "switch_in, switch_out: the holder enters or leaves battle. on_attack: the holder uses a move. on_hit: a move hits the holder. on_knock_out: the holder's move knocks out a Pokémon. low_hp: something happens once, when the holder's HP falls to hpBelowThreshold. A bonus that holds while the HP is low is not low_hp: it takes on_attack with hpBelowThreshold. end_of_turn: each turn ends. passive: always active. on_condition_gained: the holder gets a status or volatile condition. on_stat_lowered: a stat of the holder is lowered. on_other_faint: another Pokémon faints. on_self_faint: the holder faints."
+trigger = "The moment the effect happens. switch_in, switch_out: the holder enters or leaves battle. on_attack: the holder uses a move, also for what changes its moves or their damage. on_hit: a move hits the holder, also for what changes the damage it takes. on_knock_out: the holder's move knocks out a Pokémon. low_hp: the holder's HP falls to hpBelowThreshold, and something happens once. end_of_turn: each turn ends. on_condition_gained: the holder gets a status or volatile condition. on_stat_lowered: a stat of the holder is lowered. on_other_faint: another Pokémon faints. on_self_faint: the holder faints. passive: true all the time, with no such moment. Null when none fits."
 role = "move: the move involved. field: an active field condition. self: what the holder or user is, has or holds. foe: the same for the other Pokémon involved. ally: the same for an ally."
 hpBelowThreshold = "The highest share of its maximum HP at which the effect applies to the holder."
 hpAboveThreshold = "The lowest share of its maximum HP at which the effect applies to the holder. 1 when it needs full HP."
@@ -22,22 +22,29 @@ blocksStatDrop = "The stats that other Pokémon cannot lower. When the text says
 blocksCondition = "A status or volatile condition cannot be given to the recipient. A weather has no effect on anyone, or cannot be set, while the owner or the blocking condition is active, and it is not ended. Drowsiness before sleep is VolatileCondition:drowsy."
 AbilityEffect = """
 The holder is the Pokémon with the ability.
-A record states 1 outcome: what happens, to whom, by how much, at which trigger and with which requirements.
-- When any of these differs, write another record. When none does, write 1 record, such as a type change of moves and the power multiplier of the changed moves.
-- When a later generation changes which moves or Pokémon the effect applies to, write 1 record for each version, each with its own validIn. A later generation that only adds or removes exceptions makes no new version.
-- A statement that holds in several generations, with or without a gap, is 1 record with all of them.
-- A detail that changes none of these goes in condition of its record or is skipped. A detail or an exception never gets a record of its own.
-- 2 records that differ only in condition or hasException share no generation, unless the text states 2 separate facts.
-- Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, immuneTo, setsField, removesField, setsType, affectsStat, blocksStatDrop, restoresStat, action. Several values in it all apply, with the same numbers. Otherwise write 2 records.
-- A record has at most 1 multiplier, and a multiplier is never 0. hpChange comes with hpBasis.
-- A bonus for being hit by a move the holder is immune to is a 2nd record with trigger on_hit.
+A record is 1 outcome: what happens, to whom, by how much, at which trigger and with which requirements. When 1 of these differs, it is another record. When none does, it is the same record, whatever its details or generations.
+
+Records:
+- When a generation changes the outcome, or which moves or Pokémon it applies to, write 1 record per version, each with its own validIn. A boost that moves from the power of a move to a stat is such a change. A change of exceptions or details is not.
+- Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, immuneTo, setsField, removesField, setsType, affectsStat, blocksStatDrop, restoresStat, action. Put all values with the same numbers in 1 record, such as Attack and Special Attack when a move uses 1 of them.
+- A record has at most 1 multiplier, never 0. A type change of moves and the multiplier of those moves are 1 record. hpChange comes with hpBasis.
+- Immunity to a move and a bonus for being hit by it are 2 records, the bonus with trigger on_hit.
 - When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it.
-- Effects outside of battle: 1 record per effect, with only isOverworld, overworldEffect, validIn and inVersionGroup. The end of a battle counts as outside of battle. Skip their details.
-- Ignore approximations over 4096.
-- Skip details: messages, activation order, bugs, battle rules of 1 game, limits at the highest stat stage, how multistrike moves count, what a held item adds to the effect, such as more turns or a bonus, and what suppresses, copies or replaces the ability itself.
-- Always add these to unmodelled, with no proposal and no record: a stat or type chosen during battle; 1 of several random outcomes; form and appearance changes; move priority; adding a type."""
-isOverworld = "True for an effect outside of battle. Null for a battle effect."
-overworldEffect = "What the effect does outside of battle, with its main number. Null for a battle effect."
+- When the text gives a round number and a factor over 4096 for the same thing, use the round number in all generations.
+
+Effects between battles, such as on wild encounters, Eggs or items found, are 1 record each, with only isOverworld, overworldEffect, validIn and inVersionGroup. Never split one by its chances, levels or items, and skip its other details.
+
+Skip:
+- messages, activation order, bugs, limits at the highest stat stage and how multistrike moves count
+- what happens, or does not, when a battle ends
+- special battles, such as raids, SOS Battles and battle facilities
+- breeding, trading and Evolution
+- what a held item adds to the effect, such as more turns or a bonus
+- how other abilities or moves ignore, suppress, copy or replace this ability
+
+Always list these in unmodelled, with no proposal and no record: a stat or type that depends on the battle, such as the highest stat or the type of the last move; 1 of several random outcomes; form and appearance changes; move priority; adding a type."""
+isOverworld = "True for an effect between battles, never for one at the end of a battle. Null for a battle effect."
+overworldEffect = "What an effect between battles does, with its main number. Null for a battle effect."
 requires = "A named thing that must be there for the effect, with role saying whose it is. Several with the same role and the same kind are alternatives. All others must hold together. A damage class only when the text names physical, special or status moves, never for damaging moves in general."
-hasException = "A named thing that stops the effect while it is there, with role saying whose it is. Any 1 is enough. List those that hold in the last generation of the record."
-condition = "A limit or detail of the fact that no other field holds. Never the fact itself or what requires, hasException or trigger states."
+hasException = "A named thing that stops the effect while it is there, with role saying whose it is. Any 1 is enough. List those of the last generation of the record, and let condition say when one started later. Never an ability that ignores or suppresses other abilities."
+condition = "A limit or detail of the fact that no other field holds, and that the class notes do not skip."

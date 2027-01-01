@@ -385,7 +385,7 @@ validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "
 
 [[owner]]
 id = "natural-cure"
-note = "The cure at the end of a battle is the effect outside of battle."
+note = "The cure as a battle ends is skipped."
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -396,12 +396,6 @@ validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "
 
 [[owner.record.alternative]]
 curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "StatusCondition" }]
-
-[[owner.record]]
-class = "AbilityEffect"
-isOverworld = true
-overworldEffect = "Cures status conditions at the end of a battle."
-validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii"]
 
 [[owner]]
 id = "moxie"
