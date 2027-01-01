@@ -22,7 +22,7 @@ from muon.llm.batch import (
     wait_for_batch,
 )
 from muon.llm.client import ModelCallError, create_chat_model, create_client
-from muon.llm.cost import read_charged_cost
+from muon.llm.cost import read_charged_cost, share_batch_cost
 
 __all__ = [
     "Batch",
@@ -41,6 +41,7 @@ __all__ = [
     "parse_embedding_output",
     "read_batch_results",
     "read_charged_cost",
+    "share_batch_cost",
     "submit_batch",
     "wait_for_batch",
 ]

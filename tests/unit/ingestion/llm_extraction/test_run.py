@@ -435,6 +435,46 @@ async def test_an_expired_batch_keeps_its_finished_answers(
     assert read_pending(tmp_path) is None
 
 
+async def test_a_batch_run_reports_the_charged_cost_and_the_host(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    provider = FakeProvider(failing_keys={KEYS[2]}, batch_fields={"usage": {"cost": 0.5}})
+
+    outcome = await run_as_batch(provider, tmp_path, prepared)
+
+    assert [artifact.cost for artifact in read_artifacts(tmp_path)] == [0.25, 0.25, None]
+    assert outcome.summary.cost == 0.5
+    assert outcome.summary.without_cost == 0
+    assert outcome.report_path is not None
+    assert "Hosts: Host A." in outcome.report_path.read_text("utf-8")
+
+
+async def test_the_cost_and_host_of_a_batch_answer_win(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    answer = build_answer() | {"provider": "Host B"}
+    answer["usage"]["cost"] = ANSWER_COST
+    provider = FakeProvider(
+        answers=dict.fromkeys(KEYS, answer), batch_fields={"usage": {"cost": 9.0}}
+    )
+
+    outcome = await run_as_batch(provider, tmp_path, prepared)
+
+    assert outcome.summary.cost == len(KEYS) * ANSWER_COST
+    assert {(artifact.response or {})["provider"] for artifact in read_artifacts(tmp_path)} == {
+        "Host B"
+    }
+
+
+async def test_a_batch_with_no_cost_leaves_its_answers_without_one(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    outcome = await run_as_batch(FakeProvider(), tmp_path, prepared)
+
+    assert outcome.summary.cost is None
+    assert outcome.summary.without_cost == len(KEYS)
+
+
 def list_entries(folder: Path) -> set[str]:
     return {path.name for path in folder.iterdir()}
 

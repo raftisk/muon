@@ -61,7 +61,8 @@ class Artifact(StoreModel):
     """Everything 1 call took and gave. `failure` holds the reason of a `failed` state.
 
     `reasoning` is the level that was sent, or `None` when none was. `cost` is what the provider
-    charged, or `None` when it reports none.
+    charged, or `None` when it reports none. For an answer of a batch it can be a share of the
+    batch cost.
     """
 
     key: str

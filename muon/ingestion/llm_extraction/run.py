@@ -17,6 +17,7 @@ from typing import Any, Protocol, cast
 
 import openai
 from openai import AsyncOpenAI
+from openai.types import CompletionUsage
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionMessageParam,
@@ -51,6 +52,7 @@ from muon.ingestion.llm_extraction.prompt import (
     compute_prompt_hash,
 )
 from muon.ingestion.llm_extraction.report import (
+    HOST_KEY,
     EvaluationInput,
     FolderCounts,
     RunReportInput,
@@ -92,7 +94,7 @@ from muon.llm.batch import (
     submit_batch,
     wait_for_batch,
 )
-from muon.llm.cost import read_charged_cost
+from muon.llm.cost import read_charged_cost, share_batch_cost
 from muon.plugins import UniverseManifest
 
 CHARS_PER_TOKEN = 4
@@ -163,10 +165,15 @@ class CallFailure:
 
 @dataclass(frozen=True)
 class CallRecord:
-    """1 call that ended: the input it was built from and how it was made."""
+    """1 call that ended: the input it was built from and how it was made.
+
+    `cost` and `host` come from the batch of the call. They hold when the answer names none.
+    """
 
     item: InputItem
     mode: CallMode
+    cost: float | None = None
+    host: str | None = None
 
 
 @dataclass(frozen=True)
@@ -236,26 +243,29 @@ def finish_item(
     )
     if isinstance(outcome, CallFailure):
         artifact = artifact.model_copy(
-            update={"failure": outcome.reason, **read_response(outcome.completion)}
+            update={"failure": outcome.reason, **read_response(outcome.completion, call)}
         )
     else:
-        update = {**read_response(outcome), **read_answer(context, call.item, outcome)}
+        update = {**read_response(outcome, call), **read_answer(context, call.item, outcome)}
         artifact = artifact.model_copy(update=update)
     write_artifact(context.folder, artifact)
     context.progress.advance(artifact.key, artifact.state)
     return artifact
 
 
-def read_response(completion: ChatCompletion | None) -> dict[str, Any]:
+def read_response(completion: ChatCompletion | None, call: CallRecord) -> dict[str, Any]:
     """Return the artifact fields that come from the raw response, if there is one."""
     if completion is None:
         return {}
     response = completion.model_dump(
         mode="json", exclude={"choices": {"__all__": {"message": {"parsed"}}}}
     )
+    if call.host is not None:
+        response = {HOST_KEY: call.host, **response}
     usage = completion.usage
     if usage is None:
         return {"response": response}
+    charged = read_charged_cost(usage)
     prompt = usage.prompt_tokens_details
     output = usage.completion_tokens_details
     return {
@@ -266,7 +276,7 @@ def read_response(completion: ChatCompletion | None) -> dict[str, Any]:
             output_tokens=usage.completion_tokens,
             reasoning_tokens=(output.reasoning_tokens or 0) if output else 0,
         ),
-        "cost": read_charged_cost(usage),
+        "cost": call.cost if charged is None else charged,
     }
 
 
@@ -464,15 +474,25 @@ async def collect_batch(
     except BatchStateError as error:
         outputs = {}
         missing_reason = f"batch: {error}"
+    outcomes = {
+        item.key: read_batch_output(context, outputs[item.key])
+        if item.key in outputs
+        else CallFailure(missing_reason)
+        for item in pending.inputs
+    }
+    usages = {key: read_usage(outcome) for key, outcome in outcomes.items()}
+    costs = share_batch_cost(batch.usage, usages)
     artifacts = []
     for item in pending.inputs:
-        output = outputs.get(item.key)
-        outcome = (
-            CallFailure(missing_reason) if output is None else read_batch_output(context, output)
-        )
-        artifacts.append(finish_item(context, CallRecord(item, CallMode.BATCH), outcome))
+        call = CallRecord(item, CallMode.BATCH, costs.get(item.key), batch.provider)
+        artifacts.append(finish_item(context, call, outcomes[item.key]))
     delete_pending(context.folder)
     return tuple(artifacts)
+
+
+def read_usage(outcome: ChatCompletion | CallFailure) -> CompletionUsage | None:
+    completion = outcome.completion if isinstance(outcome, CallFailure) else outcome
+    return None if completion is None else completion.usage
 
 
 def read_batch_output(
