@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from muon import cli
 from muon.config import (
     AgentSettings,
+    LLMSettings,
     Neo4jSettings,
     OntologySettings,
     Settings,
@@ -25,6 +26,7 @@ from tests.unit.evaluation.fakes import (
     build_run_record,
 )
 
+MODEL_VARIABLES = ("MUON_LLM_BASE_URL", "MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL")
 QUESTION_IDS = ("Q01", "Q02", "Q03")
 SECOND_SET_NAME = "name-resolution"
 SECOND_FILE_NAME = "second.toml"
@@ -53,8 +55,9 @@ class RecordingEvalSession:
 
 @pytest.fixture(autouse=True)
 def agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("BASE_URL", "API_KEY", "DEFAULT_MODEL"):
-        monkeypatch.setenv(f"MUON_AGENT_{name}", "x")
+    for name in MODEL_VARIABLES:
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
     monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
 
 
@@ -218,11 +221,15 @@ def test_an_unknown_universe_exits_1(
     assert session.requests == []
 
 
-def test_missing_agent_settings_exit_1_before_any_connection(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("variable", ["MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL"])
+def test_a_missing_variable_exits_1_before_any_connection(
+    variable: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     install_settings(monkeypatch, tmp_path)
-    monkeypatch.delenv("MUON_AGENT_API_KEY")
+    monkeypatch.delenv(variable)
     session = RecordingEvalSession()
     monkeypatch.setattr(cli, "run_eval_session", session)
 
@@ -230,7 +237,7 @@ def test_missing_agent_settings_exit_1_before_any_connection(
 
     captured = capsys.readouterr()
     assert exit_code == cli.EXIT_FAILURE
-    assert "MUON_AGENT_API_KEY" in captured.err
+    assert variable in captured.err
     assert captured.out == ""
     assert session.requests == []
 

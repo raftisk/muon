@@ -6,7 +6,6 @@ from typing import Any
 import httpx2
 import openai
 import pytest
-from pydantic import SecretStr
 
 from muon.agent import ask as ask_module
 from muon.agent.ask import (
@@ -92,9 +91,7 @@ def build_pipeline(tmp_path: Path) -> Pipeline:
         drafts=[NameMentions(names=[])],
         streams=[TEXT_CHUNKS],
     )
-    agent_settings = AgentSettings(
-        _env_file=None, base_url="https://a.test/v1", api_key=SecretStr("k"), default_model="m"
-    )
+    agent_settings = AgentSettings(_env_file=None, default_model="m")
     return Pipeline(
         client=client,
         model=model,

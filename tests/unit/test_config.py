@@ -3,10 +3,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 
 from muon.config import (
-    DEFAULT_LLM_CONCURRENCY,
+    DEFAULT_EXTRACTION_CONCURRENCY,
     DEFAULT_MAX_RETRIES,
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_SCHEMA_CACHE_DIR,
@@ -16,6 +16,7 @@ from muon.config import (
     AgentStep,
     ApiSettings,
     EmbeddingSettings,
+    ExtractionSettings,
     LLMSettings,
     Neo4jSettings,
     OntologySettings,
@@ -27,7 +28,6 @@ from muon.config import (
 ENV_PREFIXES = ("NEO4J_", "MUON_")
 PASSWORD = "file-secret"
 LLM_KEY = "llm-secret"
-EMBEDDING_KEY = "embedding-secret"
 
 
 @pytest.fixture(autouse=True)
@@ -118,9 +118,7 @@ def provider_env_file(tmp_path: Path) -> Path:
     path.write_text(
         "MUON_LLM_BASE_URL=https://chat.test/v1\n"
         f"MUON_LLM_API_KEY={LLM_KEY}\n"
-        "MUON_LLM_MODEL=chat-model\n"
-        "MUON_EMBEDDING_BASE_URL=https://embed.test/v1\n"
-        f"MUON_EMBEDDING_API_KEY={EMBEDDING_KEY}\n"
+        "MUON_EXTRACTION_MODEL=extraction-model\n"
         "MUON_EMBEDDING_MODEL=embed-model\n"
     )
     return path
@@ -131,48 +129,48 @@ def test_llm_settings_load_from_env_file(provider_env_file: Path) -> None:
 
     assert settings.base_url == "https://chat.test/v1"
     assert settings.api_key.get_secret_value() == LLM_KEY
-    assert settings.model == "chat-model"
 
 
-def test_provider_settings_default_to_sdk_timeout_and_retries(provider_env_file: Path) -> None:
+def test_each_use_names_its_own_model(provider_env_file: Path) -> None:
+    assert ExtractionSettings(_env_file=provider_env_file).model == "extraction-model"
+    assert EmbeddingSettings(_env_file=provider_env_file).model == "embed-model"
+
+
+def test_llm_settings_default_to_sdk_timeout_and_retries(provider_env_file: Path) -> None:
     settings = LLMSettings(_env_file=provider_env_file)
 
     assert settings.timeout == DEFAULT_REQUEST_TIMEOUT_SECONDS
     assert settings.max_retries == DEFAULT_MAX_RETRIES
 
 
-def test_provider_api_keys_hidden_in_repr(provider_env_file: Path) -> None:
-    llm = LLMSettings(_env_file=provider_env_file)
-    embedding = EmbeddingSettings(_env_file=provider_env_file)
-
-    assert LLM_KEY not in repr(llm)
-    assert EMBEDDING_KEY not in repr(embedding)
+def test_llm_api_key_hidden_in_repr(provider_env_file: Path) -> None:
+    assert LLM_KEY not in repr(LLMSettings(_env_file=provider_env_file))
 
 
-def test_missing_llm_model_names_it(tmp_path: Path) -> None:
-    path = tmp_path / ".env"
-    path.write_text("MUON_LLM_BASE_URL=https://chat.test/v1\nMUON_LLM_API_KEY=key\n")
-
+def test_missing_extraction_model_names_it(tmp_path: Path) -> None:
     with pytest.raises(ValidationError, match="model"):
-        LLMSettings(_env_file=path)
+        ExtractionSettings(_env_file=tmp_path / ".env")
 
 
-def test_llm_concurrency_has_a_default_and_reads_from_env(
+def test_extraction_concurrency_has_a_default_and_reads_from_env(
     provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert LLMSettings(_env_file=provider_env_file).concurrency == DEFAULT_LLM_CONCURRENCY
-    monkeypatch.setenv("MUON_LLM_CONCURRENCY", "8")
+    assert (
+        ExtractionSettings(_env_file=provider_env_file).concurrency
+        == DEFAULT_EXTRACTION_CONCURRENCY
+    )
+    monkeypatch.setenv("MUON_EXTRACTION_CONCURRENCY", "8")
 
-    assert LLMSettings(_env_file=provider_env_file).concurrency == 8
+    assert ExtractionSettings(_env_file=provider_env_file).concurrency == 8
 
 
-def test_llm_concurrency_rejects_zero(
+def test_extraction_concurrency_rejects_zero(
     provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("MUON_LLM_CONCURRENCY", "0")
+    monkeypatch.setenv("MUON_EXTRACTION_CONCURRENCY", "0")
 
     with pytest.raises(ValidationError, match="concurrency"):
-        LLMSettings(_env_file=provider_env_file)
+        ExtractionSettings(_env_file=provider_env_file)
 
 
 def test_embedding_dimensions_unset_is_none(provider_env_file: Path) -> None:
@@ -198,17 +196,6 @@ def test_embedding_dimensions_reject_zero(
 
     with pytest.raises(ValidationError, match="dimensions"):
         EmbeddingSettings(_env_file=provider_env_file)
-
-
-def test_chat_and_embeddings_load_separate_providers(provider_env_file: Path) -> None:
-    llm = LLMSettings(_env_file=provider_env_file)
-    embedding = EmbeddingSettings(_env_file=provider_env_file)
-
-    assert (llm.base_url, llm.api_key.get_secret_value()) == ("https://chat.test/v1", LLM_KEY)
-    assert (embedding.base_url, embedding.api_key.get_secret_value()) == (
-        "https://embed.test/v1",
-        EMBEDDING_KEY,
-    )
 
 
 def test_settings_aggregate_holds_no_provider_group(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -254,8 +241,6 @@ def test_settings_build_with_only_neo4j_variables(monkeypatch: pytest.MonkeyPatc
 def build_agent_settings(**overrides: object) -> AgentSettings:
     return AgentSettings(
         _env_file=None,
-        base_url="https://agent.test/v1",
-        api_key=SecretStr("k"),
         default_model="m",
         **overrides,
     )
@@ -269,8 +254,6 @@ def test_agent_settings_default_limits() -> None:
 
 
 def test_agent_env_vars_override_the_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MUON_AGENT_BASE_URL", "https://agent.test/v1")
-    monkeypatch.setenv("MUON_AGENT_API_KEY", "k")
     monkeypatch.setenv("MUON_AGENT_DEFAULT_MODEL", "m")
     monkeypatch.setenv("MUON_AGENT_MAX_CYPHER_CALLS", "4")
 
@@ -315,8 +298,6 @@ def test_one_step_model_leaves_the_others_on_the_model() -> None:
 
 
 def test_resolve_settings_read_from_the_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MUON_AGENT_BASE_URL", "https://agent.test/v1")
-    monkeypatch.setenv("MUON_AGENT_API_KEY", "k")
     monkeypatch.setenv("MUON_AGENT_DEFAULT_MODEL", "m")
     monkeypatch.setenv("MUON_AGENT_RESOLVE_MODEL", "small")
     monkeypatch.setenv("MUON_AGENT_RESOLVE_REASONING", "low")
@@ -334,8 +315,6 @@ def test_agent_reasoning_levels_default_to_the_none_level() -> None:
 
 
 def test_agent_reasoning_level_reads_from_the_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MUON_AGENT_BASE_URL", "https://agent.test/v1")
-    monkeypatch.setenv("MUON_AGENT_API_KEY", "k")
     monkeypatch.setenv("MUON_AGENT_DEFAULT_MODEL", "m")
     monkeypatch.setenv("MUON_AGENT_GENERATE_REASONING", "medium")
 

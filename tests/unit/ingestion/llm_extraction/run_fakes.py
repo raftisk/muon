@@ -9,9 +9,8 @@ from typing import Any
 
 import httpx2
 from openai import AsyncOpenAI
-from pydantic import SecretStr
 
-from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR, LLMSettings
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR, ExtractionSettings
 from muon.ingestion.batch import NodeRef
 from muon.ingestion.llm_extraction.job import InputItem
 from muon.ingestion.llm_extraction.mapper import ExtractionState
@@ -21,7 +20,6 @@ from muon.plugins import read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import SPECIES, FeebasJob, build_text_item
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
 from tests.unit.llm.fakes import (
-    MOCK_BASE_URL,
     MOCK_MODEL,
     batch_body,
     build_mock_client,
@@ -135,14 +133,8 @@ class RecordingProgress:
         self.states[key] = state
 
 
-def build_settings(**values: Any) -> LLMSettings:
-    return LLMSettings(
-        _env_file=None,
-        base_url=MOCK_BASE_URL,
-        api_key=SecretStr("key"),
-        model=MOCK_MODEL,
-        **values,
-    )
+def build_settings(**values: Any) -> ExtractionSettings:
+    return ExtractionSettings(_env_file=None, **{"model": MOCK_MODEL, **values})
 
 
 def prepare_feebas(job: FeebasJob | None = None) -> PreparedJob:

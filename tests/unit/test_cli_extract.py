@@ -1,5 +1,6 @@
 import shutil
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any, Self
 
@@ -7,7 +8,14 @@ import pytest
 from pydantic import SecretStr
 
 from muon import cli
-from muon.config import DEFAULT_UNIVERSES_DIR, Neo4jSettings, Settings, UniverseSettings
+from muon.config import (
+    DEFAULT_UNIVERSES_DIR,
+    ExtractionSettings,
+    LLMSettings,
+    Neo4jSettings,
+    Settings,
+    UniverseSettings,
+)
 from muon.ingestion.bulbapedia.species.run import ParseRunError
 from muon.ingestion.llm_extraction.run import PreparedJob
 from muon.ingestion.plan import PlanContext, PlanHeader, PlanTotals
@@ -21,6 +29,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 )
 
 COMMAND = ["extract", "pkmn", JOB_NAME]
+CONNECTION_VARIABLES = ("MUON_LLM_BASE_URL", "MUON_LLM_API_KEY")
 ENTRY = """
 [[extraction]]
 name = "{name}"
@@ -56,7 +65,10 @@ def settings(monkeypatch: pytest.MonkeyPatch, universes_dir: Path) -> None:
         universes=UniverseSettings(universes_dir=universes_dir),
     )
     monkeypatch.setattr(cli, "get_settings", lambda: loaded)
-    monkeypatch.setattr(cli, "LLMSettings", build_settings)
+    for name in CONNECTION_VARIABLES:
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
+    monkeypatch.setattr(cli, "ExtractionSettings", build_settings)
 
 
 @pytest.fixture
@@ -259,12 +271,41 @@ def test_a_broken_gold_file_stops_the_run_before_any_call(
     assert provider.chat_keys == []
 
 
+@pytest.mark.parametrize("variable", [*CONNECTION_VARIABLES, "MUON_EXTRACTION_MODEL"])
+def test_a_missing_variable_is_named_before_any_call(
+    provider: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+) -> None:
+    monkeypatch.setenv("MUON_EXTRACTION_MODEL", "x")
+    monkeypatch.setattr(cli, "ExtractionSettings", partial(ExtractionSettings, _env_file=None))
+    monkeypatch.delenv(variable)
+
+    assert cli.main(COMMAND) == cli.EXIT_FAILURE
+
+    assert f"missing or invalid settings: {variable}" in capsys.readouterr().err
+    assert provider.chat_keys == []
+
+
+async def plan_nothing(*args: object) -> tuple[None, tuple[str, ...]]:
+    return None, ()
+
+
+def test_plan_needs_no_connection_variable(
+    provider: FakeProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in CONNECTION_VARIABLES:
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
+    monkeypatch.setattr(cli, "plan_job", plan_nothing)
+
+    assert cli.main([*COMMAND, "--plan"]) == cli.EXIT_SUCCESS
+
+
 def test_plan_ignores_a_broken_gold_file(
     provider: FakeProvider, universes_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def plan_nothing(*args: object) -> tuple[None, tuple[str, ...]]:
-        return None, ()
-
     write_job_gold(universes_dir, "not toml [")
     monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
     monkeypatch.setattr(cli, "plan_job", plan_nothing)

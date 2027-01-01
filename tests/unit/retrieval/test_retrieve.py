@@ -3,7 +3,6 @@ from typing import Any
 
 import pytest
 from langchain_core.messages import AIMessage
-from pydantic import SecretStr
 
 from muon.agent.routing import AgentRuntime, UniverseScope
 from muon.config import AgentSettings
@@ -43,8 +42,6 @@ def build_runtime(
     model = ScriptedChatModel(replies=replies)
     settings = AgentSettings(
         _env_file=None,
-        base_url="https://a.test/v1",
-        api_key=SecretStr("k"),
         default_model="m",
         **limits,
     )

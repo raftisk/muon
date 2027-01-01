@@ -20,7 +20,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ParsedChatCompletion
 from pydantic import BaseModel, ValidationError
 
-from muon.config import LLMSettings
+from muon.config import ExtractionSettings
 from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
@@ -128,7 +128,7 @@ class RunContext:
 
     client: AsyncOpenAI
     prepared: PreparedJob
-    settings: LLMSettings
+    settings: ExtractionSettings
     folder: Path
     progress: ProgressSink
     started_at: datetime

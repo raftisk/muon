@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import SecretStr
 
 from muon.agent.ask import AskRequest
 from muon.agent.events import AnswerFinished, AskEvent, AskResult
@@ -108,8 +107,6 @@ def build_setup(tmp_path: Path, has_second_set: bool = False) -> Setup:
     )
     agent_settings = AgentSettings(
         _env_file=None,
-        base_url="https://a.test/v1",
-        api_key=SecretStr("k"),
         default_model="model-x",
     )
     plugin = registry.get(TOY_UNIVERSE)

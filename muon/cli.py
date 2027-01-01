@@ -34,6 +34,7 @@ from muon.config import (
     PROJECT_ROOT,
     AgentSettings,
     ApiSettings,
+    ExtractionSettings,
     LLMSettings,
     OntologySettings,
     Settings,
@@ -284,7 +285,10 @@ NO_ENTRIES_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
 TABLE_LIST_SEPARATOR = ", "
-AGENT_VARIABLE_PREFIX = "MUON_AGENT_"
+SETTINGS_PREFIXES = {
+    settings.__name__: settings.model_config.get("env_prefix", "")
+    for settings in (LLMSettings, ExtractionSettings, AgentSettings)
+}
 PASSWORD_PROMPT = "Neo4j password: "
 PASSWORD_ENCODING = "utf-8"
 PASSWORD_MISMATCH_MESSAGE = "the password does not match NEO4J_PASSWORD"
@@ -371,7 +375,7 @@ class ExtractTarget:
     """A job ready to run or plan, and the folder of its artifacts."""
 
     prepared: PreparedJob
-    llm_settings: LLMSettings
+    extraction_settings: ExtractionSettings
     folder: Path
 
 
@@ -1463,10 +1467,10 @@ def format_ask_status(result: AskResult) -> str:
     )
 
 
-def describe_missing_agent_settings(error: ValidationError) -> str:
-    names = sorted(
-        {f"{AGENT_VARIABLE_PREFIX}{str(detail['loc'][0]).upper()}" for detail in error.errors()}
-    )
+def describe_settings_error(error: ValidationError) -> str:
+    """Name the variables of a model settings class that are missing or invalid."""
+    prefix = SETTINGS_PREFIXES[error.title]
+    names = sorted({f"{prefix}{str(detail['loc'][0]).upper()}" for detail in error.errors()})
     return f"missing or invalid settings: {', '.join(names)}"
 
 
@@ -1475,6 +1479,7 @@ class AgentContext:
     """What an agent command needs to run: the settings, the plugins and the step display."""
 
     settings: Settings
+    connection: LLMSettings
     agent_settings: AgentSettings
     registry: UniverseRegistry
     progress: StepTracker
@@ -1482,7 +1487,7 @@ class AgentContext:
 
 async def run_ask(context: AgentContext, request: AskRequest) -> AskResult:
     async with Neo4jGraphClient(context.settings.neo4j) as client:
-        runtime = create_agent_runtime(client, context.agent_settings)
+        runtime = create_agent_runtime(client, context.connection, context.agent_settings)
         events = ask(request, context.registry, context.settings, runtime)
         return await collect_answer(events, context.progress)
 
@@ -1490,9 +1495,10 @@ async def run_ask(context: AgentContext, request: AskRequest) -> AskResult:
 def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(ASK_COMMAND, describe_target(arguments))
     try:
+        connection = LLMSettings()
         agent_settings = AgentSettings()
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         registry = discover_universes(
@@ -1501,7 +1507,7 @@ def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
         plugin = select_universe(registry, arguments.universe)
         request = AskRequest(question=arguments.question, universe=plugin.prefix)
         with StepDisplay(STDERR) as display:
-            context = AgentContext(settings, agent_settings, registry, display)
+            context = AgentContext(settings, connection, agent_settings, registry, display)
             result = asyncio.run(run_ask(context, request))
     except (
         UniverseError,
@@ -1547,12 +1553,12 @@ async def run_extract(
 ) -> RunOutcome:
     """Call the model for the selected inputs, directly or through 1 batch."""
     items = select_items(target.prepared, target.folder, arguments.item_keys)
-    async with create_client(target.llm_settings) as client:
+    async with create_client(LLMSettings()) as client:
         with ExtractDisplay(STDERR) as display:
             context = RunContext(
                 client=client,
                 prepared=target.prepared,
-                settings=target.llm_settings,
+                settings=target.extraction_settings,
                 folder=target.folder,
                 progress=display,
                 started_at=datetime.now(UTC),
@@ -1648,12 +1654,14 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
     notes = read_extraction_notes(plugin.folder, manifest)
     job = build_job(entry, manifest, sources, JobInputs(texts, index_builder, notes))
-    llm_settings = LLMSettings()
+    extraction_settings = ExtractionSettings()
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(
         prepared=prepared,
-        llm_settings=llm_settings,
-        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, llm_settings.model),
+        extraction_settings=extraction_settings,
+        folder=resolve_job_folder(
+            ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings.model
+        ),
     )
 
 
@@ -1679,7 +1687,12 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
             )
             details = [report_line]
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} invalid settings or job data: {error}")
+        reason = (
+            describe_settings_error(error)
+            if error.title in SETTINGS_PREFIXES
+            else f"invalid settings or job data: {error}"
+        )
+        STDERR.print(f"{failure_prefix} {reason}")
         return EXIT_FAILURE
     except EXTRACT_ERRORS as error:
         STDERR.print(f"{failure_prefix} {error}")
@@ -1691,7 +1704,7 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
 
 async def run_eval_session(context: AgentContext, request: EvalRequest) -> EvalRun:
     async with Neo4jGraphClient(context.settings.neo4j) as client:
-        runtime = create_agent_runtime(client, context.agent_settings)
+        runtime = create_agent_runtime(client, context.connection, context.agent_settings)
         tracked = replace(request, progress=context.progress)
         return await run_eval(tracked, context.registry, runtime)
 
@@ -1699,9 +1712,10 @@ async def run_eval_session(context: AgentContext, request: EvalRequest) -> EvalR
 def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EVAL_COMMAND, arguments.prefix)
     try:
+        connection = LLMSettings()
         agent_settings = AgentSettings()
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         registry = discover_universes(
@@ -1721,7 +1735,7 @@ def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
             f"{EVAL_COMMAND} {plugin.prefix} ({set_names}): {len(request.questions)} questions"
         )
         with EvalDisplay(STDOUT, request.questions) as display:
-            context = AgentContext(settings, agent_settings, registry, display)
+            context = AgentContext(settings, connection, agent_settings, registry, display)
             tracked = replace(request, on_result=display.handle_result)
             run = asyncio.run(run_eval_session(context, tracked))
     except (
@@ -1747,9 +1761,10 @@ def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
 def execute_start(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(START_COMMAND, START_TARGET)
     try:
+        connection = LLMSettings()
         agent_settings = AgentSettings()
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         api_settings = ApiSettings()
@@ -1765,7 +1780,7 @@ def execute_start(settings: Settings, arguments: argparse.Namespace) -> int:
         STDERR.print(f"{failure_prefix} {error}")
         return EXIT_FAILURE
     app = create_app(
-        api_settings, open_ask_stream(settings, agent_settings, registry), ThreadStore()
+        api_settings, open_ask_stream(settings, connection, agent_settings, registry), ThreadStore()
     )
     uvicorn.run(
         app,
