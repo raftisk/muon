@@ -29,7 +29,7 @@ Records:
 - Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, immuneTo, setsField, removesField, setsType, affectsStat, blocksStatDrop, restoresStat, action. Put all values with the same numbers in 1 record, such as Attack and Special Attack when a move uses 1 of them.
 - A record has at most 1 multiplier, never 0. A type change of moves and the multiplier of those moves are 1 record. hpChange comes with hpBasis.
 - Immunity to a move and a bonus for being hit by it are 2 records, the bonus with trigger on_hit.
-- When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it.
+- When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it. A group never includes Frostbite or StatusCondition:drowsy. Drowsiness before sleep stays VolatileCondition:drowsy.
 - When the text gives a round number and a factor over 4096 for the same thing, use the round number in all generations.
 
 Effects between battles, such as on wild encounters, Eggs or items found, are 1 record each, with only isOverworld, overworldEffect, validIn and inVersionGroup. Never split one by its chances, levels or items, and skip its other details.

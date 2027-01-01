@@ -394,9 +394,6 @@ trigger = "switch_out"
 target = "self"
 validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
-[[owner.record.alternative]]
-curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "StatusCondition" }]
-
 [[owner]]
 id = "moxie"
 note = "Whether it activates on the last knock out of a battle is a detail."
@@ -683,18 +680,12 @@ trigger = "passive"
 requires = [{ id = "grass", role = "self" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
-[[owner.record.alternative]]
-blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "VolatileCondition" }]
-
 [[owner.record]]
 class = "AbilityEffect"
 blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", { id = "drowsy", class = "VolatileCondition" }]
 trigger = "passive"
 requires = [{ id = "grass", role = "ally" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
-
-[[owner.record.alternative]]
-blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "VolatileCondition" }]
 
 [[owner]]
 id = "own-tempo"
