@@ -7,6 +7,7 @@ from pydantic import BaseModel, SecretStr
 
 from muon.config import EmbeddingSettings, LLMSettings
 from muon.llm import create_chat_model, create_client
+from muon.llm.transport import ProviderErrorTransport
 from tests.unit.llm.fakes import build_mock_http_client, chat_completion_body, embedding_body
 
 CHAT_URL = "https://chat.test/v1"
@@ -195,3 +196,11 @@ def test_chat_model_streams_usage() -> None:
     chat_model = create_chat_model(build_llm_settings(), CHAT_MODEL)
 
     assert chat_model.stream_usage is True
+
+
+def test_both_builders_check_answers_for_a_provider_error() -> None:
+    client = create_client(build_llm_settings())
+    chat_model = create_chat_model(build_llm_settings(), CHAT_MODEL)
+
+    for http_client in (client._client, chat_model.http_async_client):
+        assert isinstance(http_client._transport, ProviderErrorTransport)

@@ -10,6 +10,8 @@ from typing import Any
 import httpx2
 from openai import AsyncOpenAI
 
+from muon.llm.transport import ProviderErrorTransport
+
 MOCK_BASE_URL = "https://provider.test/v1"
 MOCK_API_KEY = "test-key"
 MOCK_MODEL = "test-model"
@@ -18,7 +20,8 @@ Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 def build_mock_http_client(handler: Handler) -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    """Return a client with the error check of the real one, over canned responses."""
+    return httpx2.AsyncClient(transport=ProviderErrorTransport(httpx2.MockTransport(handler)))
 
 
 def build_mock_client(handler: Handler) -> AsyncOpenAI:

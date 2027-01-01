@@ -28,11 +28,12 @@ from muon.ingestion.llm_extraction.store import (
     resolve_job_folder,
 )
 from muon.llm.batch import build_response_format
-from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
+from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob, build_text_item
 from tests.unit.ingestion.llm_extraction.gold_fakes import FEEBAS_GOLD, write_gold
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     BATCH_ID,
     CACHED_TOKENS,
+    FEEBAS,
     KEYS,
     OUTPUT_TOKENS,
     PROMPT_TOKENS,
@@ -158,6 +159,31 @@ async def test_a_failed_call_is_stored_and_retried_alone(
     provider = FakeProvider()
     await run(provider, tmp_path, prepared)
     assert provider.chat_keys == [KEYS[1]]
+
+
+async def test_a_provider_error_in_a_200_answer_fails_its_input_only(
+    tmp_path: Path, prepared: PreparedJob
+) -> None:
+    keys = tuple(f"item{number}" for number in range(10))
+    prepared.job.items = tuple(build_text_item(key, FEEBAS, f"note {key}") for key in keys)
+    on_choice = build_answer()
+    on_choice["choices"][0]["error"] = {"code": 429, "message": "slow down"}
+    errors = {keys[2]: {"error": {"code": 503, "message": "host is down"}}, keys[7]: on_choice}
+
+    outcome = await run(FakeProvider(answers=errors), tmp_path, prepared)
+
+    assert outcome.summary.states["partial"] == 8
+    assert outcome.summary.states["failed"] == 2
+    for key, code, message in ((keys[2], "503", "host is down"), (keys[7], "429", "slow down")):
+        artifact = read_artifact(tmp_path, key)
+        assert artifact is not None
+        assert artifact.state is ExtractionState.FAILED
+        assert artifact.failure is not None
+        assert code in artifact.failure
+        assert message in artifact.failure
+    provider = FakeProvider()
+    await run(provider, tmp_path, prepared)
+    assert sorted(provider.chat_keys) == [keys[2], keys[7]]
 
 
 async def test_a_new_prompt_hash_uses_its_own_folder_and_calls_every_input(

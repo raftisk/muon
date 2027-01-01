@@ -4,6 +4,7 @@ from langchain_openai import ChatOpenAI
 from openai import AsyncOpenAI
 
 from muon.config import DEFAULT_REASONING, ProviderSettings, ReasoningLevel
+from muon.llm.transport import build_http_client
 
 
 class ModelCallError(Exception):
@@ -26,6 +27,7 @@ def create_client(settings: ProviderSettings) -> AsyncOpenAI:
         api_key=settings.api_key.get_secret_value(),
         timeout=settings.timeout,
         max_retries=settings.max_retries,
+        http_client=build_http_client(),
     )
 
 
@@ -45,4 +47,5 @@ def create_chat_model(
         max_retries=settings.max_retries,
         reasoning_effort=reasoning,
         stream_usage=True,
+        http_async_client=build_http_client(),
     )
