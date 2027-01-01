@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from muon import cli
 from muon.config import (
     AgentSettings,
+    AgentStep,
     LLMSettings,
     Neo4jSettings,
     OntologySettings,
@@ -40,9 +41,11 @@ class RecordingEvalSession:
         self.failing_ids = failing_ids
         self.stop = stop
         self.requests: list[EvalRequest] = []
+        self.contexts: list[cli.AgentContext] = []
 
     async def __call__(self, context: cli.AgentContext, request: EvalRequest) -> EvalRun:
         self.requests.append(request)
+        self.contexts.append(context)
         records = []
         for selected in request.questions:
             error = "rate limited" if selected.question.id in self.failing_ids else None
@@ -58,7 +61,7 @@ def agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in MODEL_VARIABLES:
         monkeypatch.setenv(name, "x")
     monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
-    monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
 
 
 def install_settings(
@@ -142,6 +145,20 @@ def test_a_full_run_prints_rows_and_the_summary_and_writes_the_folder(
     assert document["totals"]
     assert set(document["set_totals"]) == {EVAL_SET_NAME, SECOND_SET_NAME}
     assert set(session.requests[0].set_hashes) == {EVAL_SET_NAME, SECOND_SET_NAME}
+
+
+def test_the_model_flags_hold_for_all_steps(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MUON_AGENT_RETRIEVE_MODEL", "other")
+    session = RecordingEvalSession()
+
+    run_eval_command(monkeypatch, tmp_path, session, "--model", "m", "--reasoning", "low")
+
+    chosen = session.contexts[0].agent_settings
+    assert {(chosen.model_for(step), chosen.reasoning_for(step)) for step in AgentStep} == {
+        ("m", "low")
+    }
 
 
 def test_set_flag_runs_only_that_set(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

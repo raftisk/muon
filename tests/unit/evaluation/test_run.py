@@ -10,7 +10,7 @@ import pytest
 from muon.agent.ask import AskRequest
 from muon.agent.events import AnswerFinished, AskEvent, AskResult
 from muon.agent.routing import AgentRuntime
-from muon.config import AgentSettings, Settings
+from muon.config import AgentSettings, ModelChoice, Settings, load_agent_settings
 from muon.evaluation.eval_scores import compare_nodes, score_answer
 from muon.evaluation.questions import EvalError, EvalSet, load_eval_sets, select_questions
 from muon.evaluation.run import (
@@ -257,6 +257,21 @@ async def test_a_subset_resolves_and_asks_only_its_questions(tmp_path: Path) -> 
     assert [record.question_id for record in run.records] == ["Q02"]
     assert setup.client.list_queries().count(SECOND_QUERY) == 1
     assert setup.client.list_queries().count(WIDGET_QUERY) == 0
+
+
+async def test_meta_records_the_model_and_level_of_the_flags(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
+    monkeypatch.setenv("MUON_AGENT_GENERATE_MODEL", "writer")
+    setup = build_setup(tmp_path)
+    chosen = load_agent_settings(ModelChoice(model="flag", reasoning="low"))
+    setup = replace(setup, runtime=replace(setup.runtime, agent_settings=chosen))
+
+    meta = (await run_with(setup, build_outcomes())).meta
+
+    assert {meta.resolve_model, meta.retrieve_model, meta.generate_model} == {"flag"}
+    assert {meta.resolve_reasoning, meta.retrieve_reasoning, meta.generate_reasoning} == {"low"}
 
 
 async def test_meta_holds_the_run_identity_limits_hashes_and_census(tmp_path: Path) -> None:

@@ -5,9 +5,10 @@ exported variable always overrides the file. Each layer owns one settings group.
 """
 
 import functools
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -183,6 +184,34 @@ class AgentSettings(BaseSettings):
                 return self.retrieve_reasoning
             case AgentStep.GENERATE:
                 return self.generate_reasoning
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """The model and level given on a command line. `None` leaves a value to the variables."""
+
+    model: str | None = None
+    reasoning: ReasoningLevel | None = None
+
+
+def load_extraction_settings(choice: ModelChoice) -> ExtractionSettings:
+    """Load the extraction settings. A value of `choice` wins over its variable."""
+    chosen: dict[str, Any] = {"model": choice.model, "reasoning": choice.reasoning}
+    return ExtractionSettings(**drop_unset(chosen))
+
+
+def load_agent_settings(choice: ModelChoice) -> AgentSettings:
+    """Load the agent settings. A value of `choice` holds for all 3 steps."""
+    chosen: dict[str, Any] = {
+        "default_model": choice.model,
+        **{f"{step}_model": choice.model for step in AgentStep},
+        **{f"{step}_reasoning": choice.reasoning for step in AgentStep},
+    }
+    return AgentSettings(**drop_unset(chosen))
+
+
+def drop_unset(values: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in values.items() if value is not None}
 
 
 class ApiSettings(BaseSettings):

@@ -2,7 +2,7 @@ import shutil
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, Self, get_args
 
 import pytest
 from pydantic import SecretStr
@@ -13,6 +13,7 @@ from muon.config import (
     ExtractionSettings,
     LLMSettings,
     Neo4jSettings,
+    ReasoningLevel,
     Settings,
     UniverseSettings,
 )
@@ -24,7 +25,6 @@ from tests.unit.ingestion.llm_extraction.gold_fakes import FEEBAS_GOLD
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     FakeProvider,
     build_client,
-    build_settings,
     prepare_feebas,
 )
 
@@ -67,8 +67,9 @@ def settings(monkeypatch: pytest.MonkeyPatch, universes_dir: Path) -> None:
     monkeypatch.setattr(cli, "get_settings", lambda: loaded)
     for name in CONNECTION_VARIABLES:
         monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("MUON_EXTRACTION_MODEL", "test-model")
     monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
-    monkeypatch.setattr(cli, "ExtractionSettings", build_settings)
+    monkeypatch.setitem(ExtractionSettings.model_config, "env_file", None)
 
 
 @pytest.fixture
@@ -139,16 +140,12 @@ def test_a_direct_run_prints_the_counts_and_the_folder(
 
 
 def test_a_level_is_printed_and_reuses_no_answer_of_another(
-    provider: FakeProvider,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    provider: FakeProvider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(COMMAND) == cli.EXIT_SUCCESS
     assert capsys.readouterr().out.startswith("model: test-model, reasoning: provider default\n")
-    monkeypatch.setattr(cli, "ExtractionSettings", partial(build_settings, reasoning="high"))
 
-    assert cli.main(COMMAND) == cli.EXIT_SUCCESS
+    assert cli.main([*COMMAND, "--reasoning", "high"]) == cli.EXIT_SUCCESS
 
     output = capsys.readouterr().out
     assert output.startswith("model: test-model, reasoning: high\n")
@@ -296,14 +293,59 @@ def test_a_missing_variable_is_named_before_any_call(
     capsys: pytest.CaptureFixture[str],
     variable: str,
 ) -> None:
-    monkeypatch.setenv("MUON_EXTRACTION_MODEL", "x")
-    monkeypatch.setattr(cli, "ExtractionSettings", partial(ExtractionSettings, _env_file=None))
     monkeypatch.delenv(variable)
 
     assert cli.main(COMMAND) == cli.EXIT_FAILURE
 
     assert f"missing or invalid settings: {variable}" in capsys.readouterr().err
     assert provider.chat_keys == []
+
+
+def test_a_missing_model_names_the_variable_and_the_flag(
+    provider: FakeProvider, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("MUON_EXTRACTION_MODEL")
+
+    assert cli.main(COMMAND) == cli.EXIT_FAILURE
+    assert "MUON_EXTRACTION_MODEL (or pass --model)" in " ".join(capsys.readouterr().err.split())
+
+    assert cli.main([*COMMAND, "--model", "vendor/m"]) == cli.EXIT_SUCCESS
+    assert [body["model"] for body in provider.chat_bodies] == ["vendor/m"]
+
+
+def test_an_unknown_level_is_refused_with_the_known_ones(
+    provider: FakeProvider, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main([*COMMAND, "--reasoning", "fast"])
+
+    error = capsys.readouterr().err
+    assert all(level in error for level in get_args(ReasoningLevel))
+    assert provider.chat_keys == []
+
+
+def test_plan_takes_the_folder_of_the_flags(
+    provider: FakeProvider,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folders: list[Path] = []
+
+    async def record_folder(
+        prepared: PreparedJob, folder: Path, *args: object
+    ) -> tuple[None, tuple[str, ...]]:
+        folders.append(folder)
+        return None, ()
+
+    monkeypatch.setattr(cli, "Neo4jGraphClient", OfflineGraphClient)
+    monkeypatch.setattr(cli, "plan_job", record_folder)
+    flags = ["--plan", "--model", "vendor/m", "--reasoning", "high"]
+
+    assert cli.main([*COMMAND, *flags]) == cli.EXIT_SUCCESS
+
+    assert folders == [build_folder(tmp_path).with_name("vendor-m@high")]
+    assert "model: vendor/m, reasoning: high" in capsys.readouterr().out
 
 
 async def plan_nothing(*args: object) -> tuple[None, tuple[str, ...]]:

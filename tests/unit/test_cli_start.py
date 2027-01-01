@@ -51,6 +51,12 @@ def test_start_parser_takes_host_and_port() -> None:
     assert (arguments.host, arguments.port) == ("0.0.0.0", 9000)
 
 
+@pytest.mark.parametrize("flag", ["--model", "--reasoning"])
+def test_start_takes_no_model_flag(flag: str) -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["start", flag, "low"])
+
+
 def test_start_runs_uvicorn_on_the_given_port(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = record_server(monkeypatch)
     for name, value in MODEL_ENV.items():
@@ -73,7 +79,7 @@ def test_start_without_a_variable_fails_before_the_port_opens(
         monkeypatch.setenv(name, value)
     monkeypatch.delenv(variable)
     monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
-    monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
     arguments = argparse.Namespace(command="start", host=None, port=None)
 
     exit_code = cli.execute_start(build_settings(), arguments)

@@ -2,10 +2,13 @@
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
 `muon ingest bulbapedia species|move|ability|item|location`, `muon apply PLAN_DIR`,
-`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan]`,
+`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan] [--model MODEL]
+[--reasoning LEVEL]`,
 `muon schema <prefix> [--refresh] [--json]`,
-`muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher]` and
-`muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR]`."""
+`muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher] [--model MODEL]
+[--reasoning LEVEL]` and
+`muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR] [--model MODEL]
+[--reasoning LEVEL]`."""
 
 import argparse
 import asyncio
@@ -19,7 +22,7 @@ from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 import uvicorn
@@ -36,9 +39,13 @@ from muon.config import (
     ApiSettings,
     ExtractionSettings,
     LLMSettings,
+    ModelChoice,
     OntologySettings,
+    ReasoningLevel,
     Settings,
     get_settings,
+    load_agent_settings,
+    load_extraction_settings,
 )
 from muon.console import (
     STDERR,
@@ -289,6 +296,8 @@ SETTINGS_PREFIXES = {
     settings.__name__: settings.model_config.get("env_prefix", "")
     for settings in (LLMSettings, ExtractionSettings, AgentSettings)
 }
+EXTRACTION_MODEL_VARIABLE = "MUON_EXTRACTION_MODEL"
+EXTRACTION_MODEL_HINT = " (or pass --model)"
 PASSWORD_PROMPT = "Neo4j password: "
 PASSWORD_ENCODING = "utf-8"
 PASSWORD_MISMATCH_MESSAGE = "the password does not match NEO4J_PASSWORD"
@@ -516,6 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="should_show_cypher",
         help="list the queries that ran, after the answer",
     )
+    add_model_arguments(ask_parser)
     start_parser = commands.add_parser(START_COMMAND, help="serve the Toki chat API over ask()")
     start_parser.add_argument(
         "--host", help="address to listen on (default: MUON_API_HOST or 127.0.0.1)"
@@ -550,6 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="folder that receives the run folder (default: data/evals)",
     )
+    add_model_arguments(eval_parser)
     return parser
 
 
@@ -583,6 +594,20 @@ def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentPa
         dest="should_plan",
         help="call no model and plan the stored batches",
     )
+    add_model_arguments(extract)
+
+
+def add_model_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--model", help="model of every call (default: the model variables)")
+    parser.add_argument(
+        "--reasoning",
+        choices=get_args(ReasoningLevel),
+        help="reasoning level of every call (default: the reasoning variables)",
+    )
+
+
+def read_model_choice(arguments: argparse.Namespace) -> ModelChoice:
+    return ModelChoice(model=arguments.model, reasoning=arguments.reasoning)
 
 
 def describe_target(arguments: argparse.Namespace) -> str:
@@ -1471,7 +1496,8 @@ def describe_settings_error(error: ValidationError) -> str:
     """Name the variables of a model settings class that are missing or invalid."""
     prefix = SETTINGS_PREFIXES[error.title]
     names = sorted({f"{prefix}{str(detail['loc'][0]).upper()}" for detail in error.errors()})
-    return f"missing or invalid settings: {', '.join(names)}"
+    hint = EXTRACTION_MODEL_HINT if EXTRACTION_MODEL_VARIABLE in names else ""
+    return f"missing or invalid settings: {', '.join(names)}{hint}"
 
 
 @dataclass(frozen=True)
@@ -1496,7 +1522,7 @@ def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(ASK_COMMAND, describe_target(arguments))
     try:
         connection = LLMSettings()
-        agent_settings = AgentSettings()
+        agent_settings = load_agent_settings(read_model_choice(arguments))
     except ValidationError as error:
         STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
@@ -1654,7 +1680,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
     notes = read_extraction_notes(plugin.folder, manifest)
     job = build_job(entry, manifest, sources, JobInputs(texts, index_builder, notes))
-    extraction_settings = ExtractionSettings()
+    extraction_settings = load_extraction_settings(read_model_choice(arguments))
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(
         prepared=prepared,
@@ -1713,7 +1739,7 @@ def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EVAL_COMMAND, arguments.prefix)
     try:
         connection = LLMSettings()
-        agent_settings = AgentSettings()
+        agent_settings = load_agent_settings(read_model_choice(arguments))
     except ValidationError as error:
         STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
@@ -1762,7 +1788,7 @@ def execute_start(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(START_COMMAND, START_TARGET)
     try:
         connection = LLMSettings()
-        agent_settings = AgentSettings()
+        agent_settings = load_agent_settings(ModelChoice())
     except ValidationError as error:
         STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE

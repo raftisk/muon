@@ -18,11 +18,14 @@ from muon.config import (
     EmbeddingSettings,
     ExtractionSettings,
     LLMSettings,
+    ModelChoice,
     Neo4jSettings,
     OntologySettings,
     Settings,
     UniverseSettings,
     get_settings,
+    load_agent_settings,
+    load_extraction_settings,
 )
 
 ENV_PREFIXES = ("NEO4J_", "MUON_")
@@ -352,6 +355,30 @@ def test_agent_reasoning_level_reads_from_the_env(monkeypatch: pytest.MonkeyPatc
 def test_agent_settings_reject_an_unknown_reasoning_level() -> None:
     with pytest.raises(ValidationError, match="retrieve_reasoning"):
         build_agent_settings(retrieve_reasoning="fast")
+
+
+def test_a_choice_wins_over_the_env_and_the_env_over_the_file(
+    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(ExtractionSettings.model_config, "env_file", provider_env_file)
+    assert load_extraction_settings(ModelChoice()).model == "extraction-model"
+    monkeypatch.setenv("MUON_EXTRACTION_MODEL", "env-model")
+    monkeypatch.setenv("MUON_EXTRACTION_REASONING", "low")
+    assert load_extraction_settings(ModelChoice()).model_label == "env-model@low"
+
+    assert load_extraction_settings(ModelChoice(model="flag")).model_label == "flag@low"
+    assert load_extraction_settings(ModelChoice(reasoning="high")).model_label == "env-model@high"
+
+
+def test_a_chosen_model_needs_no_model_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    for settings in (ExtractionSettings, AgentSettings):
+        monkeypatch.setitem(settings.model_config, "env_file", None)
+    choice = ModelChoice(model="flag")
+
+    assert load_extraction_settings(choice).model == "flag"
+    agent = load_agent_settings(choice)
+    assert [agent.model_for(step) for step in AgentStep] == ["flag"] * 3
+    assert [agent.reasoning_for(step) for step in AgentStep] == ["none"] * 3
 
 
 def test_api_settings_default_to_localhost_and_the_toki_origin() -> None:

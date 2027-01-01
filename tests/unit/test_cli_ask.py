@@ -8,7 +8,7 @@ from muon import cli
 from muon.agent import routing
 from muon.agent.ask import AskRequest
 from muon.agent.events import AskResult, AskStats
-from muon.config import AgentSettings, LLMSettings, Neo4jSettings, Settings
+from muon.config import AgentSettings, AgentStep, LLMSettings, Neo4jSettings, Settings
 from muon.generation.contract import CitedAnswer, CitedHandles, Source
 from muon.graph import GraphConnectionError
 from muon.llm.client import ModelCallError
@@ -43,7 +43,7 @@ def agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in MODEL_VARIABLES:
         monkeypatch.setenv(name, "x")
     monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
-    monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
 
 
 @pytest.fixture(autouse=True)
@@ -127,9 +127,11 @@ class RecordingAskRun:
     def __init__(self, outcome: AskResult | Exception) -> None:
         self.outcome = outcome
         self.requests: list[AskRequest] = []
+        self.contexts: list[cli.AgentContext] = []
 
     async def __call__(self, context: cli.AgentContext, request: AskRequest) -> AskResult:
         self.requests.append(request)
+        self.contexts.append(context)
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
@@ -259,6 +261,43 @@ def test_a_missing_variable_exits_1_before_any_connection(
     assert exit_code == cli.EXIT_FAILURE
     assert variable in captured.err
     assert captured.out == ""
+
+
+STEP_VARIABLES = {
+    "MUON_AGENT_RESOLVE_MODEL": "small",
+    "MUON_AGENT_GENERATE_MODEL": "writer",
+    "MUON_AGENT_RETRIEVE_REASONING": "high",
+}
+
+
+@pytest.mark.parametrize(
+    ("flags", "models", "levels"),
+    [
+        ([], ["small", "x", "writer"], ["none", "high", "none"]),
+        (["--model", "m"], ["m", "m", "m"], ["none", "high", "none"]),
+        (["--reasoning", "low"], ["small", "x", "writer"], ["low", "low", "low"]),
+        (["--model", "m", "--reasoning", "low"], ["m", "m", "m"], ["low", "low", "low"]),
+    ],
+)
+def test_each_flag_holds_for_all_steps(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], models: list[str], levels: list[str]
+) -> None:
+    for name, value in STEP_VARIABLES.items():
+        monkeypatch.setenv(name, value)
+
+    run = run_ask_command(monkeypatch, build_result(), *flags)
+
+    chosen = run.contexts[0].agent_settings
+    assert [chosen.model_for(step) for step in AgentStep] == models
+    assert [chosen.reasoning_for(step) for step in AgentStep] == levels
+
+
+def test_the_model_flag_replaces_the_model_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MUON_AGENT_DEFAULT_MODEL")
+
+    run = run_ask_command(monkeypatch, build_result(), "--model", "m")
+
+    assert run.contexts[0].agent_settings.default_model == "m"
 
 
 def test_unknown_universe_exits_1_before_any_connection(
