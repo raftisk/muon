@@ -18,6 +18,7 @@ upgrade changes either one.
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
+from http import HTTPStatus
 from typing import Any, Final, Literal, cast, overload
 
 import openai
@@ -42,6 +43,8 @@ TERMINAL_STATUSES = frozenset({"completed", "failed", "expired", "cancelled"})
 FAILED_STATUS = "failed"
 COMPLETED_STATUS = "completed"
 DEFAULT_POLL_INTERVAL_SECONDS = 30.0
+# A provider can answer 503 for a batch it has just accepted.
+MAX_UNAVAILABLE_POLLS = 10
 SUCCESS_STATUS_CODES = range(200, 300)
 UNKNOWN_FAILURE = "no message from the provider"
 # After these the provider may still have created the batch.
@@ -58,6 +61,10 @@ class BatchSubmitError(LLMBatchError):
 
 class BatchStateError(LLMBatchError):
     """The batch is not in a state its results can be read from."""
+
+
+class BatchUnavailableError(LLMBatchError):
+    """The provider cannot show the batch for now."""
 
 
 class BatchOutputError(LLMBatchError):
@@ -204,19 +211,38 @@ async def wait_for_batch(
 
     A batch ends as `completed`, `failed`, `expired` or `cancelled`. There is no own
     deadline, because the provider ends every batch within its completion window; wrap
-    the call in `asyncio.timeout` for a shorter one.
+    the call in `asyncio.timeout` for a shorter one. `MAX_UNAVAILABLE_POLLS` polls in a row
+    may find the batch unavailable, and the next one raises.
     """
+    unavailable_polls = 0
     while True:
         try:
-            found = await client.get(f"{BATCHES_PATH}/{batch_id}", cast_to=object)
-            batch = Batch.model_validate(found)
-        except (openai.APIError, ValidationError) as error:
-            raise LLMBatchError(
-                f"Failed to read batch {batch_id} from {client.base_url}: {error}"
-            ) from error
-        if batch.has_ended:
-            return batch
+            batch = await read_batch(client, batch_id)
+        except BatchUnavailableError:
+            unavailable_polls += 1
+            if unavailable_polls > MAX_UNAVAILABLE_POLLS:
+                raise
+        else:
+            unavailable_polls = 0
+            if batch.has_ended:
+                return batch
         await asyncio.sleep(poll_interval)
+
+
+async def read_batch(client: AsyncOpenAI, batch_id: str) -> Batch:
+    """Return the batch as it is now. Raise `BatchUnavailableError` on a 503."""
+    try:
+        found = await client.get(f"{BATCHES_PATH}/{batch_id}", cast_to=object)
+        return Batch.model_validate(found)
+    except (openai.APIError, ValidationError) as error:
+        is_unavailable = (
+            isinstance(error, openai.APIStatusError)
+            and error.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        )
+        error_class = BatchUnavailableError if is_unavailable else LLMBatchError
+        raise error_class(
+            f"Failed to read batch {batch_id} from {client.base_url}: {error}"
+        ) from error
 
 
 def read_batch_results(batch: Batch) -> tuple[BatchOutput, ...]:

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Literal
 
 import httpx2
@@ -19,6 +19,7 @@ from muon.llm import (
     read_batch_results,
     wait_for_batch,
 )
+from muon.llm.batch import MAX_UNAVAILABLE_POLLS, BatchUnavailableError
 from tests.unit.llm.fakes import (
     MOCK_BASE_URL,
     MOCK_MODEL,
@@ -92,6 +93,39 @@ async def test_wait_returns_a_failed_batch() -> None:
         batch = await wait_for_batch(client, BATCH_ID, poll_interval=0)
 
     assert batch.status == "failed"
+
+
+def serve_codes(codes: Iterable[int]) -> Callable[[httpx2.Request], httpx2.Response]:
+    """Answer each read with the next status code; a 200 is a running batch until the last one."""
+    remaining = list(codes)
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        code = remaining.pop(0)
+        if code != 200:
+            return httpx2.Response(code, json={"error": {"message": "not readable yet"}})
+        status = "in_progress" if remaining else "completed"
+        return httpx2.Response(200, json=batch_body(BATCH_ID, status, results=[]))
+
+    return handle_request
+
+
+async def test_wait_polls_again_while_the_batch_is_unavailable() -> None:
+    unavailable = [503] * MAX_UNAVAILABLE_POLLS
+    # A readable answer starts the count again.
+    codes = [*unavailable, 200, *unavailable, 200]
+
+    async with build_mock_client(serve_codes(codes)) as client:
+        batch = await wait_for_batch(client, BATCH_ID, poll_interval=0)
+
+    assert batch.status == "completed"
+
+
+async def test_wait_gives_up_on_a_batch_that_stays_unavailable() -> None:
+    codes = [503] * (MAX_UNAVAILABLE_POLLS + 1)
+
+    async with build_mock_client(serve_codes(codes)) as client:
+        with pytest.raises(BatchUnavailableError, match=f"read batch {BATCH_ID}.*not readable yet"):
+            await wait_for_batch(client, BATCH_ID, poll_interval=0)
 
 
 async def test_wait_wraps_a_read_failure() -> None:
