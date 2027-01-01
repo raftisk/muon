@@ -157,46 +157,21 @@ def test_missing_llm_model_names_it(tmp_path: Path) -> None:
         LLMSettings(_env_file=path)
 
 
-def test_llm_prices_and_discount_default_to_unset(provider_env_file: Path) -> None:
-    settings = LLMSettings(_env_file=provider_env_file)
-
-    assert settings.input_price is None
-    assert settings.cached_input_price is None
-    assert settings.output_price is None
-    assert settings.batch_discount == 0
-    assert settings.concurrency == DEFAULT_LLM_CONCURRENCY
-
-
-def test_llm_prices_discount_and_concurrency_read_from_env(
+def test_llm_concurrency_has_a_default_and_reads_from_env(
     provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("MUON_LLM_INPUT_PRICE", "0.4")
-    monkeypatch.setenv("MUON_LLM_BATCH_DISCOUNT", "0.5")
+    assert LLMSettings(_env_file=provider_env_file).concurrency == DEFAULT_LLM_CONCURRENCY
     monkeypatch.setenv("MUON_LLM_CONCURRENCY", "8")
 
-    settings = LLMSettings(_env_file=provider_env_file)
-
-    assert settings.input_price == 0.4
-    assert settings.batch_discount == 0.5
-    assert settings.concurrency == 8
+    assert LLMSettings(_env_file=provider_env_file).concurrency == 8
 
 
-@pytest.mark.parametrize(
-    ("name", "value"),
-    [
-        ("input_price", "-1"),
-        ("cached_input_price", "-1"),
-        ("output_price", "-1"),
-        ("batch_discount", "1.5"),
-        ("concurrency", "0"),
-    ],
-)
-def test_llm_run_settings_reject_values_out_of_bounds(
-    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+def test_llm_concurrency_rejects_zero(
+    provider_env_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(f"MUON_LLM_{name.upper()}", value)
+    monkeypatch.setenv("MUON_LLM_CONCURRENCY", "0")
 
-    with pytest.raises(ValidationError, match=name):
+    with pytest.raises(ValidationError, match="concurrency"):
         LLMSettings(_env_file=provider_env_file)
 
 

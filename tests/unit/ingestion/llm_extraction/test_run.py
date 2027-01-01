@@ -21,7 +21,6 @@ from muon.ingestion.llm_extraction.run import (
 )
 from muon.ingestion.llm_extraction.store import (
     CallMode,
-    Prices,
     read_artifact,
     read_artifacts,
     read_pending,
@@ -49,7 +48,7 @@ from tests.unit.ingestion.llm_extraction.run_fakes import (
 NO_WAIT = 0.0
 STOP_AFTER_SECONDS = 0.2
 LONG_POLL_SECONDS = 60.0
-PRICES = Prices(input=1.0, cached_input=1.0, output=1.0, batch_discount=0.5)
+ANSWER_COST = 0.25
 
 
 @pytest.fixture(scope="module")
@@ -406,25 +405,28 @@ async def test_a_pending_batch_and_direct_inputs_give_1_report(
 def test_the_estimate_uses_the_job_default_with_no_stored_answer(prepared: PreparedJob) -> None:
     items = build_items()
 
-    estimate = estimate_run(prepared, items, (), PRICES)
+    estimate = estimate_run(prepared, items, ())
 
     assert estimate.output_tokens == len(items) * prepared.job.expected_output_tokens
     assert estimate.input_tokens > 0
-    assert estimate.cost == pytest.approx(
-        (estimate.input_tokens + estimate.output_tokens) / 1_000_000 * 0.5
-    )
+    assert estimate.cost is None
+    assert format_estimate(estimate).endswith("output tokens")
 
 
 async def test_the_estimate_uses_the_mean_of_the_stored_answers(
     tmp_path: Path, prepared: PreparedJob
 ) -> None:
-    await run(FakeProvider(), tmp_path, prepared, (KEYS[0],))
+    answer = build_answer()
+    answer["usage"]["cost"] = ANSWER_COST
+    outcome = await run(FakeProvider(answers={KEYS[0]: answer}), tmp_path, prepared, (KEYS[0],))
 
-    estimate = estimate_run(prepared, build_items()[1:], read_artifacts(tmp_path), None)
+    estimate = estimate_run(prepared, build_items()[1:], read_artifacts(tmp_path))
+
+    assert outcome.summary.cost == ANSWER_COST
 
     assert estimate.output_tokens == 2 * OUTPUT_TOKENS
-    assert estimate.cost is None
-    assert format_estimate(estimate).endswith("no price set")
+    assert estimate.cost == 2 * ANSWER_COST
+    assert format_estimate(estimate).endswith("cost about 0.5000")
 
 
 def load_feebas_gold(folder: Path, prepared: PreparedJob, text: str = FEEBAS_GOLD) -> GoldSet:

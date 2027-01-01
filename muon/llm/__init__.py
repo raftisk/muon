@@ -1,4 +1,5 @@
-"""Model access layer: `AsyncOpenAI` clients built from settings and Batch API helpers.
+"""Model access layer: `AsyncOpenAI` clients built from settings, Batch API helpers and
+the cost of an answer.
 
 Callers use the openai SDK directly for chat and embedding calls. The agent uses the
 LangChain chat model from `create_chat_model`.
@@ -20,6 +21,7 @@ from muon.llm.batch import (
     wait_for_batch,
 )
 from muon.llm.client import ModelCallError, create_chat_model, create_client
+from muon.llm.cost import read_charged_cost
 
 __all__ = [
     "BatchLine",
@@ -36,6 +38,7 @@ __all__ = [
     "fetch_batch_results",
     "parse_chat_output",
     "parse_embedding_output",
+    "read_charged_cost",
     "submit_batch",
     "wait_for_batch",
 ]

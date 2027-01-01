@@ -85,17 +85,12 @@ class ProviderSettings(BaseSettings):
 class LLMSettings(ProviderSettings):
     """Chat provider, read from `MUON_LLM_*` variables.
 
-    The prices are per 1 million tokens, and `batch_discount` is the fraction the Batch API
-    takes off them. `concurrency` caps the direct calls of an extraction run at one time.
+    `concurrency` caps the direct calls of an extraction run at one time.
     """
 
     model_config = SettingsConfigDict(env_prefix="MUON_LLM_", env_file=ENV_FILE, extra="ignore")
 
     model: str
-    input_price: float | None = Field(default=None, ge=0)
-    cached_input_price: float | None = Field(default=None, ge=0)
-    output_price: float | None = Field(default=None, ge=0)
-    batch_discount: float = Field(default=0.0, ge=0, le=1)
     concurrency: int = Field(default=DEFAULT_LLM_CONCURRENCY, ge=1)
 
 

@@ -118,7 +118,7 @@ def test_a_direct_run_prints_the_counts_and_the_folder(
 
     output = capsys.readouterr().out
     assert "inputs partial: 1" in output
-    assert "cost: no price set" in output
+    assert "cost: not reported" in output
     assert f"artifact folder: {build_folder(tmp_path)}" in output
     assert f"run report: {build_folder(tmp_path) / 'runs'}" in output
     assert len(provider.chat_keys) == 1

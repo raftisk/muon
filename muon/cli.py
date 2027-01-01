@@ -163,7 +163,7 @@ from muon.ingestion.llm_extraction.gold import (
     load_gold_set,
 )
 from muon.ingestion.llm_extraction.job import JobError, ReferenceIndex, TextReader
-from muon.ingestion.llm_extraction.report import RunSummary, render_score_summary
+from muon.ingestion.llm_extraction.report import RunSummary, format_cost, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunContext,
@@ -278,7 +278,6 @@ ASK_JSON_INDENT = 2
 CONFIRM_ANSWERS = frozenset({"y", "yes"})
 SUBMIT_QUESTION = "Submit the batch? [y/N] "
 EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
-NO_PRICE_MESSAGE = "no price set"
 NO_ITEMS_MESSAGE = "0 items called"
 NO_GOLD_MESSAGE = "gold: no gold set for this job"
 NO_ENTRIES_LABEL = "none"
@@ -1594,8 +1593,7 @@ def format_extract_report(summary: RunSummary) -> list[str]:
     lines.extend(
         f"{name.replace('_', ' ')}: {count}" for name, count in summary.tokens.model_dump().items()
     )
-    cost = NO_PRICE_MESSAGE if summary.cost is None else f"{summary.cost:.4f}"
-    lines.append(f"cost: {cost}")
+    lines.append(f"cost: {format_cost(summary)}")
     return lines
 
 

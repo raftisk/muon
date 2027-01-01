@@ -1,9 +1,8 @@
+import json
 from pathlib import Path
 
 import pytest
-from pydantic import SecretStr
 
-from muon.config import LLMSettings
 from muon.ingestion.llm_extraction.job import compute_input_hash
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.store import (
@@ -11,16 +10,13 @@ from muon.ingestion.llm_extraction.store import (
     ArtifactUsage,
     CallMode,
     PendingBatch,
-    Prices,
     StoreError,
     build_item_path,
-    compute_cost,
     delete_pending,
     find_other_pending,
     read_artifact,
     read_artifacts,
     read_pending,
-    read_prices,
     resolve_job_folder,
     should_skip,
     write_artifact,
@@ -28,11 +24,9 @@ from muon.ingestion.llm_extraction.store import (
 )
 from tests.unit.ingestion.llm_extraction.feebas_job import ITEM_KEY, FeebasJob
 
-PRICES = Prices(input=2.0, cached_input=1.0, output=8.0, batch_discount=0.5)
 USAGE = ArtifactUsage(
     input_tokens=1_000_000, cached_input_tokens=400_000, output_tokens=500_000, reasoning_tokens=7
 )
-DIRECT_COST = 5.6
 
 
 def build_artifact(
@@ -52,16 +46,6 @@ def build_artifact(
         messages=({"role": "user", "content": "text"},),
         state=state,
         usage=USAGE,
-    )
-
-
-def build_settings(**prices: float) -> LLMSettings:
-    return LLMSettings(
-        _env_file=None,
-        base_url="https://provider.test/v1",
-        api_key=SecretStr("key"),
-        model="m",
-        **prices,
     )
 
 
@@ -103,6 +87,16 @@ def test_an_artifact_round_trips_and_rewrites_the_same_bytes(tmp_path: Path) -> 
     assert read_artifacts(tmp_path) == (artifact,)
 
 
+def test_an_artifact_stored_without_a_cost_is_read(tmp_path: Path) -> None:
+    write_artifact(tmp_path, build_artifact())
+    path = build_item_path(tmp_path, ITEM_KEY)
+    stored = json.loads(path.read_text("utf-8"))
+    del stored["cost"]
+    path.write_text(json.dumps(stored), encoding="utf-8")
+
+    assert read_artifact(tmp_path, ITEM_KEY) == build_artifact()
+
+
 def test_an_unreadable_file_is_named(tmp_path: Path) -> None:
     path = build_item_path(tmp_path, ITEM_KEY)
     path.parent.mkdir(parents=True)
@@ -119,18 +113,6 @@ def test_only_an_unchanged_input_with_an_answer_is_skipped() -> None:
     assert not should_skip(artifact, "changed")
     assert not should_skip(build_artifact(state=ExtractionState.FAILED), artifact.input_hash)
     assert not should_skip(None, artifact.input_hash)
-
-
-def test_the_batch_discount_lowers_the_cost() -> None:
-    assert compute_cost(USAGE, PRICES, CallMode.DIRECT) == pytest.approx(DIRECT_COST)
-    assert compute_cost(USAGE, PRICES, CallMode.BATCH) == pytest.approx(DIRECT_COST / 2)
-
-
-def test_prices_need_all_3_values() -> None:
-    assert read_prices(build_settings(input_price=1, output_price=2)) is None
-    prices = read_prices(build_settings(input_price=1, cached_input_price=0, output_price=2))
-    assert prices is not None
-    assert prices.batch_discount == 0
 
 
 def test_a_pending_batch_round_trips(tmp_path: Path) -> None:

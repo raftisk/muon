@@ -65,13 +65,10 @@ from muon.ingestion.llm_extraction.store import (
     ArtifactUsage,
     CallMode,
     PendingBatch,
-    Prices,
-    compute_cost,
     delete_pending,
     read_artifact,
     read_artifacts,
     read_pending,
-    read_prices,
     should_skip,
     write_artifact,
     write_pending,
@@ -90,6 +87,7 @@ from muon.llm.batch import (
     submit_batch,
     wait_for_batch,
 )
+from muon.llm.cost import read_charged_cost
 from muon.plugins import UniverseManifest
 
 CHARS_PER_TOKEN = 4
@@ -262,6 +260,7 @@ def read_response(completion: ChatCompletion | None) -> dict[str, Any]:
             output_tokens=usage.completion_tokens,
             reasoning_tokens=(output.reasoning_tokens or 0) if output else 0,
         ),
+        "cost": read_charged_cost(usage),
     }
 
 
@@ -352,9 +351,11 @@ def estimate_run(
     prepared: PreparedJob,
     items: Sequence[InputItem],
     artifacts: Sequence[Artifact],
-    prices: Prices | None,
 ) -> Estimate:
-    """Estimate a Batch API run from the request text and the stored answers of the job."""
+    """Estimate a run from the request text and the stored answers of the job.
+
+    The cost is the mean of the stored costs, and `None` when no answer has one.
+    """
     schema_length = len(json.dumps(prepared.schema))
     characters = sum(
         schema_length
@@ -368,25 +369,21 @@ def estimate_run(
         artifact.usage.output_tokens for artifact in artifacts if artifact.usage.output_tokens
     ]
     per_item = sum(measured) / len(measured) if measured else prepared.job.expected_output_tokens
-    usage = ArtifactUsage(
-        input_tokens=math.ceil(characters / CHARS_PER_TOKEN),
-        output_tokens=math.ceil(per_item * len(items)),
-    )
-    cost = None if prices is None else compute_cost(usage, prices, CallMode.BATCH)
+    costs = [artifact.cost for artifact in artifacts if artifact.cost is not None]
     return Estimate(
         items=len(items),
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-        cost=cost,
+        input_tokens=math.ceil(characters / CHARS_PER_TOKEN),
+        output_tokens=math.ceil(per_item * len(items)),
+        cost=sum(costs) / len(costs) * len(items) if costs else None,
     )
 
 
 def format_estimate(estimate: Estimate) -> str:
-    cost = "no price set" if estimate.cost is None else f"cost about {estimate.cost:.4f}"
-    return (
+    tokens = (
         f"{estimate.items} inputs, about {estimate.input_tokens} input and "
-        f"{estimate.output_tokens} output tokens, {cost}"
+        f"{estimate.output_tokens} output tokens"
     )
+    return tokens if estimate.cost is None else f"{tokens}, cost about {estimate.cost:.4f}"
 
 
 async def run_batch(
@@ -399,9 +396,7 @@ async def run_batch(
     collected, items = await collect_pending(context, items, poll_interval)
     if not items:
         return finish_run(context, collected)
-    estimate = estimate_run(
-        context.prepared, items, read_artifacts(context.folder), read_prices(context.settings)
-    )
+    estimate = estimate_run(context.prepared, items, read_artifacts(context.folder))
     if not confirm(format_estimate(estimate)):
         return finish_run(context, collected)
     pending = await submit_items(context, items)
@@ -509,7 +504,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
 
     A run that finished nothing writes no run report, but still writes the evaluation.
     """
-    summary = summarize_run(artifacts, read_prices(context.settings))
+    summary = summarize_run(artifacts)
     score, evaluation_path = evaluate_folder(context)
     if not artifacts:
         return RunOutcome(summary, None, score, evaluation_path)

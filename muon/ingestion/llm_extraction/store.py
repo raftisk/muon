@@ -3,8 +3,8 @@
 A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`. Every file here is JSON
 with sorted keys and holds no time of its own, so equal inputs and responses give equal files.
 
-Map: `Artifact` and `should_skip` (the item files), `Prices` (the cost of a call),
-`PendingBatch` (`pending-batch.json`). `report.py` writes the run reports.
+Map: `Artifact` and `should_skip` (the item files), `PendingBatch`
+(`pending-batch.json`). `report.py` writes the run reports.
 """
 
 from collections.abc import Mapping, Sequence
@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_serializer
 
-from muon.config import PROJECT_ROOT, LLMSettings
+from muon.config import PROJECT_ROOT
 from muon.files import dump_json, write_text_atomically
 from muon.ingestion.batch import GraphBatch, NodeRef, build_node_id, serialize_batch
 from muon.ingestion.llm_extraction.job import (
@@ -32,7 +32,6 @@ ITEMS_DIR_NAME = "items"
 ITEM_SUFFIX = ".json"
 SAFE_KEY_CHARACTERS = "-_."
 PENDING_FILE_NAME = "pending-batch.json"
-TOKENS_PER_PRICE = 1_000_000
 
 
 class StoreError(Exception):
@@ -58,7 +57,10 @@ class CallMode(StrEnum):
 
 
 class Artifact(StoreModel):
-    """Everything 1 call took and gave. `failure` holds the reason of a `failed` state."""
+    """Everything 1 call took and gave. `failure` holds the reason of a `failed` state.
+
+    `cost` is what the provider charged, or `None` when it reports none.
+    """
 
     key: str
     owner: NodeRef
@@ -77,19 +79,11 @@ class Artifact(StoreModel):
     failure: str | None = None
     violations: tuple[Violation, ...] = ()
     usage: ArtifactUsage = ArtifactUsage()
+    cost: float | None = None
 
     @field_serializer("batch")
     def serialize_stored_batch(self, batch: GraphBatch | None) -> dict[str, object] | None:
         return None if batch is None else serialize_batch(batch)
-
-
-class Prices(StoreModel):
-    """Prices per 1 million tokens and the fraction the Batch API takes off them."""
-
-    input: float
-    cached_input: float
-    output: float
-    batch_discount: float
 
 
 class PendingBatch(StoreModel):
@@ -137,32 +131,6 @@ def should_skip(artifact: Artifact | None, input_hash: str) -> bool:
         and artifact.input_hash == input_hash
         and artifact.state is not ExtractionState.FAILED
     )
-
-
-def read_prices(settings: LLMSettings) -> Prices | None:
-    """Return the prices of the settings, or `None` when any of the 3 is unset."""
-    if (
-        settings.input_price is None
-        or settings.cached_input_price is None
-        or settings.output_price is None
-    ):
-        return None
-    return Prices(
-        input=settings.input_price,
-        cached_input=settings.cached_input_price,
-        output=settings.output_price,
-        batch_discount=settings.batch_discount,
-    )
-
-
-def compute_cost(usage: ArtifactUsage, prices: Prices, mode: CallMode) -> float:
-    uncached = usage.input_tokens - usage.cached_input_tokens
-    cost = (
-        uncached * prices.input
-        + usage.cached_input_tokens * prices.cached_input
-        + usage.output_tokens * prices.output
-    ) / TOKENS_PER_PRICE
-    return cost * (1 - prices.batch_discount) if mode is CallMode.BATCH else cost
 
 
 def add_usage(usages: Sequence[ArtifactUsage]) -> ArtifactUsage:
