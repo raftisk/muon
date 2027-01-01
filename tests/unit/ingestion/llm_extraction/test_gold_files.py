@@ -227,6 +227,9 @@ def test_the_pkmn_files_hold_their_owners() -> None:
         "plus",
         "steadfast",
         "multiscale",
+        "flower-veil",
+        "own-tempo",
+        "overgrow",
     ]
     assert list_owner_ids(folder / "species-evolution.toml") == ["grubbin"]
 

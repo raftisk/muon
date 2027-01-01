@@ -657,3 +657,87 @@ validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii",
 
 [[owner.record.alternative]]
 trigger = "passive"
+
+[[owner]]
+id = "flower-veil"
+note = "The Grass limit holds for the holder and for each ally, so each receiver has its own record."
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "speed", "accuracy", "evasion"]
+trigger = "passive"
+requires = [{ id = "grass", role = "self" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "speed", "accuracy", "evasion"]
+trigger = "passive"
+requires = [{ id = "grass", role = "ally" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", { id = "drowsy", class = "VolatileCondition" }]
+trigger = "passive"
+requires = [{ id = "grass", role = "self" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "VolatileCondition" }]
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", { id = "drowsy", class = "VolatileCondition" }]
+trigger = "passive"
+requires = [{ id = "grass", role = "ally" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "VolatileCondition" }]
+
+[[owner]]
+id = "own-tempo"
+note = "Blocking Intimidate fits no field. The Rockruff rules are about breeding and Evolution."
+has_unmodelled = true
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["confused"]
+trigger = "passive"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+curesCondition = ["confused"]
+target = "self"
+trigger = "on_condition_gained"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+trigger = "passive"
+
+[[owner]]
+id = "overgrow"
+note = "Generations III and IV raise the move's power. From V a stat is raised, at the same HP limit."
+
+[[owner.record]]
+class = "AbilityEffect"
+powerMultiplier = 1.5
+hpBelowThreshold = 0.3333
+trigger = "on_attack"
+requires = [{ id = "grass", role = "move" }]
+validIn = ["generation-iii", "generation-iv"]
+
+[[owner.record.alternative]]
+target = "move"
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["attack", "special-attack"]
+hpBelowThreshold = 0.3333
+trigger = "on_attack"
+target = "self"
+requires = [{ id = "grass", role = "move" }]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
