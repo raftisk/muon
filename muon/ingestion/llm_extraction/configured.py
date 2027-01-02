@@ -9,7 +9,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.job import (
@@ -34,7 +34,7 @@ from muon.ingestion.llm_extraction.slice import (
 )
 from muon.ingestion.policy import WritePolicy
 from muon.ontology.model import CORE_NAMESPACE, extract_local_name
-from muon.plugins import ExtractionEntry, UniverseManifest
+from muon.plugins import ExtractionEntry, ExtractionNotes, UniverseManifest
 
 EXPECTED_OUTPUT_TOKENS = 1500  # per input, until the folder holds a measured answer
 ID_HASH_LENGTH = 8
@@ -50,7 +50,7 @@ class JobInputs:
 
     texts: Sequence[SubjectText]
     build_index: Callable[[], ReferenceIndex] | None = None
-    notes: Mapping[str, str] = field(default_factory=dict)
+    notes: ExtractionNotes = ExtractionNotes(notes={})
 
 
 class NoReferenceIndex:
@@ -123,8 +123,9 @@ def build_job(
 ) -> ConfiguredJob:
     """Build the job of an entry. Raises `JobError` or `SliceError` for a broken one."""
     namespace = manifest.namespace
-    spec = build_slice_spec(entry, sources, namespace).model_copy(
-        update={"notes": resolve_notes(entry, sources, namespace, inputs.notes)}
+    class_notes = resolve_class_notes(entry, sources, namespace, inputs.notes.class_notes)
+    spec = build_slice_spec(entry, sources, namespace, class_notes).model_copy(
+        update={"notes": resolve_notes(entry, sources, namespace, inputs.notes.notes)}
     )
     reference_index = build_index(entry, spec, sources, inputs)
     link_iri = resolve_term(entry.link, entry, sources, namespace)
@@ -170,9 +171,36 @@ def resolve_notes(
     return {resolve_term(name, entry, sources, namespace): text for name, text in notes.items()}
 
 
-def build_slice_spec(entry: ExtractionEntry, sources: SliceSources, namespace: str) -> SliceSpec:
+def resolve_class_notes(
+    entry: ExtractionEntry,
+    sources: SliceSources,
+    namespace: str,
+    class_notes: Mapping[str, Mapping[str, str]],
+) -> Mapping[str, Mapping[str, str]]:
+    """Return the notes of each class by class IRI and term IRI.
+
+    A class the entry does not use is resolved too, so that a wrong name always raises
+    `JobError`.
+    """
+    resolved = {}
+    for class_name, notes in class_notes.items():
+        class_iri = resolve_term(class_name, entry, sources, namespace)
+        if class_iri not in sources.model.classes:
+            raise build_entry_error(entry, f"class_notes has {class_name!r}, which is no class")
+        resolved[class_iri] = resolve_notes(entry, sources, namespace, notes)
+    return resolved
+
+
+def build_slice_spec(
+    entry: ExtractionEntry,
+    sources: SliceSources,
+    namespace: str,
+    class_notes: Mapping[str, Mapping[str, str]],
+) -> SliceSpec:
+    """`class_notes` holds the notes of a class by class IRI."""
     classes = []
     for class_name, names in entry.classes.items():
+        class_iri = resolve_term(class_name, entry, sources, namespace)
         properties = []
         edges = []
         for name in names:
@@ -185,9 +213,10 @@ def build_slice_spec(entry: ExtractionEntry, sources: SliceSources, namespace: s
                 properties.append(iri)
         classes.append(
             ClassSlice(
-                class_iri=resolve_term(class_name, entry, sources, namespace),
+                class_iri=class_iri,
                 datatype_properties=tuple(properties),
                 edges=tuple(edges),
+                notes=class_notes.get(class_iri, {}),
             )
         )
     return SliceSpec(classes=tuple(classes))

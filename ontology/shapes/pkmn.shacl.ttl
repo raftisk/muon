@@ -17,14 +17,14 @@
 # have no banner here.
 
 <https://w3id.org/muon/pkmn-shapes> a owl:Ontology ;
-    owl:versionIRI <https://w3id.org/muon/pkmn-shapes/0.11.0> ;
-    owl:versionInfo "0.11.0" ;
+    owl:versionIRI <https://w3id.org/muon/pkmn-shapes/0.12.0> ;
+    owl:versionInfo "0.12.0" ;
     owl:imports <https://w3id.org/muon/pkmn> ;
     dcterms:title "muon: Pokémon SHACL shapes"@en ;
     dcterms:description "SHACL shapes that check data described with the muon Pokémon extension: required values, value ranges, closed value lists and the links between nodes. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
     dcterms:creator "Konstantinos Raftis" ;
     dcterms:created "2026-10-03"^^xsd:date ;
-    dcterms:modified "2026-12-30"^^xsd:date ;
+    dcterms:modified "2027-01-02"^^xsd:date ;
     dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
     vann:preferredNamespacePrefix "pkmn-shape" ;
     vann:preferredNamespaceUri "https://w3id.org/muon/pkmn-shapes#" ;
@@ -915,10 +915,10 @@ pkmn-shape:E1_EffectValues a sh:NodeShape ;
     sh:property [
         sh:path pkmn:action ;
         sh:name "E1" ;
-        sh:message "action must be one of force_switch, block_forced_switch, steal_item, remove_item, pass_item, recover_item, ignore_ability, copy_ability, replace_ability, reset_stat_stages, copy_stat_stages, swap_stat_stages, block_moves, redirect_moves, never_miss, endure, block_critical_hits."@en ;
+        sh:message "action must be one of force_switch, block_forced_switch, steal_item, remove_item, pass_item, recover_item, ignore_ability, copy_ability, replace_ability, reset_stat_stages, copy_stat_stages, swap_stat_stages, block_moves, redirect_moves, never_miss, endure, block_critical_hits, faint, call_move, hit_semi_invulnerable."@en ;
         sh:severity sh:Violation ;
         sh:maxCount 1 ;
-        sh:in ( "force_switch" "block_forced_switch" "steal_item" "remove_item" "pass_item" "recover_item" "ignore_ability" "copy_ability" "replace_ability" "reset_stat_stages" "copy_stat_stages" "swap_stat_stages" "block_moves" "redirect_moves" "never_miss" "endure" "block_critical_hits" )
+        sh:in ( "force_switch" "block_forced_switch" "steal_item" "remove_item" "pass_item" "recover_item" "ignore_ability" "copy_ability" "replace_ability" "reset_stat_stages" "copy_stat_stages" "swap_stat_stages" "block_moves" "redirect_moves" "never_miss" "endure" "block_critical_hits" "faint" "call_move" "hit_semi_invulnerable" )
     ] ;
     sh:property [
         sh:path pkmn:powerBasis ;
@@ -1228,13 +1228,14 @@ pkmn-shape:E7_Immunity a sh:NodeShape ;
     ) .
 
 # The action edges are those of E2. An overworld effect needs no action edge:
-# overworldEffect says what it does, and tells 2 overworld effects of 1 ability apart.
-pkmn-shape:E9_AbilityAction a sh:NodeShape ;
+# overworldEffect says what it does, and tells 2 overworld effects of 1 owner apart.
+# powerBasis counts because a power that follows weight or speed has no multiplier.
+pkmn-shape:E9_EffectAction a sh:NodeShape ;
     sh:name "E9" ;
-    sh:message "The effect states no action: it has no action edge, multiplier, action, hpChange, isProtectable or overworldEffect."@en ;
+    sh:message "The effect states no action: it has no action edge, multiplier, action, hpChange, powerBasis, isProtectable or overworldEffect."@en ;
     sh:severity sh:Violation ;
-    pkmn-shape:scope pkmn:AbilityEffect ;
-    sh:targetClass pkmn:AbilityEffect ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect ;
     sh:or (
         [ sh:property [ sh:path pkmn:inflictsCondition ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:curesCondition ; sh:minCount 1 ] ]
@@ -1251,6 +1252,7 @@ pkmn-shape:E9_AbilityAction a sh:NodeShape ;
         [ sh:property [ sh:path pkmn:damageMultiplier ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:action ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:hpChange ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path pkmn:powerBasis ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:isProtectable ; sh:minCount 1 ] ]
         [ sh:property [ sh:path pkmn:overworldEffect ; sh:minCount 1 ] ]
     ) .
@@ -1258,13 +1260,25 @@ pkmn-shape:E9_AbilityAction a sh:NodeShape ;
 # Without hpBelowThreshold the node would say that the HP is low and lose how low.
 pkmn-shape:E10_LowHPThreshold a sh:NodeShape ;
     sh:name "E10" ;
-    sh:message "An ability or item effect with trigger low_hp needs hpBelowThreshold."@en ;
+    sh:message "An effect with trigger low_hp needs hpBelowThreshold."@en ;
     sh:severity sh:Violation ;
-    pkmn-shape:scope pkmn:AbilityEffect , pkmn:ItemEffect ;
-    sh:targetClass pkmn:AbilityEffect , pkmn:ItemEffect ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
     sh:or (
         [ sh:not [ sh:property [ sh:path pkmn:trigger ; sh:hasValue "low_hp" ] ] ]
         [ sh:property [ sh:path pkmn:hpBelowThreshold ; sh:minCount 1 ] ]
+    ) .
+
+# Without target the node would not say which Pokémon faints.
+pkmn-shape:E11_FaintTarget a sh:NodeShape ;
+    sh:name "E11" ;
+    sh:message "An effect with action faint needs exactly 1 target."@en ;
+    sh:severity sh:Violation ;
+    pkmn-shape:scope pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:targetClass pkmn:MoveEffect , pkmn:AbilityEffect , pkmn:ItemEffect ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path pkmn:action ; sh:hasValue "faint" ] ] ]
+        [ sh:property [ sh:path pkmn:target ; sh:minCount 1 ; sh:maxCount 1 ] ]
     ) .
 
 # `embedding` is not in the ttl, so the Validator checks that only a TextChunk

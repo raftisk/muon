@@ -9,14 +9,14 @@
 @prefix bibo: <http://purl.org/ontology/bibo/> .
 
 <https://w3id.org/muon/pkmn> a owl:Ontology ;
-    owl:versionIRI <https://w3id.org/muon/pkmn/0.16.0> ;
-    owl:versionInfo "0.16.0" ;
+    owl:versionIRI <https://w3id.org/muon/pkmn/0.17.0> ;
+    owl:versionInfo "0.17.0" ;
     owl:imports <https://w3id.org/muon/core> ;
     dcterms:title "muon: Pokémon extension"@en ;
     dcterms:description "Extension of the muon core ontology for the Pokémon main series games. It covers species, types, moves, abilities, items, evolutions and forms, learnsets, battle effects and encounters. This is an unofficial fan project, not affiliated with Nintendo, Game Freak or The Pokémon Company."@en ;
     dcterms:creator "Konstantinos Raftis" ;
     dcterms:created "2026-07-26"^^xsd:date ;
-    dcterms:modified "2026-12-30"^^xsd:date ;
+    dcterms:modified "2027-01-02"^^xsd:date ;
     dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
     vann:preferredNamespacePrefix "pkmn" ;
     vann:preferredNamespaceUri "https://w3id.org/muon/pkmn#" ;
@@ -585,7 +585,7 @@ pkmn:trigger     a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "tr
 
 pkmn:action a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "action"@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( pkmn:MoveEffect pkmn:AbilityEffect pkmn:ItemEffect ) ] ;
-    skos:definition "What an effect does when no action edge or multiplier says it. target names the Pokémon whose switch, item, ability, stat stages or moves it changes. One of force_switch (the target leaves battle), block_forced_switch (others cannot make the target leave battle, and it can still switch by choice), steal_item (the owner takes the held item of the target), remove_item (the target loses its held item, and nobody gets it), pass_item (a held item is given to the target or swapped with it), recover_item (the target gets back a used or lost item, or finds one), ignore_ability (the ability of the target does not hinder the move), copy_ability (the owner takes the ability of another Pokémon), replace_ability (the ability of the target becomes another one), reset_stat_stages (the stat stages of the target return to 0), copy_stat_stages (the owner takes the stat stages of another Pokémon), swap_stat_stages (the owner and the target swap stat stages), block_moves (moves do not affect the target), redirect_moves (moves aimed at others hit the owner), never_miss (the move skips the accuracy check), endure (the target keeps at least 1 HP), block_critical_hits (moves cannot land a critical hit on the target)."@en ;
+    skos:definition "What an effect does when no action edge or multiplier says it. target names the Pokémon whose switch, item, ability, stat stages or moves it changes. One of force_switch (the target leaves battle), block_forced_switch (others cannot make the target leave battle, and it can still switch by choice), steal_item (the owner takes the held item of the target), remove_item (the target loses its held item, and nobody gets it), pass_item (a held item is given to the target or swapped with it), recover_item (the target gets back a used or lost item, or finds one), ignore_ability (the ability of the target does not hinder the move), copy_ability (the owner takes the ability of another Pokémon), replace_ability (the ability of the target becomes another one), reset_stat_stages (the stat stages of the target return to 0), copy_stat_stages (the owner takes the stat stages of another Pokémon), swap_stat_stages (the owner and the target swap stat stages), block_moves (moves do not affect the target), redirect_moves (moves aimed at others hit the owner), never_miss (the move skips the accuracy check), endure (the target keeps at least 1 HP), block_critical_hits (moves cannot land a critical hit on the target), faint (the target faints), call_move (the target uses another move), hit_semi_invulnerable (the move hits a Pokémon in the semi-invulnerable turn that requires names, where it would otherwise miss)."@en ;
     rdfs:comment "An effect with an action has no multiplier and no other link that says what it does, such as inflictsCondition. For block_moves, requires with role move or condition says which moves. For reset_stat_stages, condition says when only the lowered stages return."@en .
 
 pkmn:powerBasis a owl:DatatypeProperty ; rdfs:domain pkmn:MoveEffect ; rdfs:range xsd:string ; rdfs:label "power basis"@en ;

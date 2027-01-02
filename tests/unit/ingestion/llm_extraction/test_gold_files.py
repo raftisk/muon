@@ -234,11 +234,40 @@ def test_the_pkmn_files_hold_their_owners() -> None:
         "own-tempo",
         "overgrow",
     ]
+    assert list_owner_ids(folder / "move-effect.toml") == [
+        "thunder",
+        "hyper-beam",
+        "explosion",
+        "curse",
+        "flamethrower",
+        "giga-drain",
+        "synthesis",
+        "destiny-bond",
+        "protect",
+        "u-turn",
+        "knock-off",
+        "weather-ball",
+        "metronome",
+        "earthquake",
+        "high-jump-kick",
+        "cut",
+        "tri-attack",
+        "wake-up-slap",
+        "low-kick",
+        "tackle",
+        "shell-smash",
+        "rapid-spin",
+        "toxic",
+        "growth",
+        "body-slam",
+        "outrage",
+    ]
     assert list_owner_ids(folder / "species-evolution.toml") == ["grubbin"]
 
 
-def test_an_ability_expects_an_unmodelled_fact() -> None:
-    path = DEFAULT_UNIVERSES_DIR / "pkmn" / "gold" / "ability-effect.toml"
+@pytest.mark.parametrize("name", ["ability-effect", "move-effect"])
+def test_an_effect_file_expects_an_unmodelled_fact(name: str) -> None:
+    path = DEFAULT_UNIVERSES_DIR / "pkmn" / "gold" / f"{name}.toml"
     owners = tomllib.loads(path.read_text(encoding="utf-8"))["owner"]
 
     assert any(owner.get("has_unmodelled", False) for owner in owners)

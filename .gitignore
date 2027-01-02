@@ -15,4 +15,5 @@ data/evals/
 data/validation/
 data/plans/
 data/llm/
+muon/universes/*/corrected/
 /Bulbapedia-*.xml

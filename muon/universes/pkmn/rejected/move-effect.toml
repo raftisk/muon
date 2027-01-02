@@ -1,0 +1,323 @@
+[[record]]
+id = "bind:050062e2"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "bind:66f79eb1"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "clamp:3f94cdaa"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "clamp:7cf756e9"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "fire-spin:70e5ef5b"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "fire-spin:25fc9e08"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "wrap:3f94cdaa"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "wrap:f8677091"
+reason = "A side effect of Generation I on Hyper Beam, not what this move does."
+
+[[record]]
+id = "electro-shot:7920eefd"
+reason = "The charging turn keeps the user in battle, which is not the condition Can't Escape."
+
+[[record]]
+id = "ice-burn:16c8a6ef"
+reason = "The charging turn keeps the user in battle, which is not the condition Can't Escape."
+
+[[record]]
+id = "razor-wind:c7e189c2"
+reason = "The charging turn keeps the user in battle, which is not the condition Can't Escape."
+
+[[record]]
+id = "solar-beam:cd95c90c"
+reason = "The charging turn keeps the user in battle, which is not the condition Can't Escape."
+
+[[record]]
+id = "skill-swap:a7864fc4"
+reason = "Says how the swap ends, not what the move does."
+
+[[record]]
+id = "skill-swap:3c2c6baf"
+reason = "Says how the swap ends, not what the move does."
+
+[[record]]
+id = "taunt:02d366d3"
+reason = "Being left with Struggle follows from Taunted and is no call of a move by this one."
+
+[[record]]
+id = "water-pledge:de4e704c"
+reason = "The combined attack is not a call of another move."
+
+[[record]]
+id = "mud-slap:0130d626"
+reason = "Obscured in Legends: Arceus makes moves miss more often. Concealed means out of reach."
+
+[[record]]
+id = "rage:8040d7b8"
+reason = "Rage lasts until the user faints. Rampaging lasts 2 to 3 turns."
+
+[[record]]
+id = "haze:dd6928d5"
+reason = "Haze removes every non-volatile status of the opponent, so bad poison does not become poison."
+
+[[record]]
+id = "fire-spin:17207098"
+reason = "Corrected by hand. Binding moves give Bound."
+
+[[record]]
+id = "needle-arm:1cf71dbf"
+reason = "Corrected by hand. A target that used Minimize is Minimized."
+
+[[record]]
+id = "astonish:195cad2d"
+reason = "Corrected by hand. A target that used Minimize is Minimized."
+
+[[record]]
+id = "rain-dance:af1e3486"
+reason = "Corrected by hand. Each weather counts from the generation that brought it."
+
+[[record]]
+id = "sandstorm:0cc01abe"
+reason = "Corrected by hand. Each weather counts from the generation that brought it."
+
+[[record]]
+id = "sunny-day:bc61a7fc"
+reason = "Corrected by hand. Each weather counts from the generation that brought it."
+
+[[record]]
+id = "snowscape:208ba377"
+reason = "Corrected by hand. The other weathers do not exist in Generation IX."
+
+[[record]]
+id = "electric-terrain:8e4f3859"
+reason = "Corrected by hand. Psychic Terrain came in Generation VII."
+
+[[record]]
+id = "misty-terrain:046d4cc0"
+reason = "Corrected by hand. Psychic Terrain came in Generation VII."
+
+[[record]]
+id = "defense-curl:9d7a1c43"
+reason = "Corrected by hand. Rollout came in Generation II and Ice Ball in III."
+
+[[record]]
+id = "rapid-spin:d6851f80"
+reason = "Corrected by hand. G-Max Steelsurge came in Generation VIII."
+
+[[record]]
+id = "wake-up-slap:b0a51267"
+reason = "Corrected by hand. Comatose came in Generation VII."
+
+[[record]]
+id = "ice-ball:e3b1d837"
+reason = "Corrected by hand. The move cannot be used after Generation VII."
+
+[[record]]
+id = "ice-ball:635ec680"
+reason = "Corrected by hand. The move cannot be used after Generation VII."
+
+[[record]]
+id = "hyper-fang:802a4670"
+reason = "Corrected by hand. The move cannot be used in the games of Generation VIII."
+
+[[record]]
+id = "dive:d99589e1"
+reason = "Corrected by hand. The use outside of battle exists in Generations III, V and VI."
+
+[[record]]
+id = "solar-beam:b7bea0a3"
+reason = "Corrected by hand. Rain halves it from Generation II on, hail and a sandstorm from III and fog from IV."
+
+[[record]]
+id = "victory-dance:76dcc9a8"
+reason = "Corrected by hand. The 50% boost is only in Generation VIII."
+
+[[record]]
+id = "rest:760792aa"
+reason = "Corrected by hand. Frostbite exists only in Legends: Arceus."
+
+[[record]]
+id = "order-up:9a2ed71f"
+reason = "Corrected by hand. The user is not the Tatsugiri, it is an ally in its mouth."
+
+[[record]]
+id = "order-up:67770b2a"
+reason = "Corrected by hand. The user is not the Tatsugiri, it is an ally in its mouth."
+
+[[record]]
+id = "order-up:01a7f03b"
+reason = "Corrected by hand. The user is not the Tatsugiri, it is an ally in its mouth."
+
+[[record]]
+id = "thief:e2e308f6"
+reason = "Corrected by hand. steal_item names the Pokémon that loses the item."
+
+[[record]]
+id = "thief:c242034d"
+reason = "Corrected by hand. steal_item names the Pokémon that loses the item."
+
+[[record]]
+id = "magnet-rise:4633311c"
+reason = "Corrected by hand. The move gives the condition Magnet Rise."
+
+[[record]]
+id = "telekinesis:78e81eca"
+reason = "Corrected by hand. The move gives the condition Telekinesis."
+
+[[record]]
+id = "pluck:605c8105"
+reason = "Corrected by hand. Berry is an item of Generation II, the text means any Berry."
+
+[[record]]
+id = "glaive-rush:ef6e0be8"
+reason = "Corrected by hand. It is damage the user takes."
+
+[[record]]
+id = "mud-sport:ac11325c"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "mud-sport:c3f87a39"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "mud-sport:db063b2e"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "water-sport:758bebf6"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "water-sport:05d24c45"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "water-sport:9480b573"
+reason = "Corrected by hand. The type of the weakened moves belongs in requires."
+
+[[record]]
+id = "flash:b1d059be"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "flash:759c3488"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "flash:59bb95de"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "flash:1a4f97f5"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "flash:db8f86e2"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "flash:ce70811b"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "rock-climb:38213848"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "rock-climb:8a741bdb"
+reason = "Corrected by hand. The model gave no description."
+
+[[record]]
+id = "baton-pass:067023ee"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:59d0aa58"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:abb23f07"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:d9c9cf24"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:7243a690"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:401cbed6"
+reason = "Corrected by hand. The condition came with a later generation than the move."
+
+[[record]]
+id = "baton-pass:52984481"
+reason = "copy_stat_stages means that the user takes the stages of another Pokémon. Baton Pass hands them on, and no action says that."
+
+[[record]]
+id = "defog:c0f791f8"
+reason = "Corrected by hand. It clears both sides only from Generation VI on."
+
+[[record]]
+id = "uproar:d7ba98ba"
+reason = "Corrected by hand. This way of waking came in Generation V."
+
+[[record]]
+id = "uproar:b16ae558"
+reason = "Corrected by hand. Soundproof still let a Pokémon sleep in Generations III and IV."
+
+[[record]]
+id = "disable:f1996d2d"
+reason = "Corrected by hand. Generation I picks the move at random."
+
+[[record]]
+id = "recycle:fd20d811"
+reason = "Corrected by hand. Generations III and IV track the item by position."
+
+[[record]]
+id = "brick-break:d21c088c"
+reason = "Corrected by hand. Generation III always clears the opponent's side."
+
+[[record]]
+id = "smack-down:d63e9a0d"
+reason = "Corrected by hand. Telekinesis cannot be used after Generation VII."
+
+[[record]]
+id = "aromatic-mist:cb78e4bf"
+reason = "Corrected by hand. Battle Royals exist only in Generation VII."
+
+[[record]]
+id = "bulldoze:3d0affd1"
+reason = "Corrected by hand. Only targets that the terrain affects."
+
+[[record]]
+id = "magnitude:5e886173"
+reason = "Corrected by hand. Only targets that the terrain affects."
+
+[[record]]
+id = "upper-hand:1fd8bc58"
+reason = "Corrected by hand. The condition is missing."
+
+[[record]]
+id = "salt-cure:ef7e675b"
+reason = "Corrected by hand. The trigger is missing."
+
+[[record]]
+id = "salt-cure:73b37b24"
+reason = "Corrected by hand. The trigger is missing."

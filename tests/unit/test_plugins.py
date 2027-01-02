@@ -9,6 +9,9 @@ from muon.plugins import (
     UniverseRegistry,
     VersionFields,
     discover_universes,
+    read_corrected_records,
+    read_extraction_notes,
+    read_manifest,
     read_rejected_records,
 )
 from tests.fixtures.toy_ontology import (
@@ -396,6 +399,46 @@ def test_a_bad_extraction_entry_raises(
         discover_universes(universes_dir, ontology_dir)
 
 
+EXTRACTION_NOTES_TOML = """
+[notes]
+weight = "In grams."
+
+[class_notes.ToyWidget]
+weight = "Without the box."
+"""
+
+
+def write_extraction_notes(universes_dir: Path, text: str) -> Path:
+    folder = write_toy_plugin(universes_dir, extraction_notes="extraction.toml")
+    (folder / "extraction.toml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_shared_and_class_notes_are_read(universes_dir: Path) -> None:
+    folder = write_extraction_notes(universes_dir, EXTRACTION_NOTES_TOML)
+
+    notes = read_extraction_notes(folder, read_manifest(folder))
+
+    assert notes.notes == {"weight": "In grams."}
+    assert notes.class_notes == {"ToyWidget": {"weight": "Without the box."}}
+
+
+def test_a_plugin_with_no_notes_file_has_no_extraction_note(universes_dir: Path) -> None:
+    folder = write_toy_plugin(universes_dir)
+
+    notes = read_extraction_notes(folder, read_manifest(folder))
+
+    assert (notes.notes, notes.class_notes) == ({}, {})
+
+
+def test_a_class_note_outside_a_class_table_raises(universes_dir: Path) -> None:
+    text = EXTRACTION_NOTES_TOML.replace("[class_notes.ToyWidget]", "[class_notes]")
+    folder = write_extraction_notes(universes_dir, text)
+
+    with pytest.raises(UniverseError, match="Invalid extraction notes .*extraction.toml"):
+        read_extraction_notes(folder, read_manifest(folder))
+
+
 REJECTED_TOML = """
 [[record]]
 id = "gadget-1:0a1b2c3d"
@@ -437,5 +480,54 @@ def test_a_bad_rejected_file_raises_with_its_path(tmp_path: Path, text: str, cau
 
     with pytest.raises(UniverseError, match=cause) as raised:
         read_rejected_records(tmp_path, "gadget-part")
+
+    assert str(path) in str(raised.value)
+
+
+CORRECTED_TOML = """
+[[record]]
+key = "gadget-1"
+class = "ToyWidget"
+reason = "The text names a later version."
+
+[record.fields]
+quote = "since version 2"
+wheelCount = 4
+"""
+
+
+def write_corrected(folder: Path, text: str) -> Path:
+    path = folder / "corrected" / "gadget-part.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_corrected_records_are_read_with_their_fields(tmp_path: Path) -> None:
+    write_corrected(tmp_path, CORRECTED_TOML)
+
+    (record,) = read_corrected_records(tmp_path, "gadget-part")
+
+    assert (record.key, record.class_name) == ("gadget-1", "ToyWidget")
+    assert record.fields == {"quote": "since version 2", "wheelCount": 4}
+
+
+def test_no_corrected_file_means_no_corrected_record(tmp_path: Path) -> None:
+    assert read_corrected_records(tmp_path, "gadget-part") == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [
+        (CORRECTED_TOML.replace('reason = "The text names a later version."', ""), "reason"),
+        (CORRECTED_TOML.replace('key = "gadget-1"', ""), "key"),
+        ("not toml [", "Invalid TOML"),
+    ],
+)
+def test_a_bad_corrected_file_raises_with_its_path(tmp_path: Path, text: str, cause: str) -> None:
+    path = write_corrected(tmp_path, text)
+
+    with pytest.raises(UniverseError, match=cause) as raised:
+        read_corrected_records(tmp_path, "gadget-part")
 
     assert str(path) in str(raised.value)

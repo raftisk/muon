@@ -108,7 +108,7 @@ def test_an_undeclared_edge_property_is_named(sources: SliceSources) -> None:
 def read_notes() -> Mapping[str, str]:
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     notes = read_extraction_notes(folder, read_manifest(folder))
-    return {PKMN + name: note for name, note in notes.items()}
+    return {PKMN + name: note for name, note in notes.notes.items()}
 
 
 def test_a_property_shows_its_extraction_note_or_else_its_definition(
@@ -131,6 +131,21 @@ def test_a_class_shows_its_definition_then_its_extraction_note(sources: SliceSou
 
     definition = sources.tbox.value(URIRef(ABILITY_EFFECT), SKOS.definition)
     assert note == f"{definition}\n{notes[ABILITY_EFFECT]}"
+
+
+def test_the_notes_of_a_class_go_before_the_shared_ones(sources: SliceSources) -> None:
+    notes = read_notes()
+    (class_slice,) = ABILITY_LINK_SPEC.classes
+    own_notes = {ROLE: "Whose it is.", ABILITY_EFFECT: "What a record is."}
+    spec = SliceSpec(classes=(class_slice.model_copy(update={"notes": own_notes}),), notes=notes)
+
+    (class_term,) = build_slice(spec, sources).classes
+
+    definition = sources.tbox.value(URIRef(ABILITY_EFFECT), SKOS.definition)
+    assert class_term.note == f"{definition}\nWhat a record is."
+    for edge in class_term.edges:
+        assert edge.note == notes[PKMN + edge.name]
+        assert edge.edge_properties[0].note == "Whose it is."
 
 
 def test_the_edges_and_their_role_show_their_extraction_notes(sources: SliceSources) -> None:
@@ -257,7 +272,7 @@ def test_the_5_roles_of_an_effect_give_3_groups(sources: SliceSources) -> None:
     assert {values: len(targets.choices) for values, targets in groups.items()} == {
         ("move",): 41,
         ("field",): 28,
-        ("ally", "foe", "self"): 55,
+        ("ally", "foe", "self"): 58,
     }
 
 

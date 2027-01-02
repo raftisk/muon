@@ -10,7 +10,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 from pydantic import (
     BaseModel,
@@ -32,7 +32,8 @@ EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 REJECTED_DIR_NAME = "rejected"
-REJECTED_SUFFIX = ".toml"
+CORRECTED_DIR_NAME = "corrected"
+RECORD_FILE_SUFFIX = ".toml"
 IGNORED_FOLDER_NAMES = frozenset({"__pycache__"})
 HIDDEN_FOLDER_PREFIX = "."
 NAMESPACE_TERMINATORS = ("#", "/")
@@ -172,11 +173,16 @@ class ExtractionEntry(BaseModel):
 
 
 class ExtractionNotes(BaseModel):
-    """The contents of the extraction notes file: 1 note per term under its local name."""
+    """The contents of the extraction notes file: 1 note per term under its local name.
+
+    `class_notes` maps a class to notes of its own, which go before those of `notes` in that
+    class only.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     notes: dict[str, str]
+    class_notes: dict[str, dict[str, str]] = {}
 
 
 class RejectedRecord(BaseModel):
@@ -186,6 +192,26 @@ class RejectedRecord(BaseModel):
 
     id: str = Field(min_length=1)
     reason: str = Field(min_length=1)
+
+
+class CorrectedRecord(BaseModel):
+    """1 record written by hand for the input `key`, and why. `fields` are those of the
+    extraction form, and a field that is not written is empty."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
+
+    key: str = Field(min_length=1)
+    class_name: str = Field(alias="class", min_length=1)
+    reason: str = Field(min_length=1)
+    fields: dict[str, Any]
+
+
+class CorrectedRecords(BaseModel):
+    """The contents of `corrected/<entry>.toml`: a `[[record]]` table per hand-written record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    record: tuple[CorrectedRecord, ...]
 
 
 class RejectedRecords(BaseModel):
@@ -348,14 +374,14 @@ def check_plugin_file(folder: Path, field: str, relative_path: str) -> Path:
     return path
 
 
-def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[str, str]:
+def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> ExtractionNotes:
     """Return the extraction notes of a plugin by local name, empty when it names no file."""
     if manifest.extraction_notes is None:
-        return {}
+        return ExtractionNotes(notes={})
     path = check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
     try:
         raw_notes = tomllib.loads(path.read_text(TEXT_ENCODING))
-        return ExtractionNotes.model_validate(raw_notes).notes
+        return ExtractionNotes.model_validate(raw_notes)
     except tomllib.TOMLDecodeError as error:
         raise UniverseError(f"Invalid TOML in {path}: {error}") from error
     except ValidationError as error:
@@ -367,7 +393,7 @@ def read_rejected_records(folder: Path, entry_name: str) -> Mapping[str, str]:
 
     The mapping is empty when the plugin has no `rejected/<entry>.toml`.
     """
-    path = folder / REJECTED_DIR_NAME / f"{entry_name}{REJECTED_SUFFIX}"
+    path = folder / REJECTED_DIR_NAME / f"{entry_name}{RECORD_FILE_SUFFIX}"
     if not path.exists():
         return {}
     try:
@@ -380,6 +406,23 @@ def read_rejected_records(folder: Path, entry_name: str) -> Mapping[str, str]:
     except ValidationError as error:
         raise UniverseError(f"Invalid rejected records {path}: {error}") from error
     return {record.id: record.reason for record in records}
+
+
+def read_corrected_records(folder: Path, entry_name: str) -> tuple[CorrectedRecord, ...]:
+    """Return the hand-written records of an extraction entry, none when the plugin has no
+    `corrected/<entry>.toml`."""
+    path = folder / CORRECTED_DIR_NAME / f"{entry_name}{RECORD_FILE_SUFFIX}"
+    if not path.exists():
+        return ()
+    try:
+        raw_records = tomllib.loads(path.read_text(TEXT_ENCODING))
+        return CorrectedRecords.model_validate(raw_records).record
+    except (OSError, UnicodeDecodeError) as error:
+        raise UniverseError(f"Cannot read {path}: {error}") from error
+    except tomllib.TOMLDecodeError as error:
+        raise UniverseError(f"Invalid TOML in {path}: {error}") from error
+    except ValidationError as error:
+        raise UniverseError(f"Invalid corrected records {path}: {error}") from error
 
 
 def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path) -> UniversePlugin:

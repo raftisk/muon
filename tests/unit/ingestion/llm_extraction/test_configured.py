@@ -45,6 +45,7 @@ from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
 from muon.plugins import (
     ExtractionEntry,
+    ExtractionNotes,
     UniverseManifest,
     read_extraction_notes,
     read_manifest,
@@ -64,8 +65,8 @@ DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 UNIVERSE = "runes"
 NS = "https://w3id.org/muon/runes#"
 SHAPES_NS = "https://w3id.org/muon/runes-shapes#"
-# Prompt and schema of the ability entry. The limit guards against growth nobody noticed.
-MAX_PROMPT_CHARS = 28_000
+# Prompt and schema of a pkmn entry. The limit guards against growth nobody noticed.
+MAX_PROMPT_CHARS = 30_000
 PREFIXES = f"""\
 @prefix r: <{NS}> .
 @prefix rs: <{SHAPES_NS}> .
@@ -212,10 +213,14 @@ def build_rune_job(
     sources: SliceSources,
     *texts: SubjectText,
     notes: Mapping[str, str] = NOTES,
+    class_notes: Mapping[str, Mapping[str, str]] | None = None,
     **changes: Any,
 ) -> ConfiguredJob:
     entry = ExtractionEntry.model_validate({**ENTRY.model_dump(), **changes})
-    inputs = JobInputs(texts or (build_text(),), notes=notes)
+    extraction_notes = ExtractionNotes.model_validate(
+        {"notes": notes, "class_notes": class_notes or {}}
+    )
+    inputs = JobInputs(texts or (build_text(),), notes=extraction_notes)
     return build_job(entry, MANIFEST, sources, inputs)
 
 
@@ -463,13 +468,70 @@ def test_a_note_for_an_unknown_term_stops_the_job(sources: SliceSources) -> None
         build_rune_job(sources, notes={"lack": "Text."})
 
 
-def check_ability_entry(index: ReferenceIndex) -> None:
-    """Build the job of the pkmn entry, load its gold set and limit the prompt size."""
+def read_since_notes(job: ConfiguredJob, sources: SliceSources) -> dict[str, str]:
+    """Return what each class of the job shows for the edge that both have."""
+    return {
+        class_term.name: edge.note
+        for class_term in build_slice(job.slice_spec, sources).classes
+        for edge in class_term.edges
+        if edge.iri == NS + "knownSince"
+    }
+
+
+@pytest.mark.parametrize(
+    ("notes", "other_note"),
+    [({"knownSince": "Any age."}, "Any age."), ({}, "The first age.")],
+    ids=["shared-note", "definition"],
+)
+def test_a_class_note_goes_before_the_shared_one_in_its_class_only(
+    sources: SliceSources, notes: dict[str, str], other_note: str
+) -> None:
+    class_notes = {"Boon": {"knownSince": "The age of the boon."}}
+
+    job = build_rune_job(sources, notes=notes, class_notes=class_notes)
+
+    assert read_since_notes(job, sources) == {"Boon": "The age of the boon.", "Curse": other_note}
+
+
+def test_a_note_of_a_class_the_entry_lacks_leaves_the_prompt_as_it_is(
+    sources: SliceSources,
+) -> None:
+    job = build_rune_job(sources, class_notes={"Rune": {"luck": "Another note."}})
+
+    label = prepare_job(job, sources, MANIFEST).prompt_label
+    assert label == label_rune_prompt(sources)
+
+
+@pytest.mark.parametrize(
+    ("class_notes", "cause"),
+    [
+        ({"Boom": {"luck": "Text."}}, "no term 'Boom'"),
+        ({"luck": {"luck": "Text."}}, "'luck', which is no class"),
+        ({"Boon": {"lack": "Text."}}, "no term 'lack'"),
+        ({"Rune": {"lack": "Text."}}, "no term 'lack'"),
+    ],
+    ids=["unknown-class", "property-as-class", "unknown-term", "term-of-an-unused-class"],
+)
+def test_a_class_note_with_a_wrong_name_stops_the_job(
+    sources: SliceSources, class_notes: dict[str, dict[str, str]], cause: str
+) -> None:
+    with pytest.raises(JobError, match=cause):
+        build_rune_job(sources, class_notes=class_notes)
+
+
+# The class of the subjects of each pkmn entry.
+PKMN_ENTRIES = {"ability-effect": "Ability", "move-effect": "Move"}
+
+
+def check_pkmn_entry(name: str, index: ReferenceIndex) -> None:
+    """Build the job of a pkmn entry, load its gold set and limit the prompt size."""
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
-    (entry,) = manifest.extraction
+    (entry,) = (entry for entry in manifest.extraction if entry.name == name)
     pkmn = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
-    subject = NodeRecord(class_iri=manifest.namespace + "Ability", id="static", name="Static")
+    subject = NodeRecord(
+        class_iri=manifest.namespace + PKMN_ENTRIES[name], id="static", name="Static"
+    )
     paths = (("Effect",), *(("Effect", title) for title in entry.skip_sections))
     text = SubjectText(
         subject=subject,
@@ -489,15 +551,23 @@ def check_ability_entry(index: ReferenceIndex) -> None:
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
 
 
-def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+def test_every_pkmn_entry_is_checked() -> None:
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
+
+    assert {entry.name for entry in manifest.extraction} == set(PKMN_ENTRIES)
+
+
+@pytest.mark.parametrize("name", PKMN_ENTRIES)
+def test_a_pkmn_entry_fits_the_ontology_and_its_gold_set(name: str) -> None:
     namespace = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn").namespace
     index = DictReferenceIndex(
-        [build_stub(namespace + class_name, name) for class_name, name in NAMED_TARGETS]
+        [build_stub(namespace + class_name, target) for class_name, target in NAMED_TARGETS]
     )
 
-    check_ability_entry(index)
+    check_pkmn_entry(name, index)
 
 
 @pytest.mark.skipif(not (DATA_DIR / PARSED_DIR).is_dir(), reason="needs the parse output")
-def test_the_ability_gold_set_loads_with_the_real_lookup() -> None:
-    check_ability_entry(build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))
+@pytest.mark.parametrize("name", PKMN_ENTRIES)
+def test_a_pkmn_gold_set_loads_with_the_real_lookup(name: str) -> None:
+    check_pkmn_entry(name, build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))

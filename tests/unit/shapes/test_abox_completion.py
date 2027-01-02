@@ -158,7 +158,7 @@ def test_condition_durations_match_table(abox_graph):
             None if high is None else high.toPython(),
         )
     assert durations == CONDITION_DURATIONS
-    assert len(CONDITION_DURATIONS) == 31
+    assert len(CONDITION_DURATIONS) == 33
 
 
 def test_no_individual_has_a_definition(abox_graph):

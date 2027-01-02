@@ -58,7 +58,10 @@ NAMED_THINGS = GENERATION_NODE + "".join(
     [
         *(declare(status, "pkmn:StatusCondition") for status in STATUSES),
         *(declare(stat, "pkmn:Stat") for stat in ("attack", "special-attack", "defense", "speed")),
-        *(declare(name, "pkmn:VolatileCondition") for name in ("flinch", "landed")),
+        *(
+            declare(name, "pkmn:VolatileCondition")
+            for name in ("flinch", "landed", "recharging", "sky-high")
+        ),
         *(declare(name, "pkmn:Weather") for name in ("rain", "sandstorm")),
         *(declare(name, "pkmn:Type") for name in ("electric", "ground")),
         *(declare(name, "pkmn:Ability") for name in ("sword-of-ruin", "schooling", "zen-mode")),
@@ -135,6 +138,14 @@ LEVITATE = (
 
 SMACK_DOWN = effect("MoveEffect", 'pkmn:inflictsCondition ex:landed ; pkmn:target "foe"')
 
+HYPER_BEAM = effect("MoveEffect", 'pkmn:inflictsCondition ex:recharging ; pkmn:target "self"')
+
+EXPLOSION = effect("MoveEffect", 'pkmn:action "faint" ; pkmn:target "self"')
+
+METRONOME = effect("MoveEffect", 'pkmn:action "call_move" ; pkmn:target "self"')
+
+GUST = effect("MoveEffect", 'pkmn:action "hit_semi_invulnerable"') + requires("foe", "sky-high")
+
 CLOUD_NINE = effect(
     "AbilityEffect", 'pkmn:blocksCondition ex:rain , ex:sandstorm ; pkmn:trigger "passive"'
 )
@@ -170,6 +181,10 @@ EXAMPLES = {
     "suction-cups": SUCTION_CUPS,
     "levitate": LEVITATE,
     "smack-down": SMACK_DOWN,
+    "hyper-beam": HYPER_BEAM,
+    "explosion": EXPLOSION,
+    "metronome": METRONOME,
+    "gust": GUST,
     "cloud-nine": CLOUD_NINE,
     "sand-veil": SAND_VEIL,
     "schooling": SCHOOLING,

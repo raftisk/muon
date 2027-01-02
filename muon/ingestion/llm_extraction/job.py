@@ -37,15 +37,20 @@ class EdgeSlice(JobModel):
 
 
 class ClassSlice(JobModel):
-    """1 owned class with the datatype properties and edges the model fills on it."""
+    """1 owned class with the datatype properties and edges the model fills on it.
+
+    `notes` maps a term IRI to what the model is told about it in this class. Such a note
+    replaces the one of the slice spec.
+    """
 
     class_iri: str
     datatype_properties: tuple[str, ...] = ()
     edges: tuple[EdgeSlice, ...] = ()
+    notes: Mapping[str, str] = {}
 
 
 class SliceSpec(JobModel):
-    """`notes` maps a term IRI to what the model is told about it."""
+    """`notes` maps a term IRI to what the model is told about it in every class."""
 
     classes: tuple[ClassSlice, ...]
     notes: Mapping[str, str] = {}
