@@ -65,7 +65,7 @@ DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 UNIVERSE = "runes"
 NS = "https://w3id.org/muon/runes#"
 SHAPES_NS = "https://w3id.org/muon/runes-shapes#"
-# Prompt and schema of the ability entry. The limit guards against growth nobody noticed.
+# Prompt and schema of a pkmn entry. The limit guards against growth nobody noticed.
 MAX_PROMPT_CHARS = 28_500
 PREFIXES = f"""\
 @prefix r: <{NS}> .
@@ -519,13 +519,19 @@ def test_a_class_note_with_a_wrong_name_stops_the_job(
         build_rune_job(sources, class_notes=class_notes)
 
 
-def check_ability_entry(index: ReferenceIndex) -> None:
-    """Build the job of the pkmn entry, load its gold set and limit the prompt size."""
+# The class of the subjects of each pkmn entry.
+PKMN_ENTRIES = {"ability-effect": "Ability", "move-effect": "Move"}
+
+
+def check_pkmn_entry(name: str, index: ReferenceIndex) -> None:
+    """Build the job of a pkmn entry, load its gold set and limit the prompt size."""
     folder = DEFAULT_UNIVERSES_DIR / "pkmn"
     manifest = read_manifest(folder)
-    (entry,) = manifest.extraction
+    (entry,) = (entry for entry in manifest.extraction if entry.name == name)
     pkmn = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
-    subject = NodeRecord(class_iri=manifest.namespace + "Ability", id="static", name="Static")
+    subject = NodeRecord(
+        class_iri=manifest.namespace + PKMN_ENTRIES[name], id="static", name="Static"
+    )
     paths = (("Effect",), *(("Effect", title) for title in entry.skip_sections))
     text = SubjectText(
         subject=subject,
@@ -545,15 +551,23 @@ def check_ability_entry(index: ReferenceIndex) -> None:
     assert len(system_message) + len(schema_text) < MAX_PROMPT_CHARS
 
 
-def test_the_ability_effect_entry_fits_the_ontology_and_its_gold_set() -> None:
+def test_every_pkmn_entry_is_checked() -> None:
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
+
+    assert {entry.name for entry in manifest.extraction} == set(PKMN_ENTRIES)
+
+
+@pytest.mark.parametrize("name", PKMN_ENTRIES)
+def test_a_pkmn_entry_fits_the_ontology_and_its_gold_set(name: str) -> None:
     namespace = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn").namespace
     index = DictReferenceIndex(
-        [build_stub(namespace + class_name, name) for class_name, name in NAMED_TARGETS]
+        [build_stub(namespace + class_name, target) for class_name, target in NAMED_TARGETS]
     )
 
-    check_ability_entry(index)
+    check_pkmn_entry(name, index)
 
 
 @pytest.mark.skipif(not (DATA_DIR / PARSED_DIR).is_dir(), reason="needs the parse output")
-def test_the_ability_gold_set_loads_with_the_real_lookup() -> None:
-    check_ability_entry(build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))
+@pytest.mark.parametrize("name", PKMN_ENTRIES)
+def test_a_pkmn_gold_set_loads_with_the_real_lookup(name: str) -> None:
+    check_pkmn_entry(name, build_reference_index(DATA_DIR, DEFAULT_ONTOLOGY_DIR))

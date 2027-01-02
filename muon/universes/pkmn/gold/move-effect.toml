@@ -1,0 +1,565 @@
+# Hand-checked correct records, compared with what a job's model writes.
+# A record lists every fact the answer must hold, and no other fact is allowed.
+# An `alternative` is the record with some fields replaced, and it is right too.
+# An `optional` field may be absent, and must hold the same when it is there.
+# `has_unmodelled` marks a text with a fact that no record can state.
+# `scope_fields` are scored apart from the rest of a record.
+scope_fields = ["validIn", "inVersionGroup"]
+
+[[owner]]
+id = "thunder"
+note = "The chance changes in Generation II, under a heading that ends at V while the effect goes on. The accuracy in harsh sunlight is the move's own and is skipped."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["paralysis"]
+probability = 10
+target = "foe"
+validIn = ["generation-i"]
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["paralysis"]
+probability = 30
+target = "foe"
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+action = "never_miss"
+target = "foe"
+requires = [{ id = "rain", role = "field" }]
+condition = "Not against a target in a semi-invulnerable turn."
+optional = ["target", "condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+action = "hit_semi_invulnerable"
+target = "foe"
+requires = [{ id = "sky-high", role = "foe" }]
+optional = ["target"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "hyper-beam"
+note = "When the user need not recharge changes in Generation II, which is a detail of 1 record."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["recharging"]
+target = "self"
+durationTurns = 1
+condition = "Only when the move hits."
+optional = ["durationTurns", "condition"]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "explosion"
+note = "The halved Defense is gone from Generation V. When the user does not faint is a detail."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "faint"
+target = "self"
+condition = "Not when the move fails."
+optional = ["condition"]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+statMultiplier = 0.5
+affectsStat = ["defense"]
+target = "foe"
+condition = "Only while the damage of the move is calculated."
+optional = ["condition"]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv"]
+
+# No choice holds the Cursed state, so the HP it takes each turn is a record of the move.
+[[owner]]
+id = "curse"
+note = "Ghost-type users and all others get different effects."
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = -0.5
+hpBasis = "max_hp"
+target = "self"
+requires = [{ id = "ghost", role = "self" }]
+condition = "Not when the move fails."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = -0.25
+hpBasis = "max_hp"
+target = "foe"
+trigger = "end_of_turn"
+requires = [{ id = "ghost", role = "self" }]
+condition = "Until the target leaves battle."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = -1
+affectsStat = ["speed"]
+target = "self"
+hasException = [{ id = "ghost", role = "self" }]
+condition = "Only for a user without the Ghost type."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 1
+affectsStat = ["attack", "defense"]
+target = "self"
+hasException = [{ id = "ghost", role = "self" }]
+condition = "Only for a user without the Ghost type."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "flamethrower"
+note = "The plain case: 1 chance that never changes, next to a change of power."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["burn"]
+probability = 10
+target = "foe"
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "giga-drain"
+note = "Big Root and Liquid Ooze are skipped. Heal Block makes the move fail, and it is a named condition of the user."
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.5
+hpBasis = "damage_dealt"
+restoresStat = ["hp"]
+target = "self"
+hasException = [{ id = "healing-prevented", role = "self" }]
+condition = "At least 1 HP."
+optional = ["hasException", "condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "synthesis"
+note = "No field states that Generation II doubles the HP restored in the daytime. From III on only the weather counts."
+has_unmodelled = true
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.25
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+hasException = [
+    { id = "harsh-sunlight", role = "field" },
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+]
+condition = "In the morning and at night, with no weather."
+optional = ["hasException"]
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.5
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [{ id = "harsh-sunlight", role = "field" }]
+condition = "In the morning and at night."
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.125
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+]
+condition = "In the morning and at night."
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.5
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+hasException = [
+    { id = "harsh-sunlight", role = "field" },
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+    { id = "hail", class = "Weather", role = "field" },
+    { id = "snow", role = "field" },
+    { id = "fog", role = "field" },
+    { id = "heavy-rain", role = "field" },
+]
+condition = "With no weather or in strong winds."
+optional = ["hasException", "condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.6667
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [{ id = "harsh-sunlight", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.25
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+    { id = "hail", class = "Weather", role = "field" },
+    { id = "snow", role = "field" },
+    { id = "fog", role = "field" },
+    { id = "heavy-rain", role = "field" },
+]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "destiny-bond"
+note = "No choice holds the Destiny Bound state, so what it does is the record."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "faint"
+target = "foe"
+trigger = "on_self_faint"
+condition = "Only when an attack of the target makes the user faint before the user moves again."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "protect"
+note = "Which moves get through and the falling chance of success are skipped."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "block_moves"
+target = "self"
+durationTurns = 1
+condition = "Only moves that target the user."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "u-turn"
+note = "The cases with no switch are details."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "force_switch"
+target = "self"
+condition = "Not when no other Pokémon of the party can battle."
+optional = ["condition"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "knock-off"
+note = "Generations III and IV make the item unusable and V removes it, and the item is lost for the battle in both. The higher power from VI needs an item that can be removed, which only condition can say."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "remove_item"
+target = "foe"
+condition = "Not an item that the target cannot lose."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+powerMultiplier = 1.5
+condition = "The target holds an item that can be knocked off."
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "weather-ball"
+note = "In fog the power doubles and the type stays Normal. The typeless move in a shadowy aura fits no field."
+has_unmodelled = true
+
+[[owner.record]]
+class = "MoveEffect"
+setsType = ["fire"]
+powerMultiplier = 2
+target = "move"
+requires = [{ id = "harsh-sunlight", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# The text says sunny, which extremely harsh sunlight is too.
+[[owner.record.alternative]]
+requires = [{ id = "harsh-sunlight", role = "field" }, { id = "extremely-harsh-sunlight", role = "field" }]
+
+[[owner.record]]
+class = "MoveEffect"
+setsType = ["water"]
+powerMultiplier = 2
+target = "move"
+requires = [{ id = "rain", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# The text says raining, which heavy rain is too.
+[[owner.record.alternative]]
+requires = [{ id = "rain", role = "field" }, { id = "heavy-rain", role = "field" }]
+
+[[owner.record]]
+class = "MoveEffect"
+setsType = ["ice"]
+powerMultiplier = 2
+target = "move"
+requires = [{ id = "hail", class = "Weather", role = "field" }, { id = "snow", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+setsType = ["rock"]
+powerMultiplier = 2
+target = "move"
+requires = [{ id = "sandstorm", class = "Weather", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+powerMultiplier = 2
+requires = [{ id = "fog", role = "field" }]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "metronome"
+note = "The called move is chosen at random, which `action` does not need to say."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "call_move"
+target = "self"
+condition = "The move is chosen at random."
+optional = ["condition"]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "earthquake"
+note = "The factor moves from the power to the damage in Generation V, which is another version of the outcome."
+
+[[owner.record]]
+class = "MoveEffect"
+action = "hit_semi_invulnerable"
+target = "foe"
+requires = [{ id = "underground", role = "foe" }]
+optional = ["target"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+powerMultiplier = 2
+requires = [{ id = "underground", role = "foe" }]
+validIn = ["generation-ii", "generation-iii", "generation-iv"]
+
+[[owner.record]]
+class = "MoveEffect"
+damageMultiplier = 2
+requires = [{ id = "underground", role = "foe" }]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+powerMultiplier = 0.5
+requires = [{ id = "grassy-terrain", class = "Terrain", role = "field" }]
+condition = "Only against Pokémon on the ground."
+optional = ["condition"]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "high-jump-kick"
+note = "The crash damage is 1 HP at first and then a share of damage that was never dealt, which hpBasis cannot state. Only the share of the maximum HP is a record."
+has_unmodelled = true
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = -0.5
+hpBasis = "max_hp"
+target = "self"
+condition = "When the move misses."
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "cut"
+note = "Nothing in battle. Brilliant Diamond and Shining Pearl keep the use outside of battle, inside Generation VIII."
+
+[[owner.record]]
+class = "MoveEffect"
+isOverworld = true
+overworldEffect = "Cuts down small trees that block the way."
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-viii"]
+
+# In those games an app cuts the trees and no Pokémon knows the move, so leaving them out is right too.
+[[owner.record.alternative]]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi"]
+
+[[owner]]
+id = "tri-attack"
+note = "1 of 3 conditions at random fits no record. Thawing the target is a fact of Generation II alone."
+has_unmodelled = true
+
+[[owner.record]]
+class = "MoveEffect"
+curesCondition = ["freeze"]
+probability = 33
+target = "foe"
+requires = [{ id = "freeze", role = "foe" }]
+optional = ["requires"]
+validIn = ["generation-ii"]
+
+[[owner]]
+id = "wake-up-slap"
+note = "The move cannot be selected from Generation VIII on, so no record goes past VII."
+
+[[owner.record]]
+class = "MoveEffect"
+powerMultiplier = 2
+requires = [{ id = "sleep", role = "foe" }]
+condition = "Not through a substitute."
+optional = ["condition"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii"]
+
+[[owner.record]]
+class = "MoveEffect"
+curesCondition = ["sleep"]
+target = "foe"
+requires = [{ id = "sleep", role = "foe" }]
+condition = "Not through a substitute."
+optional = ["requires", "condition"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii"]
+
+[[owner]]
+id = "low-kick"
+note = "A chance to flinch gives way to a power that follows the weight of the target."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["flinch"]
+probability = 30
+target = "foe"
+validIn = ["generation-i", "generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+powerBasis = "weight"
+condition = "The weight of the target."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "tackle"
+note = "Only damage, and changes of power and accuracy. No record is right."
+
+[[owner]]
+id = "shell-smash"
+note = "2 sets of stats with different numbers."
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = -1
+affectsStat = ["defense", "special-defense"]
+target = "self"
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 2
+affectsStat = ["attack", "special-attack", "speed"]
+target = "self"
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "rapid-spin"
+note = "Conditions of the user and hazards of its side are 2 records. The Speed comes with Generation VIII."
+
+[[owner.record]]
+class = "MoveEffect"
+curesCondition = ["bound", "leech-seeded"]
+target = "self"
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+removesField = ["spikes", "toxic-spikes", "stealth-rock", "sticky-web", "steelsurge"]
+condition = "Only on the side of the user."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# A Max Move sets Steelsurge, and the notes skip those.
+[[owner.record.alternative]]
+removesField = ["spikes", "toxic-spikes", "stealth-rock", "sticky-web"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 1
+affectsStat = ["speed"]
+target = "self"
+condition = "When the move deals damage."
+optional = ["condition"]
+validIn = ["generation-viii", "generation-ix"]
+
+[[owner]]
+id = "toxic"
+note = "How bad poison works is skipped. A Poison-type user never misses from Generation VI on."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["badly-poisoned"]
+target = "foe"
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+action = "never_miss"
+target = "foe"
+requires = [{ id = "poison", class = "Type", role = "self" }]
+condition = "Also against a target in a semi-invulnerable turn."
+optional = ["target", "condition"]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "growth"
+note = "The Special stat of Generation I is no choice. Attack rises too from V on, and harsh sunlight doubles the stages."
+has_unmodelled = true
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 1
+affectsStat = ["special-attack"]
+target = "self"
+validIn = ["generation-ii", "generation-iii", "generation-iv"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 1
+affectsStat = ["attack", "special-attack"]
+target = "self"
+hasException = [{ id = "harsh-sunlight", role = "field" }]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+statStages = 2
+affectsStat = ["attack", "special-attack"]
+target = "self"
+requires = [{ id = "harsh-sunlight", role = "field" }]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]

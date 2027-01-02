@@ -1,6 +1,7 @@
 # What the extraction model is told about a term, under its local name. A property shows its
-# note in place of its definition, and a class shows both. A note holds for every class with
-# the term and names no gold ability.
+# note in place of its definition, and a class shows both. A note under [notes] holds for
+# every class with the term. A note under [class_notes.<Class>] goes before it in that class
+# only. A note names no gold owner of an entry that shows it.
 [notes]
 affectsStat = "The stats that statStages or statMultiplier changes. Never hp."
 immuneTo = "The types, flags or field conditions that do not affect the holder. trigger is passive."
@@ -48,3 +49,39 @@ overworldEffect = "What an effect between battles does, with its main number. Nu
 requires = "A named thing that must be there for the effect, with role saying whose it is. Several with the same role and the same kind are alternatives. All others must hold together. A damage class only when the text names physical, special or status moves, never for damaging moves in general."
 hasException = "A named thing that stops the effect while it is there, with role saying whose it is. Any 1 is enough. List those of the last generation of the record, and let condition say when one started later. Never an ability that ignores or suppresses other abilities."
 condition = "A limit or detail of the fact that no other field holds, and that the class notes do not skip."
+
+[class_notes.MoveEffect]
+MoveEffect = """
+The user is the Pokémon that uses the move.
+A record is 1 outcome: what happens, to whom, by how much, at which trigger and with which requirements. When 1 of these differs, it is another record. When none does, it is the same record, whatever its details or generations. Dealing damage is no outcome, so many moves have no record.
+
+Records:
+- When a generation changes the outcome, its chance or its amount, write 1 record per version, each with its own validIn. A change of details is not such a change.
+- Fill at most 1 of: inflictsCondition, curesCondition, blocksCondition, setsField, removesField, setsType, affectsStat, restoresStat, action. Put all values with the same numbers in 1 record, such as 2 stats that rise by 1 stage.
+- A record has at most 1 multiplier, never 0. A new type of the move and the multiplier that comes with it are 1 record. hpChange comes with hpBasis.
+- A power that is doubled or halved in a named case is powerMultiplier, with the case in requires or condition. A power that grows in steps is powerBasis alone.
+- HP the user loses is a negative hpChange with target self: recoil with hpBasis damage_dealt, and damage for a miss with condition saying so.
+- A state the user is in during the first turn of a move, such as being in the air, is inflictsCondition with target self. A turn of rest after the move is inflictsCondition recharging with target self.
+- When the move gives a state that is no choice, the record is what that state does, such as HP lost at the end of each turn.
+- When the text names a group, such as non-volatile status conditions, fill in each choice that belongs to it. A group never includes Frostbite or StatusCondition:drowsy. Drowsiness before sleep is VolatileCondition:drowsy.
+
+A use outside of battle is 1 record, with only isOverworld, overworldEffect, validIn and inVersionGroup. Never split it, and skip its other details.
+
+Skip:
+- the move's own power, accuracy, PP, priority, critical-hit ratio, number of hits, charging turn and one-hit knockout, and every change of them between generations
+- what a condition or a field among the choices does once it is there, how it ends and who cannot get it
+- what Abilities, held items, type immunities, Substitute and protecting moves do to the move
+- Z-Moves, Max Moves and what a Z-Crystal adds
+- Contests, and special battles such as raids
+- when the move fails, unless the effect needs a named thing
+- messages, glitches, rounding, order of events and limits at the highest stat stage
+
+Always list these in unmodelled, with no proposal and no record: 1 of several random outcomes; a stat, type or amount that depends on the battle; damage of a fixed amount, equal to damage taken or measured by damage the move would have dealt; the Special stat of Generation I; a type that is added or removed; stats or HP that are swapped or averaged; form changes."""
+validIn = "The generations in which the record is true, each one listed. Empty when that is every generation since the subject's debut. A passage under a generation heading is true from that generation on, and any other passage from the debut on. It stays true in each later generation, until the text changes it or says it has no effect. A last generation in a heading ends the passage only when no later heading follows, because a later heading states only what changes. Leave out each generation in which the text says the move cannot be selected or used, and list the others. Keep a generation when only some of its games lack the move. Scarlet and Violet alone stand for Generation IX."
+target = "Who receives the effect: self (the user), foe (the Pokémon the move is used on or hits), ally (only when the move is meant for allies), all (every Pokémon on the field) or move (the move itself, only when setsType changes it). Fill it with affectsStat, restoresStat, inflictsCondition, curesCondition, blocksCondition, setsType, hpChange and action, and only with those. With affectsStat it is the Pokémon whose stat changes. With call_move it is the Pokémon that uses the other move."
+trigger = "Null when the effect happens as the move is used or hits, which is most records. on_knock_out: the move knocks out its target. on_hit: the user is hit by a move after using this one. end_of_turn: at the end of each turn. on_self_faint: the user faints. Any other value only when the text says exactly that."
+probability = "The chance in percent, only when the text gives one below 100. Round a fraction to a whole percent. Null when the effect always happens."
+hpBelowThreshold = "The highest share of its maximum HP at which the effect applies to the user. A limit on the HP of the target goes in condition."
+hpAboveThreshold = "The lowest share of its maximum HP at which the effect applies to the user. 1 when it needs full HP. A limit on the HP of the target goes in condition."
+hasException = "A named weather, terrain, condition or type of the user that stops this record or replaces it with another record of the move, with role saying whose it is. Never an Ability, an item, a move or a type of the target."
+requires = "A named thing that must be there for the effect, with role saying whose it is. Several with the same role and the same kind are alternatives. All others must hold together. Never the type, class or flags of the move itself, and never an Ability or item that only makes the effect stronger."

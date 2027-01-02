@@ -51,3 +51,32 @@ AbilityEffect = [
     "requires", "hasException", "action", "hpAboveThreshold",
     "validIn", "inVersionGroup",
 ]
+
+[[extraction]]
+name = "move-effect"
+source = "bulbapedia"
+pages = "move"
+sections = ["Effect"]
+skip_sections = [
+    "Pokémon Legends: Arceus", "Pokémon Legends: Z-A", "Pokémon Legends: ZA",
+    "Glitches", "Cycling Road glitch", "Spikes glitch", "Appearance", "Appearance nuances",
+    "Speed", "Badges", "Step counting", "Water tiles", "Poké Balls",
+]
+link = "hasEffect"
+versions = { field = "validIn", since = "introducedIn" }
+skip_unknown = ["hasException"]
+detail_fields = ["condition", "hasException"]
+
+[extraction.edge_values]
+requires = { role = ["move", "field", "self", "foe", "ally"] }
+hasException = { role = ["move", "field", "self", "foe", "ally"] }
+
+[extraction.classes]
+MoveEffect = [
+    "inflictsCondition", "curesCondition", "blocksCondition", "setsField", "removesField",
+    "setsType", "affectsStat", "restoresStat", "probability", "statStages", "statMultiplier",
+    "powerMultiplier", "damageMultiplier", "hpChange", "hpBasis", "hpBelowThreshold",
+    "hpAboveThreshold", "powerBasis", "durationTurns", "trigger", "target", "isOverworld",
+    "overworldEffect", "condition", "requires", "hasException", "action",
+    "validIn", "inVersionGroup",
+]
