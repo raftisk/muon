@@ -607,3 +607,49 @@ affectsStat = ["attack", "special-attack"]
 target = "self"
 requires = [{ id = "harsh-sunlight", role = "field" }]
 validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "body-slam"
+note = "From Generation VI on, a Minimized target takes double damage and cannot avoid the move. Which types cannot be paralyzed is skipped."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["paralysis"]
+probability = 30
+target = "foe"
+condition = "Not when the type of the target is immune to paralysis."
+optional = ["condition"]
+validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+damageMultiplier = 2
+requires = [{ id = "minimized", role = "foe" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+action = "never_miss"
+target = "foe"
+requires = [{ id = "minimized", role = "foe" }]
+condition = "Not against a target in a semi-invulnerable turn."
+optional = ["target", "condition"]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner]]
+id = "outrage"
+note = "The user is locked into the move and then confused, which are 2 records. What ends the move early is skipped."
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["rampaging"]
+target = "self"
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "MoveEffect"
+inflictsCondition = ["confused"]
+target = "self"
+condition = "After the last turn of the move."
+optional = ["condition"]
+validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
