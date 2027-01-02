@@ -665,6 +665,8 @@ blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "spe
 trigger = "passive"
 requires = [{ id = "grass", role = "self" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -672,6 +674,8 @@ blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "spe
 trigger = "passive"
 requires = [{ id = "grass", role = "ally" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -679,6 +683,12 @@ blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "s
 trigger = "passive"
 requires = [{ id = "grass", role = "self" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+hasException = [{ id = "rest", role = "move" }, { id = "flame-orb", role = "self" }, { id = "toxic-orb", role = "self" }]
+
+[[owner.record.alternative]]
+hasException = []
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -686,6 +696,12 @@ blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "s
 trigger = "passive"
 requires = [{ id = "grass", role = "ally" }]
 validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+hasException = [{ id = "rest", role = "move" }, { id = "flame-orb", role = "ally" }, { id = "toxic-orb", role = "ally" }]
+
+[[owner.record.alternative]]
+hasException = []
 
 [[owner]]
 id = "own-tempo"
