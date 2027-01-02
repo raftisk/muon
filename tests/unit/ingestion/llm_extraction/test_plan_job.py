@@ -18,6 +18,7 @@ from muon.ingestion.plan import PlanContext, PlanHeader
 from muon.ingestion.state import Contribution, Unit, build_desired_state
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
+from muon.plugins import CorrectedRecord
 from tests.fixtures.memory_graph import EMPTY_STATE, apply_in_memory
 from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
 from tests.unit.ingestion.llm_extraction.run_fakes import (
@@ -287,3 +288,33 @@ async def test_an_unmatched_id_is_compared_with_every_current_answer(
 
     assert outcome.unmatched_ids == ("gone",)
     assert outcome.rejected_ids == ()
+
+
+def build_corrected(key: str) -> CorrectedRecord:
+    fields = {**WORKED_EXAMPLE["Evolution"][0], "minLevel": 20}
+    return CorrectedRecord.model_validate(
+        {"key": key, "class": "Evolution", "reason": "The level is missing.", "fields": fields}
+    )
+
+
+async def test_a_hand_written_record_is_planned_with_the_answer_of_its_key(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_answers(tmp_path, prepared, FakeProvider())
+    await store_state(tmp_path, ExtractionState.GAP)
+    corrected = (build_corrected(KEYS[0]), build_corrected(KEYS[1]))
+
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest(corrected=corrected))
+
+    assert outcome.corrected_count == len(corrected)
+    assert planned.pages == list(KEYS)
+    assert [len(item.batches) for item in planned.contributions] == [1, 2, 1]
+
+
+async def test_a_hand_written_record_of_an_unknown_input_stops_the_plan(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    with pytest.raises(RunError, match="nope"):
+        await plan_job(
+            prepared, tmp_path, PLAN_CONTEXT, PlanRequest(corrected=(build_corrected("nope"),))
+        )

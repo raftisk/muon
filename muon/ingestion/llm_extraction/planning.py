@@ -2,15 +2,16 @@
 
 A plan takes only current answers: the input exists, its text is the one the answer was
 given for, and the call did not fail. Records the universe rejects are left out of the
-planned batches. The stored answers do not change.
+planned batches, and its hand-written records are added. The stored answers do not change.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muon.ingestion.batch import GraphBatch
 from muon.ingestion.changes import RunScope
+from muon.ingestion.llm_extraction.corrections import map_corrections
 from muon.ingestion.llm_extraction.job import compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
     RECORD_STATES,
@@ -21,15 +22,17 @@ from muon.ingestion.llm_extraction.run import PreparedJob, check_item_keys
 from muon.ingestion.llm_extraction.store import Artifact, read_artifacts, should_skip
 from muon.ingestion.plan import PlanContext, PlanHeader, plan_run
 from muon.ingestion.state import EXTRACTION_PREFIX, Contribution, Unit
+from muon.plugins import CorrectedRecord
 
 
 @dataclass(frozen=True)
 class PlanRequest:
-    """What to plan: the inputs, all when there are no `item_keys`, and the `rejected`
-    record ids with their reasons."""
+    """What to plan: the inputs, all when there are no `item_keys`, the `rejected` record ids
+    with their reasons, and the `corrected` records written by hand."""
 
     item_keys: tuple[str, ...] = ()
     rejected: Mapping[str, str] = field(default_factory=dict)
+    corrected: Sequence[CorrectedRecord] = ()
 
 
 @dataclass(frozen=True)
@@ -39,7 +42,7 @@ class PlanOutcome:
     `unanswered` are the requested inputs with no current answer and `refused` those whose
     answer breaks the write policy. `orphaned` are the stored keys with no input.
     `rejected_ids` are the records left out, and `unmatched_ids` the rejected ids that no
-    current answer has.
+    current answer has. `corrected_count` is the number of hand-written records it holds.
     """
 
     header: PlanHeader | None
@@ -48,6 +51,7 @@ class PlanOutcome:
     orphaned: tuple[str, ...]
     rejected_ids: tuple[str, ...]
     unmatched_ids: tuple[str, ...]
+    corrected_count: int = 0
 
 
 async def plan_job(
@@ -56,11 +60,12 @@ async def plan_job(
     """Plan the current answers, 1 unit per answer in key order.
 
     An answer in 1 of `REPLACING_STATES` replaces what the job wrote for its key before,
-    also when it holds no record or every record is rejected. Raises `RunError` for a key
-    the job does not have.
+    also when it holds no record or every record is rejected. Hand-written records are
+    planned with the answer of their key. Raises `RunError` for a key the job does not have
+    and `CorrectionError` for a hand-written record it cannot store.
     """
     job = prepared.job
-    check_item_keys(job, request.item_keys)
+    check_item_keys(job, (*request.item_keys, *(record.key for record in request.corrected)))
     input_hashes = {item.key: compute_input_hash(item) for item in job.load_items()}
     stored = read_artifacts(folder)
     current = {
@@ -83,6 +88,7 @@ async def plan_job(
     )
     if not finished:
         return outcome
+    finished_keys = frozenset(answer.key for answer in finished)
     producer = f"{EXTRACTION_PREFIX}{job.name}"
     owned_classes = job.policy.owned_classes
     batches = {
@@ -90,13 +96,17 @@ async def plan_job(
         for answer in finished
         if answer.state in RECORD_STATES and answer.batch is not None
     }
-    contributions = [
-        Contribution(Unit(producer, key), (batch,), job.policy)
-        for key, batch in batches.items()
-        if batch is not None
-    ]
-    scope = RunScope(producer, frozenset(answer.key for answer in finished))
-    return replace(outcome, header=await plan_run(context, contributions, scope))
+    corrected = [record for record in request.corrected if record.key in finished_keys]
+    corrections = map_corrections(prepared, corrected)
+    contributions = []
+    for answer in finished:
+        parts = (batches.get(answer.key), corrections.get(answer.key))
+        written = tuple(batch for batch in parts if batch is not None)
+        if written:
+            contributions.append(Contribution(Unit(producer, answer.key), written, job.policy))
+    scope = RunScope(producer, finished_keys)
+    header = await plan_run(context, contributions, scope)
+    return replace(outcome, header=header, corrected_count=len(corrected))
 
 
 def list_ids(artifact: Artifact) -> tuple[str, ...]:

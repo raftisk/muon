@@ -163,6 +163,7 @@ from muon.ingestion.bulbapedia.species.run import (
 )
 from muon.ingestion.bulbapedia.texts import read_page_texts
 from muon.ingestion.llm_extraction.configured import JobInputs, build_job
+from muon.ingestion.llm_extraction.corrections import CorrectionError
 from muon.ingestion.llm_extraction.draft import DraftSchemaError
 from muon.ingestion.llm_extraction.gold import (
     GoldError,
@@ -218,12 +219,14 @@ from muon.llm.client import ModelCallError, create_client
 from muon.ontology.materializer import LabelMaterializer, build_plugin_materializer
 from muon.ontology.model import OntologyError, extract_local_name, load_ontology_model
 from muon.plugins import (
+    CorrectedRecord,
     ExtractionEntry,
     UniverseError,
     UniverseManifest,
     UniversePlugin,
     UniverseRegistry,
     discover_universes,
+    read_corrected_records,
     read_extraction_notes,
     read_rejected_records,
 )
@@ -379,18 +382,20 @@ EXTRACT_ERRORS = (
     ABoxError,
     UniverseError,
     GoldError,
+    CorrectionError,
 )
 
 
 @dataclass(frozen=True)
 class ExtractTarget:
-    """A job ready to run or plan, the folder of its artifacts and the reason per record id
-    that must not be planned."""
+    """A job ready to run or plan, the folder of its artifacts, the reason per record id that
+    must not be planned and the records written by hand."""
 
     prepared: PreparedJob
     extraction_settings: ExtractionSettings
     folder: Path
     rejected: Mapping[str, str]
+    corrected: tuple[CorrectedRecord, ...]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1609,7 +1614,7 @@ async def run_extract_plan(
             universe=job.universe,
             run_label=f"{EXTRACT_COMMAND}-{job.name}",
         )
-        request = PlanRequest(item_keys=tuple(item_keys), rejected=target.rejected)
+        request = PlanRequest(tuple(item_keys), target.rejected, target.corrected)
         return await plan_job(target.prepared, target.folder, context, request)
 
 
@@ -1638,6 +1643,7 @@ def format_extract_plan(outcome: PlanOutcome, plan_root: Path) -> list[str]:
         f"unanswered inputs: {len(outcome.unanswered)}",
         f"refused answers: {len(outcome.refused)}",
         f"rejected records: {len(outcome.rejected_ids)}",
+        f"corrected records: {outcome.corrected_count}",
         *(f"stored answer with no input: {key}" for key in outcome.orphaned),
     ]
     if outcome.header is None:
@@ -1691,6 +1697,7 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
         extraction_settings=extraction_settings,
         folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings),
         rejected=rejected,
+        corrected=read_corrected_records(plugin.folder, entry.name),
     )
 
 
