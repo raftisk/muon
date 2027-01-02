@@ -45,6 +45,7 @@ from muon.ingestion.llm_extraction.store import Artifact, read_artifact
 from muon.ingestion.policy import check_policy
 from muon.plugins import (
     ExtractionEntry,
+    ExtractionNotes,
     UniverseManifest,
     read_extraction_notes,
     read_manifest,
@@ -212,10 +213,14 @@ def build_rune_job(
     sources: SliceSources,
     *texts: SubjectText,
     notes: Mapping[str, str] = NOTES,
+    class_notes: Mapping[str, Mapping[str, str]] | None = None,
     **changes: Any,
 ) -> ConfiguredJob:
     entry = ExtractionEntry.model_validate({**ENTRY.model_dump(), **changes})
-    inputs = JobInputs(texts or (build_text(),), notes=notes)
+    extraction_notes = ExtractionNotes.model_validate(
+        {"notes": notes, "class_notes": class_notes or {}}
+    )
+    inputs = JobInputs(texts or (build_text(),), notes=extraction_notes)
     return build_job(entry, MANIFEST, sources, inputs)
 
 
@@ -461,6 +466,57 @@ def test_a_scope_note_of_the_ontology_leaves_the_prompt_as_it_is(
 def test_a_note_for_an_unknown_term_stops_the_job(sources: SliceSources) -> None:
     with pytest.raises(JobError, match="no term 'lack'"):
         build_rune_job(sources, notes={"lack": "Text."})
+
+
+def read_since_notes(job: ConfiguredJob, sources: SliceSources) -> dict[str, str]:
+    """Return what each class of the job shows for the edge that both have."""
+    return {
+        class_term.name: edge.note
+        for class_term in build_slice(job.slice_spec, sources).classes
+        for edge in class_term.edges
+        if edge.iri == NS + "knownSince"
+    }
+
+
+@pytest.mark.parametrize(
+    ("notes", "other_note"),
+    [({"knownSince": "Any age."}, "Any age."), ({}, "The first age.")],
+    ids=["shared-note", "definition"],
+)
+def test_a_class_note_goes_before_the_shared_one_in_its_class_only(
+    sources: SliceSources, notes: dict[str, str], other_note: str
+) -> None:
+    class_notes = {"Boon": {"knownSince": "The age of the boon."}}
+
+    job = build_rune_job(sources, notes=notes, class_notes=class_notes)
+
+    assert read_since_notes(job, sources) == {"Boon": "The age of the boon.", "Curse": other_note}
+
+
+def test_a_note_of_a_class_the_entry_lacks_leaves_the_prompt_as_it_is(
+    sources: SliceSources,
+) -> None:
+    job = build_rune_job(sources, class_notes={"Rune": {"luck": "Another note."}})
+
+    label = prepare_job(job, sources, MANIFEST).prompt_label
+    assert label == label_rune_prompt(sources)
+
+
+@pytest.mark.parametrize(
+    ("class_notes", "cause"),
+    [
+        ({"Boom": {"luck": "Text."}}, "no term 'Boom'"),
+        ({"luck": {"luck": "Text."}}, "'luck', which is no class"),
+        ({"Boon": {"lack": "Text."}}, "no term 'lack'"),
+        ({"Rune": {"lack": "Text."}}, "no term 'lack'"),
+    ],
+    ids=["unknown-class", "property-as-class", "unknown-term", "term-of-an-unused-class"],
+)
+def test_a_class_note_with_a_wrong_name_stops_the_job(
+    sources: SliceSources, class_notes: dict[str, dict[str, str]], cause: str
+) -> None:
+    with pytest.raises(JobError, match=cause):
+        build_rune_job(sources, class_notes=class_notes)
 
 
 def check_ability_entry(index: ReferenceIndex) -> None:

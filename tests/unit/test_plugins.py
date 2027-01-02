@@ -9,6 +9,8 @@ from muon.plugins import (
     UniverseRegistry,
     VersionFields,
     discover_universes,
+    read_extraction_notes,
+    read_manifest,
     read_rejected_records,
 )
 from tests.fixtures.toy_ontology import (
@@ -394,6 +396,46 @@ def test_a_bad_extraction_entry_raises(
 
     with pytest.raises(UniverseError, match=cause):
         discover_universes(universes_dir, ontology_dir)
+
+
+EXTRACTION_NOTES_TOML = """
+[notes]
+weight = "In grams."
+
+[class_notes.ToyWidget]
+weight = "Without the box."
+"""
+
+
+def write_extraction_notes(universes_dir: Path, text: str) -> Path:
+    folder = write_toy_plugin(universes_dir, extraction_notes="extraction.toml")
+    (folder / "extraction.toml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_shared_and_class_notes_are_read(universes_dir: Path) -> None:
+    folder = write_extraction_notes(universes_dir, EXTRACTION_NOTES_TOML)
+
+    notes = read_extraction_notes(folder, read_manifest(folder))
+
+    assert notes.notes == {"weight": "In grams."}
+    assert notes.class_notes == {"ToyWidget": {"weight": "Without the box."}}
+
+
+def test_a_plugin_with_no_notes_file_has_no_extraction_note(universes_dir: Path) -> None:
+    folder = write_toy_plugin(universes_dir)
+
+    notes = read_extraction_notes(folder, read_manifest(folder))
+
+    assert (notes.notes, notes.class_notes) == ({}, {})
+
+
+def test_a_class_note_outside_a_class_table_raises(universes_dir: Path) -> None:
+    text = EXTRACTION_NOTES_TOML.replace("[class_notes.ToyWidget]", "[class_notes]")
+    folder = write_extraction_notes(universes_dir, text)
+
+    with pytest.raises(UniverseError, match="Invalid extraction notes .*extraction.toml"):
+        read_extraction_notes(folder, read_manifest(folder))
 
 
 REJECTED_TOML = """

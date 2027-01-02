@@ -1,7 +1,7 @@
 """The schema slice of a job: its spec resolved against the T-Box, the shapes and the A-Box.
 
-Map: `build_slice` resolves every term. A term shows the note of the slice spec, or else
-its `skos:definition`. `read_class_shapes` gives the property
+Map: `build_slice` resolves every term. A term shows the note of its class, or else the
+note of the slice spec, or else its `skos:definition`. `read_class_shapes` gives the property
 shapes of a class, which limit the values, the range and the number of targets of a term.
 `build_link_groups` pairs the values of an edge property with their targets.
 `render_slice_text` writes the slice for the prompt, without the allowed values.
@@ -187,7 +187,11 @@ def build_slice(spec: SliceSpec, sources: SliceSources) -> SchemaSlice:
 def build_class_term(
     class_slice: ClassSlice, sources: SliceSources, enums: Mapping[str, tuple[str, ...]]
 ) -> ClassTerm:
-    """`enums` holds the values of the edge properties, which no class owns."""
+    """`enums` holds the values of the edge properties, which no class owns.
+
+    A note of the class goes before the shared note of the same term.
+    """
+    sources = replace(sources, notes={**sources.notes, **class_slice.notes})
     class_shapes = read_class_shapes(sources.shapes, class_slice.class_iri, sources.model)
     return ClassTerm(
         iri=class_slice.class_iri,

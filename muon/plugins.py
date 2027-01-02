@@ -172,11 +172,16 @@ class ExtractionEntry(BaseModel):
 
 
 class ExtractionNotes(BaseModel):
-    """The contents of the extraction notes file: 1 note per term under its local name."""
+    """The contents of the extraction notes file: 1 note per term under its local name.
+
+    `class_notes` maps a class to notes of its own, which go before those of `notes` in that
+    class only.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     notes: dict[str, str]
+    class_notes: dict[str, dict[str, str]] = {}
 
 
 class RejectedRecord(BaseModel):
@@ -348,14 +353,14 @@ def check_plugin_file(folder: Path, field: str, relative_path: str) -> Path:
     return path
 
 
-def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[str, str]:
+def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> ExtractionNotes:
     """Return the extraction notes of a plugin by local name, empty when it names no file."""
     if manifest.extraction_notes is None:
-        return {}
+        return ExtractionNotes(notes={})
     path = check_plugin_file(folder, EXTRACTION_NOTES_FIELD, manifest.extraction_notes)
     try:
         raw_notes = tomllib.loads(path.read_text(TEXT_ENCODING))
-        return ExtractionNotes.model_validate(raw_notes).notes
+        return ExtractionNotes.model_validate(raw_notes)
     except tomllib.TOMLDecodeError as error:
         raise UniverseError(f"Invalid TOML in {path}: {error}") from error
     except ValidationError as error:
