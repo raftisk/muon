@@ -7,7 +7,9 @@ from muon.plugins import (
     MANIFEST_FILE_NAME,
     UniverseError,
     UniverseRegistry,
+    VersionFields,
     discover_universes,
+    read_rejected_records,
 )
 from tests.fixtures.toy_ontology import (
     ALT_UNIVERSE,
@@ -252,6 +254,30 @@ def test_repeated_key_class_raises(universes_dir: Path, ontology_dir: Path) -> N
         discover_universes(universes_dir, ontology_dir)
 
 
+@pytest.mark.parametrize(
+    ("line", "cause"),
+    [
+        ('skip_name_lookup = ["toyGadget"]', "does not match"),
+        ('skip_name_lookup = ["ToyGadget", "ToyGadget"]', "repeat: ToyGadget"),
+    ],
+)
+def test_a_bad_skipped_class_raises(
+    universes_dir: Path, ontology_dir: Path, line: str, cause: str
+) -> None:
+    folder = write_toy_plugin(universes_dir)
+    manifest = folder / MANIFEST_FILE_NAME
+    manifest.write_text(f"{line}\n{manifest.read_text(encoding='utf-8')}", encoding="utf-8")
+
+    with pytest.raises(UniverseError, match=cause):
+        discover_universes(universes_dir, ontology_dir)
+
+
+def test_pkmn_plugin_keeps_its_effects_out_of_the_name_lookup() -> None:
+    manifest = discover_universes(DEFAULT_UNIVERSES_DIR, DEFAULT_ONTOLOGY_DIR).get("pkmn").manifest
+
+    assert manifest.skip_name_lookup == ("AbilityEffect", "MoveEffect", "ItemEffect")
+
+
 def test_pkmn_plugin_names_its_key_classes() -> None:
     manifest = discover_universes(DEFAULT_UNIVERSES_DIR, DEFAULT_ONTOLOGY_DIR).get("pkmn").manifest
 
@@ -313,7 +339,19 @@ def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) ->
     (entry,) = manifest.extraction
     assert entry.name == "gadget-part"
     assert entry.classes == {"ToyWidget": ("weight",)}
-    assert (entry.skip_sections, entry.inherit) == ((), ())
+    assert (entry.skip_sections, entry.inherit, entry.versions) == ((), (), None)
+
+
+def test_the_versions_of_an_entry_are_read(universes_dir: Path, ontology_dir: Path) -> None:
+    toml = EXTRACTION_TOML.replace(
+        'link = "pairsWith"', 'link = "pairsWith"\nversions = { field = "heldIn", since = "since" }'
+    )
+    write_toy_plugin(universes_dir, extra_toml=toml)
+
+    manifest = discover_universes(universes_dir, ontology_dir).get(TOY_UNIVERSE).manifest
+
+    (entry,) = manifest.extraction
+    assert entry.versions == VersionFields(field="heldIn", since="since")
 
 
 @pytest.mark.parametrize(
@@ -332,6 +370,14 @@ def test_extraction_entries_are_read(universes_dir: Path, ontology_dir: Path) ->
             EXTRACTION_TOML.replace("link =", 'skip_unknown = ["weight", "weight"]\nlink ='),
             "repeat: weight",
         ),
+        (
+            EXTRACTION_TOML.replace("link =", 'detail_fields = ["gear"]\nlink ='),
+            "detail fields that no class lists: gear",
+        ),
+        (
+            EXTRACTION_TOML.replace("link =", 'detail_fields = ["weight", "weight"]\nlink ='),
+            "repeat: weight",
+        ),
         (EXTRACTION_TOML + '[extraction.edge_values]\ngear = { sort = ["a"] }', "no class lists"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = {}", "is empty"),
         (EXTRACTION_TOML + "[extraction.edge_values]\nweight = { sort = [] }", "has no value"),
@@ -348,3 +394,48 @@ def test_a_bad_extraction_entry_raises(
 
     with pytest.raises(UniverseError, match=cause):
         discover_universes(universes_dir, ontology_dir)
+
+
+REJECTED_TOML = """
+[[record]]
+id = "gadget-1:0a1b2c3d"
+reason = "The text states the opposite."
+"""
+
+
+def write_rejected(folder: Path, text: str) -> Path:
+    path = folder / "rejected" / "gadget-part.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_rejected_records_are_read_by_id(tmp_path: Path) -> None:
+    write_rejected(tmp_path, REJECTED_TOML)
+
+    records = read_rejected_records(tmp_path, "gadget-part")
+
+    assert records == {"gadget-1:0a1b2c3d": "The text states the opposite."}
+
+
+def test_no_rejected_file_means_no_rejected_record(tmp_path: Path) -> None:
+    assert read_rejected_records(tmp_path, "gadget-part") == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [
+        (REJECTED_TOML.replace('reason = "The text states the opposite."', ""), "reason"),
+        (REJECTED_TOML.replace("The text states the opposite.", " "), "reason"),
+        (REJECTED_TOML.replace("gadget-1:0a1b2c3d", ""), "id"),
+        (REJECTED_TOML + REJECTED_TOML, "record ids repeat: gadget-1:0a1b2c3d"),
+        ("not toml [", "Invalid TOML"),
+    ],
+)
+def test_a_bad_rejected_file_raises_with_its_path(tmp_path: Path, text: str, cause: str) -> None:
+    path = write_rejected(tmp_path, text)
+
+    with pytest.raises(UniverseError, match=cause) as raised:
+        read_rejected_records(tmp_path, "gadget-part")
+
+    assert str(path) in str(raised.value)

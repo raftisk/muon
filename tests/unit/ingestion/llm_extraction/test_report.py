@@ -8,7 +8,11 @@ import pytest
 from muon.ingestion.batch import EdgeRecord, NodeRecord, NodeRef
 from muon.ingestion.llm_extraction.gold import GoldBar, GoldScore, load_gold_set, score_gold
 from muon.ingestion.llm_extraction.job import MapNote, MappedRecord
-from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
+from muon.ingestion.llm_extraction.mapper import (
+    EXTRACTED_BY,
+    KEPT_ONCE_CAUSE,
+    ExtractionState,
+)
 from muon.ingestion.llm_extraction.report import (
     EvaluationInput,
     FolderCounts,
@@ -268,8 +272,7 @@ DRAFTED = [
         "hpBelowThreshold": 0.33,
         "trigger": "on_attack",
         "requires": [("Type", "fire", {"role": "move"})],
-        "introducedIn": [("Generation", "generation-iii")],
-        "lastValidIn": [("Generation", "generation-v")],
+        "validIn": [("Generation", "generation-iii"), ("Generation", "generation-v")],
     },
     {
         "statMultiplier": 1.5,
@@ -278,7 +281,7 @@ DRAFTED = [
         "trigger": "on_attack",
         "target": "foe",
         "requires": [("Type", "fire", {"role": "move"})],
-        "introducedIn": [("Generation", "generation-v")],
+        "validIn": [("Generation", "generation-v")],
     },
     {"damageMultiplier": 1.5, "trigger": "on_attack"},
 ]
@@ -318,7 +321,7 @@ gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input
   precision 0.33 (1 of 3 written records are right)
   recall 0.33 (1 of 3 gold records are found)
   coverage 0.82 (9 of 11 gold facts are found)
-  scope 0.00 (0 of 1 right records have the right introducedIn, lastValidIn)
+  scope 0.00 (0 of 1 right records have the right validIn)
   no bar set
 ```
 
@@ -328,13 +331,13 @@ Inputs: `blaze:effect:1` extracted.
 
 Right:
 - AbilityEffect `drafted-1`: hpBelowThreshold 0.33, powerMultiplier 1.5, trigger on_attack, \
-requires Type `fire` (role move), introducedIn Generation `generation-iii`, lastValidIn Generation \
+requires Type `fire` (role move), validIn Generation `generation-iii`, validIn Generation \
 `generation-v`
-  - lastValidIn: expected Generation `generation-iv`, drafted Generation `generation-v`
+  - validIn: expected Generation `generation-iv`, drafted Generation `generation-v`
 
 Wrong:
 - AbilityEffect `drafted-2`: hpBelowThreshold 0.3333, statMultiplier 1.5, target foe, trigger \
-on_attack, affectsStat Stat `attack`, requires Type `fire` (role move), introducedIn Generation \
+on_attack, affectsStat Stat `attack`, requires Type `fire` (role move), validIn Generation \
 `generation-v`
   - affectsStat: missing Stat `special-attack`
   - target: expected self or nothing, drafted foe
@@ -458,3 +461,45 @@ def test_the_evaluation_names_a_missing_unmodelled_fact(tmp_path: Path) -> None:
     assert line in render_score_summary(score)
     evaluation = render_evaluation(build_evaluation(score))
     assert "Unmodelled:\n- the gold set expects an unmodelled fact" in evaluation
+
+
+def test_unknown_numbers_and_overlaps_are_listed() -> None:
+    plain = build_record()
+    node = plain.node.model_copy(
+        update={
+            "id": "thick-fat-other",
+            "name": "Thick Fat: Halves 75%",
+            "properties": {**plain.node.properties, PKMN + "condition": "Only at night."},
+        }
+    )
+    other = plain.model_copy(update={"node": node})
+    artifact = build_artifact("thick-fat", ExtractionState.EXTRACTED, records=(plain, other))
+    report_input = replace(build_input((artifact,)), detail_fields=(PKMN + "condition",))
+
+    report = render_run_report(report_input)
+
+    assert (
+        "## Names with an unknown number\n\n"
+        '- Ability `thick-fat`: `thick-fat-other` "Thick Fat: Halves 75%": 75%\n\n##'
+    ) in report
+    assert (
+        "## Records that hold at the same time and differ only in details\n\n"
+        "- Ability `thick-fat`: `thick-fat-g3` and `thick-fat-other`\n\n##"
+    ) in report
+
+
+def test_a_repeated_target_is_listed() -> None:
+    kept, dropped = (
+        MapNote(class_name="AbilityEffect", field="immuneTo", value=value, cause=cause)
+        for value, cause in (("fire", KEPT_ONCE_CAUSE), ("ice", "unknown"))
+    )
+    artifact = build_artifact("thick-fat", ExtractionState.PARTIAL).model_copy(
+        update={"notes": (kept, dropped)}
+    )
+
+    report = render_run_report(build_input((artifact,)))
+
+    assert (
+        "## Lists with a repeated target\n\n"
+        "- Ability `thick-fat`: AbilityEffect.immuneTo `fire`\n\n##"
+    ) in report

@@ -38,6 +38,9 @@ PROPOSALS_FIELD = "proposals"
 UNMODELLED_FIELD = "unmodelled"
 TARGET_FIELD = "target"
 NAME_FIELD = "name"
+# The sentence the model writes about a record. It is no ontology term: the mapper puts it
+# in the node name.
+RECORD_DESCRIPTION_FIELD = "description"
 ABOX_ID_FIELD = "abox_id"
 CLOSED = ConfigDict(extra="forbid")
 DEFINITIONS_KEY = "$defs"
@@ -103,6 +106,8 @@ def build_record_model(class_term: ClassTerm) -> type[BaseModel]:
         fields[edge.name] = build_edge_field(class_term.name, edge)
     for term in free_text:
         fields[term.name] = build_property_field(term)
+    # Last, so that the model describes what it has filled.
+    fields[RECORD_DESCRIPTION_FIELD] = (str, Field())
     return build_closed_model(f"{class_term.name}Record", fields)
 
 
@@ -111,7 +116,10 @@ def is_free_text(term: PropertyTerm) -> bool:
 
 
 def build_property_field(term: PropertyTerm) -> tuple[Any, Any]:
-    value_type: Any = term.value_type if term.enum is None else Literal[term.enum]
+    """Return a nullable field. A decimal is text in the form, written as the source has it."""
+    value_type: Any = str if term.value_type is float else term.value_type
+    if term.enum is not None:
+        value_type = Literal[term.enum]
     return value_type | None, Field()
 
 

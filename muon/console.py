@@ -416,17 +416,9 @@ class ExtractDisplay(LiveDisplay):
     def advance(self, key: str, state: ExtractionState) -> None:
         self.states = (*self.states, state.value)
 
-    def prompt(self, question: str) -> str:
-        """Ask `question` with the live area paused. End of input gives an empty answer."""
-        if self.live is not None:
-            self.live.stop()
-        try:
-            return self.console.input(question)
-        except EOFError:
-            return ""
-        finally:
-            if self.live is not None:
-                self.live.start()
+    def announce(self, message: str) -> None:
+        """Print `message` above the live line."""
+        self.console.print(message)
 
 
 def format_validator_report(title: str, report: SweepReport, report_path: Path) -> Table:

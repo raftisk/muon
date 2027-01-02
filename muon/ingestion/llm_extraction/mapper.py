@@ -1,15 +1,19 @@
 """Turns a filled draft into records, stubs and notes, with no graph read.
 
 Map: `map_draft` resolves the targets of each drafted record through the A-Box and the
-job's reference index and fills in the inherited facts. It joins the records that differ
-only in their versions (`merge_versions`), asks the job for each `id` and checks each record
-against the shapes (`ShapeChecker`). The id comes after the inherited facts and the join, so
-a null field and its inherited value give 1 id. A record that fails
-a step is dropped with a note. A target that names no node costs only its link on an edge
-that allows it. `decide_state` names the outcome.
+job's reference index and fills in the inherited facts. It fills an empty version field
+(`fill_versions`), joins the records that differ only in their versions (`merge_versions`),
+asks the job for each `id` and checks each record against the shapes (`ShapeChecker`). The
+id comes after the inherited facts and the join, so a null field and its inherited value give
+1 id. A record that fails a step is dropped with a note. Decimals arrive as written text and
+leave as numbers. The node name is the subject and the description of the model, and `name_records`
+makes equal names distinct. An identical link listed twice is kept once, with a note. A target
+that names no node, or that is listed twice with different values, costs only its link on an
+edge that allows it. `decide_state` names the outcome.
 """
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -28,6 +32,7 @@ from muon.ingestion.llm_extraction.draft import (
     ABOX_ID_FIELD,
     NAME_FIELD,
     QUOTE_FIELD,
+    RECORD_DESCRIPTION_FIELD,
     TARGET_FIELD,
 )
 from muon.ingestion.llm_extraction.job import (
@@ -38,7 +43,9 @@ from muon.ingestion.llm_extraction.job import (
     MappedRecord,
     ResolvedLink,
     ResolvedRecord,
+    VersionTerms,
 )
+from muon.ingestion.llm_extraction.number_text import parse_number
 from muon.ingestion.llm_extraction.slice import (
     ClassTerm,
     EdgeTerm,
@@ -47,7 +54,12 @@ from muon.ingestion.llm_extraction.slice import (
     SliceSources,
     TargetSet,
 )
-from muon.ingestion.llm_extraction.versions import merge_versions, read_version_order
+from muon.ingestion.llm_extraction.versions import (
+    VersionIndex,
+    describe_versions,
+    fill_versions,
+    merge_versions,
+)
 from muon.ontology.model import CORE_NAMESPACE
 from muon.plugins import UniverseManifest
 from muon.validation.projection import ProjectionRules, build_projection_rules, project_batch
@@ -75,6 +87,10 @@ REPLACING_STATES = RECORD_STATES | {ExtractionState.GAP, ExtractionState.STAYS_I
 
 
 LEFT_OUT_SUFFIX = ", link left out"
+REPEATED_CAUSE = "the record lists this target twice"
+KEPT_ONCE_CAUSE = f"{REPEATED_CAUSE}, 1 link kept"
+MAX_DESCRIPTION_LENGTH = 120  # characters of the part the model writes
+NAMED_BY_ID_SUFFIX = ", the record is named by its id"
 
 
 class DroppedRecordError(Exception):
@@ -126,6 +142,7 @@ class MapTools:
     job: Job
     checker: ShapeChecker
     extracted_by: str
+    versions: VersionIndex
 
 
 def format_extracted_by(job_name: str, prompt_label: str, model: str) -> str:
@@ -167,9 +184,58 @@ def map_draft(draft: BaseModel, item: InputItem, tools: MapTools) -> MappedDraft
                 continue
             records[node_ref] = record
             stubs.update({target.node_ref: target for target in targets})
+    named = tuple(records.values())
     return MappedDraft(
-        records=tuple(records.values()), stubs=tuple(stubs.values()), notes=tuple(notes)
+        records=name_records(named, describe_records(named, tools)),
+        stubs=tuple(stubs.values()),
+        notes=tuple(notes),
     )
+
+
+def describe_records(records: Sequence[MappedRecord], tools: MapTools) -> Mapping[NodeRef, str]:
+    """Return the versions of each record in words."""
+    terms = tools.job.versions
+    if terms is None:
+        return {}
+    return {
+        record.node.node_ref: describe_versions(
+            (edge.end for edge in record.edges if edge.property_iri == terms.field),
+            tools.versions,
+        )
+        for record in records
+    }
+
+
+def name_records(
+    records: Sequence[MappedRecord], versions: Mapping[NodeRef, str]
+) -> tuple[MappedRecord, ...]:
+    """Make the names of a draft distinct: by the versions of the records that share one,
+    and then by the hash part of their ids."""
+    described = suffix_shared_names(records, lambda record: versions.get(record.node.node_ref, ""))
+    return suffix_shared_names(described, lambda record: read_id_hash(record.node.id))
+
+
+def suffix_shared_names(
+    records: Sequence[MappedRecord], read_suffix: Callable[[MappedRecord], str]
+) -> tuple[MappedRecord, ...]:
+    """Add its suffix in brackets to each name that 2 records share."""
+    counts = Counter(record.node.name for record in records)
+    named = []
+    for record in records:
+        suffix = read_suffix(record)
+        if counts[record.node.name] > 1 and suffix:
+            record = rename_record(record, f"{record.node.name} ({suffix})")
+        named.append(record)
+    return tuple(named)
+
+
+def read_id_hash(node_id: str) -> str:
+    """Return what follows the subject in an id, or the whole id."""
+    return node_id.partition(":")[2] or node_id
+
+
+def rename_record(record: MappedRecord, name: str) -> MappedRecord:
+    return record.model_copy(update={"node": record.node.model_copy(update={"name": name})})
 
 
 class RecordMapper:
@@ -181,13 +247,14 @@ class RecordMapper:
         self.job = tools.job
         self.checker = tools.checker
         self.extracted_by = tools.extracted_by
+        self.versions = tools.versions
         self.nodes = {fact.target.node_ref: fact.target for fact in item.inherited if fact.target}
 
     def resolve_record(
         self, class_term: ClassTerm, drafted: BaseModel
     ) -> tuple[ResolvedRecord, tuple[MapNote, ...]]:
-        """Return the record with its targets and inherited facts, and a note per link left
-        out."""
+        """Return the record with its targets and inherited facts, and a note per part left
+        out or listed twice."""
         links: list[ResolvedLink] = []
         left_out: list[MapNote] = []
         for edge in class_term.edges:
@@ -202,24 +269,59 @@ class RecordMapper:
                         for note in error.notes
                     )
                     continue
+                if link in links:
+                    note = MapNote(
+                        class_name=class_term.name,
+                        field=edge.name,
+                        value=target.id,
+                        cause=KEPT_ONCE_CAUSE,
+                    )
+                    if note not in left_out:
+                        left_out.append(note)
+                    continue
                 if any(is_same_edge(link, earlier) for earlier in links):
-                    cause = "the record lists this target twice"
-                    raise build_drop(class_term.name, edge.name, target.id, cause)
+                    if not edge.can_skip_unknown:
+                        raise build_drop(class_term.name, edge.name, target.id, REPEATED_CAUSE)
+                    left_out.append(
+                        MapNote(
+                            class_name=class_term.name,
+                            field=edge.name,
+                            value=target.id,
+                            cause=REPEATED_CAUSE + LEFT_OUT_SUFFIX,
+                        )
+                    )
+                    continue
                 links.append(link)
                 self.nodes[target.node_ref] = target
+        name, name_notes = read_description(
+            class_term.name, getattr(drafted, RECORD_DESCRIPTION_FIELD)
+        )
+        left_out.extend(name_notes)
         resolved = ResolvedRecord(
             class_iri=class_term.iri,
-            properties=read_values(drafted, class_term.properties, by_iri=True),
+            properties=read_values(drafted, class_term.properties, class_term.name, by_iri=True),
             links=tuple(links),
             quote=getattr(drafted, QUOTE_FIELD),
+            name=name,
         )
         return fill_inherited(resolved, class_term, self.item), tuple(left_out)
 
     def join_versions(self, records: Sequence[ResolvedRecord]) -> Sequence[ResolvedRecord]:
-        fields = self.job.version_range
-        if fields is None:
+        """Fill each empty version field and join the records that state 1 fact."""
+        terms = self.job.versions
+        if terms is None:
             return records
-        return merge_versions(records, fields, read_version_order(self.slice_.abox_nodes))
+        since = find_since(self.item, terms)
+        filled = [fill_versions(record, terms, since, self.versions) for record in records]
+        for record in filled:
+            for link in record.links:
+                if link.property_iri == terms.field and link.target not in self.nodes:
+                    self.nodes[link.target] = NodeRecord(
+                        class_iri=link.target.class_iri,
+                        id=link.target.id,
+                        name=self.versions.names[link.target],
+                    )
+        return merge_versions(filled, terms, self.versions)
 
     def finish_record(
         self, class_name: str, resolved: ResolvedRecord
@@ -247,7 +349,7 @@ class RecordMapper:
     ) -> tuple[ResolvedLink, NodeRecord]:
         properties: dict[str, PropertyValue] = {}
         if edge.edge_properties and isinstance(entry, BaseModel):
-            properties = read_values(entry, edge.edge_properties, by_iri=False)
+            properties = read_values(entry, edge.edge_properties, class_name, by_iri=False)
             entry = getattr(entry, TARGET_FIELD)
         value, matches = self.find_targets(select_targets(edge, properties), entry)
         if len(matches) != 1:
@@ -281,7 +383,7 @@ class RecordMapper:
         node = NodeRecord(
             class_iri=resolved.class_iri,
             id=node_id,
-            name=node_id,
+            name=f"{self.item.name}: {resolved.name or node_id}",
             properties={**resolved.properties, EXTRACTED_BY: self.extracted_by},
         )
         edges = tuple(
@@ -294,6 +396,18 @@ class RecordMapper:
             for link in resolved.links
         )
         return MappedRecord(node=node, edges=edges, quote=resolved.quote)
+
+
+def find_since(item: InputItem, terms: VersionTerms) -> NodeRef | None:
+    """Return the first version of the subject, or `None` when the input does not state it."""
+    return next(
+        (
+            fact.target.node_ref
+            for fact in item.inherited
+            if fact.property_iri == terms.since and fact.target is not None
+        ),
+        None,
+    )
 
 
 def select_targets(edge: EdgeTerm, properties: Mapping[str, PropertyValue]) -> TargetSet:
@@ -342,11 +456,46 @@ def list_entries(drafted: BaseModel, edge: EdgeTerm) -> Sequence[object]:
 
 
 def read_values(
-    drafted: BaseModel, terms: Sequence[PropertyTerm], *, by_iri: bool
+    drafted: BaseModel, terms: Sequence[PropertyTerm], class_name: str, *, by_iri: bool
 ) -> dict[str, PropertyValue]:
-    """Return the non-null values of `terms`, keyed by IRI or by local name."""
-    values = {(term.iri if by_iri else term.name): getattr(drafted, term.name) for term in terms}
-    return {key: value for key, value in values.items() if value is not None}
+    """Return the non-null values of `terms`, keyed by IRI or by local name.
+
+    Raises `DroppedRecordError` for a decimal that is not 1 written number.
+    """
+    values: dict[str, PropertyValue] = {}
+    for term in terms:
+        value = getattr(drafted, term.name)
+        if value is None:
+            continue
+        if term.value_type is float:
+            value = read_number(class_name, term.name, value)
+        values[term.iri if by_iri else term.name] = value
+    return values
+
+
+def read_number(class_name: str, field: str, text: str) -> float:
+    try:
+        return parse_number(text)
+    except ValueError as error:
+        raise build_drop(class_name, field, text, str(error)) from error
+
+
+def read_description(class_name: str, written: str) -> tuple[str, tuple[MapNote, ...]]:
+    """Return the description on 1 line, or an empty text and a note that says why."""
+    name = " ".join(written.split())
+    if not name:
+        cause = "the record has no description"
+    elif len(name) > MAX_DESCRIPTION_LENGTH:
+        cause = f"the description has {len(name)} characters, over {MAX_DESCRIPTION_LENGTH}"
+    else:
+        return name, ()
+    note = MapNote(
+        class_name=class_name,
+        field=RECORD_DESCRIPTION_FIELD,
+        value=name,
+        cause=cause + NAMED_BY_ID_SUFFIX,
+    )
+    return "", (note,)
 
 
 def is_same_edge(link: ResolvedLink, other: ResolvedLink) -> bool:

@@ -183,7 +183,7 @@ def test_a_negated_class_leaves_a_range_and_its_ids(sources: SliceSources) -> No
 
 
 @pytest.mark.parametrize(
-    ("name", "is_list"), [("introducedIn", False), ("affectsStat", True), ("requires", True)]
+    ("name", "is_list"), [("validIn", True), ("affectsStat", True), ("requires", True)]
 )
 def test_a_max_count_of_1_gives_a_single_target(
     sources: SliceSources, name: str, is_list: bool
@@ -192,6 +192,10 @@ def test_a_max_count_of_1_gives_a_single_target(
 
     assert isinstance(edge, EdgeTerm)
     assert edge.is_list is is_list
+
+
+def test_an_edge_with_a_max_count_of_1_takes_a_single_target(sources: SliceSources) -> None:
+    assert read_edge_term(sources, INTRODUCED_IN).is_list is False
 
 
 def test_a_count_inside_an_or_of_the_node_shape_states_no_limit(sources: SliceSources) -> None:
@@ -290,7 +294,7 @@ def test_the_slice_text_names_a_list_of_choices(sources: SliceSources) -> None:
     text = render_slice_text(build_slice(ABILITY_SLICE_SPEC, sources))
 
     assert "- immuneTo (list of choices): " in text
-    assert "- powerMultiplier (number): " in text
+    assert "- powerMultiplier (number, written as in the text): " in text
     assert "- isOverworld (boolean): " in text
 
 

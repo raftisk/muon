@@ -9,6 +9,7 @@ from muon.console import (
     FAILED_MARK,
     SPINNER_NAME,
     EvalDisplay,
+    ExtractDisplay,
     StageDisplay,
     StepDisplay,
     StepLine,
@@ -344,3 +345,12 @@ def test_summary_detail_tables_give_each_universe_a_column() -> None:
     assert "bbb" in label_text
     assert "Beta" in label_text
     assert "LINKS" in render_to_text(types)
+
+
+def test_the_extract_display_prints_a_message_and_keeps_counting() -> None:
+    console = build_console()
+    with ExtractDisplay(console) as display:
+        display.start(3)
+        display.announce("3 inputs, no price set")
+
+    assert "3 inputs, no price set" in console.file.getvalue()  # type: ignore[attr-defined]

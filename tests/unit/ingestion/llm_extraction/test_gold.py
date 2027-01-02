@@ -27,7 +27,7 @@ from tests.unit.ingestion.llm_extraction.gold_fakes import (
 )
 from tests.unit.ingestion.llm_extraction.run_fakes import build_items, prepare_feebas
 
-HEADER = 'scope_fields = ["introducedIn", "lastValidIn"]\n'
+HEADER = 'scope_fields = ["validIn"]\n'
 RECORD_HEAD = (
     HEADER + '[[owner]]\nid = "x"\n[[owner.record]]\nclass = "AbilityEffect"\n'
     'trigger = "passive"\n[[owner.record]]\nclass = "AbilityEffect"\n'
@@ -55,7 +55,7 @@ def test_the_blaze_file_loads(tmp_path: Path, ability_slice: SchemaSlice) -> Non
     assert optional == [0, 1]
     assert [len(record.scope_facts) for record in blaze.records] == [2, 1]
     assert technician.records == ()
-    assert gold.scope_terms == {PKMN + "introducedIn", PKMN + "lastValidIn"}
+    assert gold.scope_terms == {PKMN + "validIn"}
 
 
 def test_an_edge_property_and_free_text_load(tmp_path: Path) -> None:
@@ -90,13 +90,12 @@ def test_an_id_of_2_classes_needs_its_class(tmp_path: Path, ability_slice: Schem
         ("isOverworld = 1", "isOverworld", "expected bool"),
         ('trigger = "sometimes"', "trigger", "is not one of"),
         ('immuneTo = ["plasma"]', "immuneTo", "unknown target"),
-        ('introducedIn = ["generation-i", "generation-ii"]', "introducedIn", "takes 1 target"),
         ('immuneTo = [{ id = "fire", role = "x" }]', "immuneTo", "has no property 'role'"),
         ('immuneTo = ["fire", "fire"]', "immuneTo", "listed twice"),
         ("immuneTo = [3]", "immuneTo", "needs a text id"),
         ('trigger = "passive"\noptional = ["target"]', "optional", "not a field of the record"),
         (
-            'trigger = "passive"\nintroducedIn = "generation-v"\noptional = ["introducedIn"]',
+            'trigger = "passive"\nvalidIn = ["generation-v"]\noptional = ["validIn"]',
             "optional",
             "is a scope field",
         ),
@@ -113,8 +112,16 @@ def test_a_wrong_field_is_named(
     assert cause in message
 
 
+def test_2_targets_on_a_single_edge_are_named(tmp_path: Path) -> None:
+    line = 'introducedIn = ["generation-i", "generation-ii"]'
+    text = FEEBAS_GOLD.replace('introducedIn = "generation-v"', line)
+
+    with pytest.raises(GoldError, match="field 'introducedIn': the edge takes 1 target"):
+        load_gold_set(write_gold(tmp_path, text), FeebasJob(), prepare_feebas().slice_)
+
+
 @pytest.mark.parametrize(
-    "line", ['introducedIn = "generation-v"', 'target = "self"\noptional = ["target"]']
+    "line", ['validIn = ["generation-v"]', 'target = "self"\noptional = ["target"]']
 )
 def test_a_record_needs_a_required_fact(
     tmp_path: Path, ability_slice: SchemaSlice, line: str
@@ -158,8 +165,7 @@ POWER_RECORD = {
     "hpBelowThreshold": 0.33,
     "trigger": "on_attack",
     "requires": FIRE,
-    "introducedIn": [("Generation", "generation-iii")],
-    "lastValidIn": [("Generation", "generation-iv")],
+    "validIn": [("Generation", "generation-iii"), ("Generation", "generation-iv")],
 }
 ATTACK_RECORD = {
     "statMultiplier": 1.5,
@@ -167,7 +173,7 @@ ATTACK_RECORD = {
     "hpBelowThreshold": 0.3333,
     "trigger": "on_attack",
     "requires": FIRE,
-    "introducedIn": [("Generation", "generation-v")],
+    "validIn": [("Generation", "generation-v")],
 }
 STRAY_RECORD = {"damageMultiplier": 1.5, "trigger": "on_attack", "requires": FIRE}
 BOTH_STATS = [ATTACK, ("Stat", "special-attack")]
@@ -258,13 +264,13 @@ def test_records_with_equal_facts_pair_by_scope(tmp_path: Path, ability_slice: S
         + '[[owner]]\nid = "blaze"\n'
         + "".join(
             '[[owner.record]]\nclass = "AbilityEffect"\ntrigger = "passive"\n'
-            f'introducedIn = "generation-{number}"\n'
+            f'validIn = ["generation-{number}"]\n'
             for number in ("iii", "v")
         )
     )
     items = (build_ability_item("blaze"),)
     drafted = [
-        {"trigger": "passive", "introducedIn": [("Generation", f"generation-{number}")]}
+        {"trigger": "passive", "validIn": [("Generation", f"generation-{number}")]}
         for number in ("v", "iv")
     ]
     store_answer(tmp_path, items[0], build_effect_batch(drafted))

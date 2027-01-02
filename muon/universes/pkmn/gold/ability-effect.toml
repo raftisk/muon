@@ -3,7 +3,7 @@
 # An `alternative` is the record with some fields replaced, and it is right too.
 # `has_unmodelled` marks a text with a fact that no record can state.
 # `scope_fields` are scored apart from the rest of a record.
-scope_fields = ["introducedIn", "lastValidIn"]
+scope_fields = ["validIn", "inVersionGroup"]
 
 [[owner]]
 id = "blaze"
@@ -15,8 +15,7 @@ powerMultiplier = 1.5
 hpBelowThreshold = 0.3333
 trigger = "on_attack"
 requires = [{ id = "fire", role = "move" }]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iv"
+validIn = ["generation-iii", "generation-iv"]
 
 # The boosted move is the target of a power multiplier, so naming it adds nothing.
 [[owner.record.alternative]]
@@ -30,7 +29,7 @@ hpBelowThreshold = 0.3333
 trigger = "on_attack"
 target = "self"
 requires = [{ id = "fire", role = "move" }]
-introducedIn = "generation-v"
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "intimidate"
@@ -42,6 +41,8 @@ statStages = -1
 affectsStat = ["attack"]
 target = "foe"
 trigger = "switch_in"
+condition = "Only adjacent opponents."
+optional = ["condition"]
 hasException = [
     { id = "clear-body", role = "foe" },
     { id = "hyper-cutter", role = "foe" },
@@ -53,7 +54,7 @@ hasException = [
     { id = "scrappy", role = "foe" },
     { id = "substitute", class = "VolatileCondition", role = "foe" },
 ]
-introducedIn = "generation-iii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 # Guard Dog raises the stat instead, so listing it is right too.
 [[owner.record.alternative]]
@@ -70,22 +71,81 @@ hasException = [
     { id = "guard-dog", role = "foe" },
 ]
 
+# Gaining the ability sets it off from Generation IV on, with no entry into battle.
+[[owner.record]]
+class = "AbilityEffect"
+statStages = -1
+affectsStat = ["attack"]
+target = "foe"
+condition = "When a Pokémon gains the ability."
+optional = ["condition"]
+hasException = [
+    { id = "clear-body", role = "foe" },
+    { id = "hyper-cutter", role = "foe" },
+    { id = "white-smoke", role = "foe" },
+    { id = "full-metal-body", role = "foe" },
+    { id = "oblivious", role = "foe" },
+    { id = "own-tempo", role = "foe" },
+    { id = "inner-focus", role = "foe" },
+    { id = "scrappy", role = "foe" },
+    { id = "substitute", class = "VolatileCondition", role = "foe" },
+]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# Guard Dog raises the stat instead, so listing it is right too.
+[[owner.record.alternative]]
+hasException = [
+    { id = "clear-body", role = "foe" },
+    { id = "hyper-cutter", role = "foe" },
+    { id = "white-smoke", role = "foe" },
+    { id = "full-metal-body", role = "foe" },
+    { id = "oblivious", role = "foe" },
+    { id = "own-tempo", role = "foe" },
+    { id = "inner-focus", role = "foe" },
+    { id = "scrappy", role = "foe" },
+    { id = "substitute", class = "VolatileCondition", role = "foe" },
+    { id = "guard-dog", role = "foe" },
+]
+
+# A Pokémon with Guard Dog has its stat raised, which is another outcome.
+[[owner.record]]
+class = "AbilityEffect"
+statStages = 1
+affectsStat = ["attack"]
+target = "foe"
+trigger = "switch_in"
+requires = [{ id = "guard-dog", role = "foe" }]
+condition = "Only adjacent opponents."
+optional = ["condition"]
+validIn = ["generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+hasException = [{ id = "substitute", class = "VolatileCondition", role = "foe" }]
+
 [[owner.record]]
 class = "AbilityEffect"
 isOverworld = true
 overworldEffect = "Prevents wild encounters with weaker Pokémon at a 50% chance."
-introducedIn = "generation-iii"
-lastValidIn = "generation-vii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii"]
 
 [[owner]]
 id = "volt-absorb"
-note = "The text carries the rule that only damaging moves are absorbed in Generation III."
+note = "Generation III absorbs only damaging moves, and from IV status moves too."
 
 [[owner.record]]
 class = "AbilityEffect"
 immuneTo = ["electric"]
 trigger = "passive"
-introducedIn = "generation-iii"
+condition = "Only damaging moves."
+validIn = ["generation-iii"]
+
+[[owner.record]]
+class = "AbilityEffect"
+immuneTo = ["electric"]
+trigger = "passive"
+condition = "Also from status moves."
+optional = ["condition"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -95,7 +155,20 @@ restoresStat = ["hp"]
 target = "self"
 trigger = "on_hit"
 requires = [{ id = "electric", role = "move" }]
-introducedIn = "generation-iii"
+condition = "Only damaging moves."
+validIn = ["generation-iii"]
+
+[[owner.record]]
+class = "AbilityEffect"
+hpChange = 0.25
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+trigger = "on_hit"
+requires = [{ id = "electric", role = "move" }]
+condition = "Also from status moves."
+optional = ["condition"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "hustle"
@@ -108,7 +181,7 @@ affectsStat = ["attack"]
 trigger = "on_attack"
 target = "self"
 requires = [{ id = "physical", role = "move" }]
-introducedIn = "generation-iii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 # Only physical moves use Attack, so an effect with no filter says the same.
 [[owner.record.alternative]]
@@ -132,7 +205,23 @@ trigger = "on_attack"
 target = "self"
 requires = [{ id = "physical", role = "move" }]
 hasException = [{ id = "ohko", role = "move" }]
-introducedIn = "generation-iii"
+condition = "Special and one-hit knockout moves are not affected."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+trigger = "passive"
+
+# Generation III lowers the accuracy of some status moves too.
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 0.8
+affectsStat = ["accuracy"]
+trigger = "on_attack"
+target = "self"
+requires = [{ id = "status", role = "move" }]
+condition = "Only status moves of the types whose moves are physical."
+validIn = ["generation-iii"]
 
 [[owner.record.alternative]]
 trigger = "passive"
@@ -141,19 +230,29 @@ trigger = "passive"
 class = "AbilityEffect"
 isOverworld = true
 overworldEffect = "Forces wild Pokémon to the top of their level range at a 50% chance."
-introducedIn = "generation-iii"
-lastValidIn = "generation-viii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii"]
 
 [[owner]]
 id = "technician"
-note = "No term holds a move power limit, so the limit is in `condition`."
+note = "No term holds a move power limit. Generation V changes which power counts."
 
 [[owner.record]]
 class = "AbilityEffect"
 powerMultiplier = 1.5
 trigger = "on_attack"
-condition = "The move's power is 60 or less."
-introducedIn = "generation-iv"
+condition = "The move's power is 60 or less after base power modifiers."
+hasException = [{ id = "struggle", role = "move" }, { id = "beat-up", role = "move" }]
+validIn = ["generation-iv"]
+
+[[owner.record.alternative]]
+target = "move"
+
+[[owner.record]]
+class = "AbilityEffect"
+powerMultiplier = 1.5
+trigger = "on_attack"
+condition = "The move's power is 60 or less before base power modifiers."
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record.alternative]]
 target = "move"
@@ -169,8 +268,7 @@ powerMultiplier = 1.3
 trigger = "on_attack"
 target = "move"
 requires = [{ id = "normal", role = "move" }]
-introducedIn = "generation-vi"
-lastValidIn = "generation-vi"
+validIn = ["generation-vi"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -179,7 +277,7 @@ powerMultiplier = 1.2
 trigger = "on_attack"
 target = "move"
 requires = [{ id = "normal", role = "move" }]
-introducedIn = "generation-vii"
+validIn = ["generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "drizzle"
@@ -189,8 +287,7 @@ note = "The rain lasts the whole battle up to Generation V, which is no number o
 class = "AbilityEffect"
 setsField = ["rain"]
 trigger = "switch_in"
-introducedIn = "generation-iii"
-lastValidIn = "generation-v"
+validIn = ["generation-iii", "generation-iv", "generation-v"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -202,7 +299,7 @@ hasException = [
     { id = "extremely-harsh-sunlight", role = "field" },
     { id = "strong-winds", role = "field" },
 ]
-introducedIn = "generation-vi"
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "trace"
@@ -213,7 +310,29 @@ class = "AbilityEffect"
 action = "copy_ability"
 target = "self"
 trigger = "switch_in"
-introducedIn = "generation-iii"
+condition = "The opponent is chosen at random among the adjacent ones."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+action = "copy_ability"
+target = "self"
+condition = "When a Pokémon gains the ability."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# Generation V copies only on entry, so this statement has a gap.
+[[owner.record]]
+class = "AbilityEffect"
+action = "copy_ability"
+target = "self"
+condition = "While in battle, once an adjacent opponent has an ability that can be copied."
+optional = ["condition"]
+validIn = ["generation-iv", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+trigger = "passive"
 
 [[owner]]
 id = "illusion"
@@ -231,7 +350,7 @@ affectsStat = ["attack", "special-attack"]
 trigger = "on_hit"
 target = "foe"
 requires = [{ id = "fire", role = "move" }, { id = "ice", role = "move" }]
-introducedIn = "generation-iii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record.alternative]]
 trigger = "passive"
@@ -244,7 +363,7 @@ note = "Taking no damage from a sandstorm is immunity to it. Emerald brings the 
 class = "AbilityEffect"
 immuneTo = ["sandstorm"]
 trigger = "passive"
-introducedIn = "generation-iii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -253,7 +372,7 @@ affectsStat = ["accuracy"]
 trigger = "passive"
 target = "foe"
 requires = [{ id = "sandstorm", class = "Weather", role = "field" }]
-introducedIn = "generation-iii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record.alternative]]
 trigger = "on_hit"
@@ -262,29 +381,18 @@ trigger = "on_hit"
 class = "AbilityEffect"
 isOverworld = true
 overworldEffect = "Halves the chance of wild encounters in a sandstorm."
-introducedIn = "generation-iii"
-lastValidIn = "generation-vii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii"]
 
 [[owner]]
 id = "natural-cure"
-note = "The cure at the end of a battle is the effect outside of battle."
+note = "The cure as a battle ends is skipped."
 
 [[owner.record]]
 class = "AbilityEffect"
 curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep"]
 trigger = "switch_out"
 target = "self"
-introducedIn = "generation-iii"
-
-[[owner.record.alternative]]
-curesCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", "frostbite", { id = "drowsy", class = "StatusCondition" }]
-
-[[owner.record]]
-class = "AbilityEffect"
-isOverworld = true
-overworldEffect = "Cures status conditions at the end of a battle."
-introducedIn = "generation-iv"
-lastValidIn = "generation-vii"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "moxie"
@@ -296,7 +404,9 @@ statStages = 1
 affectsStat = ["attack"]
 trigger = "on_knock_out"
 target = "self"
-introducedIn = "generation-v"
+condition = "The move is damaging."
+optional = ["condition"]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "unseen-fist"
@@ -308,7 +418,9 @@ isProtectable = false
 trigger = "on_attack"
 requires = [{ id = "contact", role = "move" }]
 hasException = [{ id = "punching-glove", role = "self" }]
-introducedIn = "generation-viii"
+condition = "Max Guard still blocks the move."
+optional = ["condition"]
+validIn = ["generation-viii", "generation-ix"]
 
 [[owner]]
 id = "poison-heal"
@@ -323,13 +435,13 @@ trigger = "end_of_turn"
 target = "self"
 requires = [{ id = "poison", class = "StatusCondition", role = "self" }, { id = "badly-poisoned", role = "self" }]
 hasException = [{ id = "healing-prevented", role = "self" }]
-introducedIn = "generation-iv"
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 # The 5 owners below test `requires`, `hasException`, `action` and the HP limits on texts
 # that shaped no note. Their errors are reported and never change a note.
 [[owner]]
 id = "levitate"
-note = "Ungrounded is what keeps hazards and terrain off the holder."
+note = "Ungrounded keeps entry hazards and terrain off the holder, which are records too."
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -342,11 +454,71 @@ hasException = [
     { id = "landed", role = "self" },
     { id = "thousand-arrows", role = "move" },
 ]
-introducedIn = "generation-iii"
+condition = "Only damaging moves."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
-# The text says the hazards leave the holder unaffected, so listing them is right too.
+# A holder that was hit is the landed condition, which `condition` may state instead.
 [[owner.record.alternative]]
-immuneTo = ["ground", "spikes", "toxic-spikes", "sticky-web"]
+condition = "Lost after a hit by Smack Down or Thousand Arrows."
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+    { id = "thousand-arrows", role = "move" },
+]
+
+# The text says the hazards leave the holder unaffected, so 1 record may hold them too.
+[[owner.record.alternative]]
+immuneTo = ["ground", "spikes", "toxic-spikes", "sticky-web", "electric-terrain", "grassy-terrain", "misty-terrain", "psychic-terrain"]
+
+[[owner.record]]
+class = "AbilityEffect"
+immuneTo = ["spikes", "toxic-spikes", "sticky-web", "electric-terrain", "grassy-terrain", "misty-terrain", "psychic-terrain"]
+trigger = "passive"
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+    { id = "landed", role = "self" },
+]
+condition = "Also lost after a hit by Smack Down or Thousand Arrows."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# A holder that was hit is the landed condition, which `condition` may state instead.
+[[owner.record.alternative]]
+condition = "Lost after a hit by Smack Down or Thousand Arrows."
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+]
+
+[[owner.record]]
+class = "AbilityEffect"
+action = "block_moves"
+target = "self"
+trigger = "passive"
+requires = [{ id = "rototiller", role = "move" }]
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+    { id = "landed", role = "self" },
+]
+condition = "Also lost after a hit by Smack Down or Thousand Arrows."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# A holder that was hit is the landed condition, which `condition` may state instead.
+[[owner.record.alternative]]
+condition = "Lost after a hit by Smack Down or Thousand Arrows."
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -359,7 +531,18 @@ hasException = [
     { id = "ingrained", role = "self" },
     { id = "landed", role = "self" },
 ]
-introducedIn = "generation-iii"
+condition = "Also lost after a hit by Smack Down or Thousand Arrows."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+# A holder that was hit is the landed condition, which `condition` may state instead.
+[[owner.record.alternative]]
+condition = "Lost after a hit by Smack Down or Thousand Arrows."
+hasException = [
+    { id = "gravity", class = "FieldEffect", role = "field" },
+    { id = "iron-ball", role = "self" },
+    { id = "ingrained", role = "self" },
+]
 
 [[owner]]
 id = "poison-point"
@@ -376,8 +559,7 @@ hasException = [
     { id = "poison", class = "Type", role = "foe" },
     { id = "steel", role = "foe" },
 ]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iii"
+validIn = ["generation-iii"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -390,7 +572,7 @@ hasException = [
     { id = "poison", class = "Type", role = "foe" },
     { id = "steel", role = "foe" },
 ]
-introducedIn = "generation-iv"
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "plus"
@@ -403,8 +585,9 @@ affectsStat = ["special-attack"]
 target = "self"
 trigger = "passive"
 requires = [{ id = "minus", role = "ally" }]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iv"
+condition = "In a Double Battle."
+optional = ["condition"]
+validIn = ["generation-iii", "generation-iv"]
 
 # Both texts say the holder enters battle, so `switch_in` is right too.
 [[owner.record.alternative]]
@@ -417,11 +600,31 @@ affectsStat = ["special-attack"]
 target = "self"
 trigger = "passive"
 requires = [{ id = "plus", role = "ally" }, { id = "minus", role = "ally" }]
-introducedIn = "generation-v"
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 # Both texts say the holder enters battle, so `switch_in` is right too.
 [[owner.record.alternative]]
 trigger = "switch_in"
+
+[[owner.record]]
+class = "AbilityEffect"
+statStages = 1
+affectsStat = ["defense", "special-defense"]
+target = "self"
+requires = [{ id = "magnetic-flux", role = "move" }]
+condition = "An ally uses the move."
+optional = ["condition"]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+statStages = 1
+affectsStat = ["attack", "special-attack"]
+target = "self"
+requires = [{ id = "gear-up", role = "move" }]
+condition = "An ally uses the move."
+optional = ["condition"]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "steadfast"
@@ -434,7 +637,7 @@ affectsStat = ["speed"]
 target = "self"
 trigger = "on_condition_gained"
 requires = [{ id = "flinch", role = "self" }]
-introducedIn = "generation-iv"
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "multiscale"
@@ -445,7 +648,103 @@ class = "AbilityEffect"
 damageMultiplier = 0.5
 trigger = "on_hit"
 hpAboveThreshold = 1.0
-introducedIn = "generation-v"
+condition = "Moves that deal direct damage are not reduced."
+optional = ["condition"]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner.record.alternative]]
 trigger = "passive"
+
+[[owner]]
+id = "flower-veil"
+note = "The Grass limit holds for the holder and for each ally, so each receiver has its own record."
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "speed", "accuracy", "evasion"]
+trigger = "passive"
+requires = [{ id = "grass", role = "self" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksStatDrop = ["attack", "defense", "special-attack", "special-defense", "speed", "accuracy", "evasion"]
+trigger = "passive"
+requires = [{ id = "grass", role = "ally" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", { id = "drowsy", class = "VolatileCondition" }]
+trigger = "passive"
+requires = [{ id = "grass", role = "self" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+hasException = [{ id = "rest", role = "move" }, { id = "flame-orb", role = "self" }, { id = "toxic-orb", role = "self" }]
+
+[[owner.record.alternative]]
+hasException = []
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["burn", "freeze", "paralysis", "poison", "badly-poisoned", "sleep", { id = "drowsy", class = "VolatileCondition" }]
+trigger = "passive"
+requires = [{ id = "grass", role = "ally" }]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+condition = "The limit on what the ability prevents."
+optional = ["condition"]
+hasException = [{ id = "rest", role = "move" }, { id = "flame-orb", role = "ally" }, { id = "toxic-orb", role = "ally" }]
+
+[[owner.record.alternative]]
+hasException = []
+
+[[owner]]
+id = "own-tempo"
+note = "Blocking Intimidate fits no field. The Rockruff rules are about breeding and Evolution."
+has_unmodelled = true
+
+[[owner.record]]
+class = "AbilityEffect"
+blocksCondition = ["confused"]
+trigger = "passive"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record]]
+class = "AbilityEffect"
+curesCondition = ["confused"]
+target = "self"
+trigger = "on_condition_gained"
+validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
+[[owner.record.alternative]]
+trigger = "passive"
+
+[[owner]]
+id = "overgrow"
+note = "Generations III and IV raise the move's power. From V a stat is raised, at the same HP limit."
+
+[[owner.record]]
+class = "AbilityEffect"
+powerMultiplier = 1.5
+hpBelowThreshold = 0.3333
+trigger = "on_attack"
+requires = [{ id = "grass", role = "move" }]
+validIn = ["generation-iii", "generation-iv"]
+
+[[owner.record.alternative]]
+target = "move"
+
+[[owner.record]]
+class = "AbilityEffect"
+statMultiplier = 1.5
+affectsStat = ["attack", "special-attack"]
+hpBelowThreshold = 0.3333
+trigger = "on_attack"
+target = "self"
+requires = [{ id = "grass", role = "move" }]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]

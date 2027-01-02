@@ -3,13 +3,13 @@
 Map: `prepare_job` resolves a job against the ontology. `run_direct` and `run_batch` call
 the model and end each input in `finish_item`. Both collect a pending batch first, and both
 end in `finish_run`, which scores the folder against the gold set and writes the run report.
-`plan_job` hands the stored batches to the planner and calls no model.
+`planning.py` plans the stored answers.
 """
 
 import asyncio
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -27,7 +27,6 @@ from openai.types.chat.completion_create_params import CompletionCreateParamsNon
 from pydantic import BaseModel, ValidationError
 
 from muon.config import ExtractionSettings
-from muon.ingestion.changes import RunScope
 from muon.ingestion.llm_extraction.draft import (
     PROPOSALS_FIELD,
     build_draft_model,
@@ -36,8 +35,6 @@ from muon.ingestion.llm_extraction.draft import (
 from muon.ingestion.llm_extraction.gold import GoldScore, GoldSet, score_gold
 from muon.ingestion.llm_extraction.job import InputItem, Job, check_job, compute_input_hash
 from muon.ingestion.llm_extraction.mapper import (
-    RECORD_STATES,
-    REPLACING_STATES,
     ExtractionState,
     MapTools,
     ShapeChecker,
@@ -80,9 +77,8 @@ from muon.ingestion.llm_extraction.store import (
     write_artifact,
     write_pending,
 )
-from muon.ingestion.plan import PlanContext, PlanHeader, plan_run
+from muon.ingestion.llm_extraction.versions import VersionIndex, read_version_index
 from muon.ingestion.policy import check_policy
-from muon.ingestion.state import EXTRACTION_PREFIX, Contribution, Unit
 from muon.llm.batch import (
     DEFAULT_POLL_INTERVAL_SECONDS,
     BatchOutput,
@@ -111,6 +107,8 @@ class ProgressSink(Protocol):
 
     def advance(self, key: str, state: ExtractionState) -> None: ...
 
+    def announce(self, message: str) -> None: ...
+
 
 @dataclass(frozen=True)
 class PreparedJob:
@@ -123,6 +121,7 @@ class PreparedJob:
     draft_model: type[BaseModel]
     schema: Mapping[str, Any]
     checker: ShapeChecker
+    versions: VersionIndex
 
     @property
     def prompt_label(self) -> str:
@@ -199,7 +198,15 @@ def prepare_job(job: Job, sources: SliceSources, manifest: UniverseManifest) -> 
         draft_model=draft_model,
         schema=schema,
         checker=build_shape_checker(sources, manifest, job.policy.owned_classes),
+        versions=read_version_index(sources.abox),
     )
+
+
+def check_item_keys(job: Job, item_keys: Sequence[str]) -> None:
+    """Raise `RunError` for a key the job does not have."""
+    unknown = sorted(set(item_keys) - {item.key for item in job.load_items()})
+    if unknown:
+        raise RunError(f"Job {job.name!r} has no input with key {', '.join(unknown)}")
 
 
 def select_items(
@@ -209,13 +216,10 @@ def select_items(
 
     Raises `RunError` for a key the job does not have.
     """
-    items = prepared.job.load_items()
-    unknown = sorted(set(item_keys) - {item.key for item in items})
-    if unknown:
-        raise RunError(f"Job {prepared.job.name!r} has no input with key {', '.join(unknown)}")
+    check_item_keys(prepared.job, item_keys)
     return tuple(
         item
-        for item in items
+        for item in prepared.job.load_items()
         if (not item_keys or item.key in item_keys)
         and not should_skip(read_artifact(folder, item.key), compute_input_hash(item))
     )
@@ -294,7 +298,8 @@ def read_answer(
     extracted_by = format_extracted_by(
         job.name, context.prepared.prompt_label, context.settings.model_label
     )
-    tools = MapTools(context.prepared.slice_, job, context.prepared.checker, extracted_by)
+    prepared = context.prepared
+    tools = MapTools(prepared.slice_, job, prepared.checker, extracted_by, prepared.versions)
     mapped = map_draft(draft, item, tools)
     state = decide_state(mapped, len(getattr(draft, PROPOSALS_FIELD)))
     batch = job.build_batch(item, mapped)
@@ -316,9 +321,9 @@ async def run_direct(
 ) -> RunOutcome:
     """Call the model once per input, at most `concurrency` at a time."""
     collected, items = await collect_pending(context, items, poll_interval)
-    for item in items:
+    if items:
         # A template error raises here, outside the task group that would wrap it.
-        build_messages(context.prepared.slice_text, item)
+        announce_estimate(context, items)
     context.progress.start(len(items))
     limit = asyncio.Semaphore(context.settings.concurrency)
 
@@ -372,15 +377,17 @@ def describe_parse_failure(
     return CallFailure(f"invalid draft: {error}")
 
 
-def estimate_run(
-    prepared: PreparedJob,
-    items: Sequence[InputItem],
-    artifacts: Sequence[Artifact],
-) -> Estimate:
-    """Estimate a run from the request text and the stored answers of the job.
+def announce_estimate(context: RunContext, items: Sequence[InputItem]) -> None:
+    context.progress.announce(format_estimate(estimate_run(context, items)))
+
+
+def estimate_run(context: RunContext, items: Sequence[InputItem]) -> Estimate:
+    """Estimate the calls from the request text and the stored answers of the job.
 
     The cost is the mean of the stored costs, and `None` when no answer has one.
     """
+    prepared = context.prepared
+    artifacts = read_artifacts(context.folder)
     schema_length = len(json.dumps(prepared.schema))
     characters = sum(
         schema_length
@@ -414,16 +421,13 @@ def format_estimate(estimate: Estimate) -> str:
 async def run_batch(
     context: RunContext,
     items: Sequence[InputItem],
-    confirm: Callable[[str], bool],
     poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS,
 ) -> RunOutcome:
-    """Submit the inputs as 1 batch after `confirm` accepts the estimate, and collect it."""
+    """Submit the inputs as 1 batch and collect it."""
     collected, items = await collect_pending(context, items, poll_interval)
     if not items:
         return finish_run(context, collected)
-    estimate = estimate_run(context.prepared, items, read_artifacts(context.folder))
-    if not confirm(format_estimate(estimate)):
-        return finish_run(context, collected)
+    announce_estimate(context, items)
     pending = await submit_items(context, items)
     answered = await collect_batch(context, pending, poll_interval)
     return finish_run(context, [*collected, *answered])
@@ -538,6 +542,7 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
     score, evaluation_path = evaluate_folder(context)
     if not artifacts:
         return RunOutcome(summary, None, score, evaluation_path)
+    versions = context.prepared.job.versions
     report = RunReportInput(
         universe=context.prepared.job.universe,
         job=context.prepared.job.name,
@@ -549,6 +554,8 @@ def finish_run(context: RunContext, artifacts: Sequence[Artifact]) -> RunOutcome
         summary=summary,
         folder=count_folder(context.prepared, context.folder),
         score=score,
+        version_field=None if versions is None else versions.field,
+        detail_fields=context.prepared.job.detail_fields,
     )
     report_path = write_run_report(context.folder, report)
     return RunOutcome(summary, report_path, score, evaluation_path)
@@ -568,32 +575,3 @@ def evaluate_folder(context: RunContext) -> tuple[GoldScore | None, Path | None]
         score=score,
     )
     return score, write_evaluation(context.folder, report)
-
-
-async def plan_job(
-    prepared: PreparedJob, folder: Path, plan_context: PlanContext, item_keys: Sequence[str]
-) -> tuple[PlanHeader | None, tuple[str, ...]]:
-    """Plan the stored batches, 1 unit per artifact in key order.
-
-    An artifact in 1 of `REPLACING_STATES` replaces what the job wrote for its key before,
-    also when it holds no record. Returns the plan, or `None` when there is no such
-    artifact, and the keys of `item_keys` with no artifact.
-    """
-    job = prepared.job
-    artifacts = read_artifacts(folder)
-    missing = tuple(sorted(set(item_keys) - {artifact.key for artifact in artifacts}))
-    finished = [
-        artifact
-        for artifact in artifacts
-        if artifact.state in REPLACING_STATES and (not item_keys or artifact.key in item_keys)
-    ]
-    if not finished:
-        return None, missing
-    producer = f"{EXTRACTION_PREFIX}{job.name}"
-    contributions = [
-        Contribution(Unit(producer, artifact.key), (artifact.batch,), job.policy)
-        for artifact in finished
-        if artifact.state in RECORD_STATES and artifact.batch is not None
-    ]
-    scope = RunScope(producer, frozenset(artifact.key for artifact in finished))
-    return await plan_run(plan_context, contributions, scope), missing

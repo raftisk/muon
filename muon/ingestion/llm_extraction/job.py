@@ -31,7 +31,8 @@ class EdgeSlice(JobModel):
     property_iri: str
     edge_properties: tuple[str, ...] = ()
     property_values: Mapping[str, tuple[str, ...]] = {}
-    # A target that names no node loses its link, and the record stays.
+    # A target that names no node, or is listed twice with different values, loses its link and
+    # the record stays.
     can_skip_unknown: bool = False
 
 
@@ -96,6 +97,8 @@ class ResolvedRecord(JobModel):
     properties: Mapping[str, PropertyValue]
     links: tuple[ResolvedLink, ...]
     quote: str
+    # The description of the model, on 1 line. Empty when it gave no usable one.
+    name: str
 
 
 class MappedRecord(JobModel):
@@ -131,11 +134,12 @@ class ReferenceIndex(Protocol):
         ...
 
 
-class VersionRange(JobModel):
-    """The 2 edges that hold the first and the last version a record applies in."""
+class VersionTerms(JobModel):
+    """`field` is the edge to each version a record holds in. `since` is the edge of the
+    subject to its first version."""
 
-    first: str
-    last: str
+    field: str
+    since: str
 
 
 class Job(Protocol):
@@ -154,8 +158,13 @@ class Job(Protocol):
     def policy(self) -> WritePolicy: ...
 
     @property
-    def version_range(self) -> VersionRange | None:
-        """Return the version edges, or `None` when no record has a range to join."""
+    def versions(self) -> VersionTerms | None:
+        """Return the version terms, or `None` when no record states its versions."""
+        ...
+
+    @property
+    def detail_fields(self) -> tuple[str, ...]:
+        """Return the IRIs of the fields that only detail a fact."""
         ...
 
     @property

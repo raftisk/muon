@@ -6,16 +6,26 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
+from muon.config import DEFAULT_ONTOLOGY_DIR, DEFAULT_UNIVERSES_DIR
 from muon.ingestion.batch import NodeRecord, NodeRef
+from muon.ingestion.llm_extraction.configured import ConfiguredJob
 from muon.ingestion.llm_extraction.job import (
+    ClassSlice,
+    EdgeSlice,
     InputItem,
     MapNote,
     MappedDraft,
+    MappedRecord,
+    ResolvedRecord,
+    SliceSpec,
     SubjectFact,
-    VersionRange,
+    VersionTerms,
 )
 from muon.ingestion.llm_extraction.mapper import (
     EXTRACTED_BY,
+    KEPT_ONCE_CAUSE,
+    MAX_DESCRIPTION_LENGTH,
+    DroppedRecordError,
     ExtractionState,
     MapTools,
     RecordMapper,
@@ -23,7 +33,10 @@ from muon.ingestion.llm_extraction.mapper import (
     format_extracted_by,
     map_draft,
 )
-from muon.ingestion.llm_extraction.run import PreparedJob
+from muon.ingestion.llm_extraction.run import PreparedJob, prepare_job
+from muon.ingestion.llm_extraction.slice import load_slice_sources
+from muon.ingestion.policy import WritePolicy
+from muon.plugins import read_manifest
 from tests.unit.ingestion.llm_extraction.feebas_job import (
     BERRY,
     FROM_SPECIES,
@@ -35,6 +48,7 @@ from tests.unit.ingestion.llm_extraction.feebas_job import (
     TO_SPECIES,
     FeebasJob,
     build_stub,
+    build_text_item,
 )
 from tests.unit.ingestion.llm_extraction.run_fakes import prepare_feebas
 from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
@@ -61,7 +75,7 @@ def run_mapper(
 ) -> MappedDraft:
     draft = draft_model.model_validate_json(json.dumps(answer))
     job = job or FeebasJob()
-    tools = MapTools(prepared.slice_, job, prepared.checker, STAMP)
+    tools = MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
     return map_draft(draft, item or job.items[0], tools)
 
 
@@ -259,41 +273,6 @@ def test_a_record_that_breaks_a_shape_is_dropped_and_the_next_is_kept(
     assert "before it starts" in note.cause
 
 
-def test_equal_facts_with_touching_generations_give_1_record(
-    draft_model: type[BaseModel], prepared: PreparedJob
-) -> None:
-    answer = build_two_methods("Prism Scale")
-    first, second = answer["Evolution"]
-    answer["Evolution"] = [first, {**copy.deepcopy(first), "introducedIn": second["introducedIn"]}]
-    answer["Evolution"][0]["lastValidIn"] = "generation-v"
-    job = FeebasJob()
-    job.version_range = VersionRange(first=INTRODUCED_IN, last=PKMN + "lastValidIn")
-
-    split = run_mapper(draft_model, prepared, answer)
-    joined = run_mapper(draft_model, prepared, answer, job=job)
-
-    assert len(split.records) == 2
-    (record,) = joined.records
-    ends = {edge.property_iri: edge.end.id for edge in record.edges}
-    assert ends[INTRODUCED_IN] == "generation-v"
-    assert PKMN + "lastValidIn" not in ends
-    assert joined.notes == ()
-
-
-def test_a_choice_with_a_class_maps_to_that_node_only(
-    draft_model: type[BaseModel], prepared: PreparedJob
-) -> None:
-    answer = copy.deepcopy(WORKED_EXAMPLE)
-    answer["Evolution"][0]["requires"] = [
-        {"target": {"abox_id": "StatusCondition:poison"}, "role": "self"}
-    ]
-
-    mapped = run_mapper(draft_model, prepared, answer)
-
-    ends = [edge.end for edge in mapped.records[0].edges if edge.property_iri == REQUIRES]
-    assert ends == [NodeRef(class_iri=PKMN + "StatusCondition", id="poison")]
-
-
 @pytest.mark.parametrize(
     ("target", "class_name"), [({"name": "Psychic"}, "Move"), ({"abox_id": "psychic"}, "Type")]
 )
@@ -305,7 +284,9 @@ def test_a_name_and_a_choice_of_the_same_word_give_their_own_node(
     draft = draft_model.model_validate_json(json.dumps(answer))
     job = FeebasJob()
     job.reference_index.nodes += (build_stub(PKMN + "Move", "Psychic"),)
-    mapper = RecordMapper(job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP))
+    mapper = RecordMapper(
+        job.items[0], MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
+    )
 
     record, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.Evolution[0])
 
@@ -346,3 +327,326 @@ def test_a_target_with_no_single_node_leaves_its_link_out(
     assert note.cause.startswith(cause)
     assert note.cause.endswith(", link left out")
     assert decide_state(mapped, 0) is ExtractionState.PARTIAL
+
+
+def set_names(*names: str) -> dict[str, Any]:
+    answer = build_two_methods("Prism Scale")
+    for record, name in zip(answer["Evolution"], names, strict=True):
+        record["description"] = name
+    return answer
+
+
+def test_a_node_is_named_by_the_subject_and_the_name_of_the_record(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = "  evolves\n when   traded "
+
+    (record,) = run_mapper(draft_model, prepared, answer).records
+
+    assert record.node.name == "Feebas: evolves when traded"
+
+
+def test_another_name_keeps_the_id(draft_model: type[BaseModel], prepared: PreparedJob) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = "another name"
+
+    first, second = (
+        run_mapper(draft_model, prepared, each).records[0] for each in (WORKED_EXAMPLE, answer)
+    )
+
+    assert first.node.id == second.node.id
+    assert first.node.name != second.node.name
+
+
+@pytest.mark.parametrize(
+    ("name", "cause"),
+    [
+        ("  ", "the record has no description"),
+        ("x" * (MAX_DESCRIPTION_LENGTH + 1), "the description has 121 characters"),
+    ],
+    ids=["empty", "too-long"],
+)
+def test_an_unusable_name_keeps_the_record_under_its_id(
+    draft_model: type[BaseModel], prepared: PreparedJob, name: str, cause: str
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["description"] = name
+
+    mapped = run_mapper(draft_model, prepared, answer)
+
+    (record,) = mapped.records
+    assert record.node.name == f"Feebas: {record.node.id}"
+    (note,) = mapped.notes
+    assert note.field == "description"
+    assert note.cause.startswith(cause)
+
+
+def test_equal_names_get_the_hash_part_of_their_id(
+    draft_model: type[BaseModel], prepared: PreparedJob
+) -> None:
+    mapped = run_mapper(draft_model, prepared, set_names("same", "same"))
+
+    assert [record.node.name for record in mapped.records] == [
+        "Feebas: same (milotic:gen5)",
+        "Feebas: same (milotic:gen6)",
+    ]
+
+
+def test_different_names_stay(draft_model: type[BaseModel], prepared: PreparedJob) -> None:
+    mapped = run_mapper(draft_model, prepared, set_names("first", "second"))
+
+    assert [record.node.name for record in mapped.records] == ["Feebas: first", "Feebas: second"]
+
+
+@pytest.mark.parametrize("can_skip", [True, False])
+def test_an_identical_link_is_kept_once(
+    draft_model: type[BaseModel], prepared: PreparedJob, can_skip: bool
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] *= 3
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared) if can_skip else prepared, answer)
+
+    (record,) = mapped.records
+    assert [edge.end.id for edge in record.edges if edge.property_iri == REQUIRES] == [
+        "prism-scale"
+    ]
+    (note,) = mapped.notes
+    assert (note.field, note.value, note.cause) == ("requires", "prism-scale", KEPT_ONCE_CAUSE)
+
+
+@pytest.mark.parametrize("can_skip", [True, False])
+def test_a_target_listed_twice_with_different_values(
+    draft_model: type[BaseModel], prepared: PreparedJob, can_skip: bool
+) -> None:
+    answer = copy.deepcopy(WORKED_EXAMPLE)
+    answer["Evolution"][0]["requires"] = [
+        {"target": {"name": "Prism Scale"}, "role": role} for role in ("hold", "self", "foe")
+    ]
+
+    mapped = run_mapper(draft_model, allow_skipping(prepared) if can_skip else prepared, answer)
+
+    roles = [
+        edge.properties["role"]
+        for record in mapped.records
+        for edge in record.edges
+        if edge.property_iri == REQUIRES
+    ]
+    assert roles == (["hold"] if can_skip else [])
+    causes = [note.cause for note in mapped.notes]
+    if can_skip:
+        assert causes == ["the record lists this target twice, link left out"] * 2
+    else:
+        assert causes == ["the record lists this target twice"]
+
+
+ABILITY_EFFECT = PKMN + "AbilityEffect"
+VALID_IN = PKMN + "validIn"
+IN_VERSION_GROUP = PKMN + "inVersionGroup"
+EFFECT_VALUES = ("powerMultiplier", "hpChange", "condition")
+EFFECT_EDGES = (VALID_IN, IN_VERSION_GROUP)
+BLAZE = NodeRef(class_iri=PKMN + "Ability", id="blaze")
+
+
+class EffectJob(FeebasJob):
+    """A job with decimal and version fields, which the evolution class lacks."""
+
+    name = "ability-effect"
+    versions = VersionTerms(field=VALID_IN, since=INTRODUCED_IN)
+    slice_spec = SliceSpec(
+        classes=(
+            ClassSlice(
+                class_iri=ABILITY_EFFECT,
+                datatype_properties=tuple(PKMN + name for name in EFFECT_VALUES),
+                edges=tuple(EdgeSlice(property_iri=iri) for iri in EFFECT_EDGES),
+            ),
+        )
+    )
+    policy = WritePolicy(
+        job="ability-effect",
+        owned_classes=frozenset({ABILITY_EFFECT}),
+        owner_properties=frozenset({*(PKMN + name for name in EFFECT_VALUES), EXTRACTED_BY}),
+        required_owner_properties=frozenset({EXTRACTED_BY}),
+        edge_properties=frozenset(EFFECT_EDGES),
+    )
+    build_id = ConfiguredJob.build_id
+
+
+def prepare_effects() -> PreparedJob:
+    manifest = read_manifest(DEFAULT_UNIVERSES_DIR / "pkmn")
+    sources = load_slice_sources(DEFAULT_ONTOLOGY_DIR, "pkmn")
+    return prepare_job(EffectJob(), sources, manifest)
+
+
+@pytest.fixture(scope="module")
+def effects() -> PreparedJob:
+    return prepare_effects()
+
+
+def build_effect(**values: object) -> dict[str, Any]:
+    return {
+        "quote": "q",
+        "powerMultiplier": "1.5",
+        "hpChange": None,
+        "validIn": [],
+        "inVersionGroup": [],
+        "condition": None,
+        "description": "boosts",
+        **values,
+    }
+
+
+def build_blaze_item(debut: str | None = "generation-iii") -> InputItem:
+    item = build_text_item("blaze", BLAZE, "t")
+    if debut is None:
+        return item
+    generation = NodeRecord(class_iri=PKMN + "Generation", id=debut, name=debut)
+    fact = SubjectFact(property_iri=INTRODUCED_IN, target=generation)
+    return item.model_copy(update={"inherited": (fact,)})
+
+
+def map_effects(
+    effects: PreparedJob, *records: dict[str, Any], item: InputItem | None = None
+) -> MappedDraft:
+    answer = {"AbilityEffect": list(records), "unmodelled": [], "proposals": []}
+    return run_mapper(effects.draft_model, effects, answer, EffectJob(), item or build_blaze_item())
+
+
+def list_ends(record: MappedRecord, property_iri: str) -> list[str]:
+    ends = [edge.end.id for edge in record.edges if edge.property_iri == property_iri]
+    return [end.removeprefix("generation-") for end in ends]
+
+
+def test_a_record_with_no_generation_takes_every_one_since_the_debut(
+    effects: PreparedJob,
+) -> None:
+    mapped = map_effects(effects, build_effect())
+
+    (record,) = mapped.records
+    assert mapped.notes == ()
+    assert list_ends(record, VALID_IN) == ["iii", "iv", "v", "vi", "vii", "viii", "ix"]
+    assert "generation-ix" in {stub.id for stub in mapped.stubs}
+
+
+def test_a_gap_stays_in_1_record(effects: PreparedJob) -> None:
+    generations = ["generation-iii", *(f"generation-{n}" for n in ("v", "vi", "vii"))]
+
+    (record,) = map_effects(effects, build_effect(validIn=generations)).records
+
+    assert list_ends(record, VALID_IN) == ["iii", "v", "vi", "vii"]
+
+
+def test_2_records_of_1_fact_are_joined(effects: PreparedJob) -> None:
+    mapped = map_effects(
+        effects,
+        build_effect(validIn=["generation-v"], description="later", quote="later"),
+        build_effect(validIn=["generation-iii"], description="first", quote="first"),
+    )
+
+    (record,) = mapped.records
+    assert list_ends(record, VALID_IN) == ["iii", "v"]
+    assert (record.node.name, record.quote) == ("Blaze: first", "first")
+
+
+def test_records_that_differ_in_condition_stay(effects: PreparedJob) -> None:
+    mapped = map_effects(
+        effects,
+        build_effect(validIn=["generation-iii"], condition="At dawn."),
+        build_effect(
+            validIn=["generation-v", "generation-vi", "generation-vii"], condition="At noon."
+        ),
+    )
+
+    assert [record.node.name for record in mapped.records] == [
+        "Blaze: boosts (Generation III)",
+        "Blaze: boosts (Generation V to Generation VII)",
+    ]
+
+
+def test_records_with_1_name_and_1_set_of_versions_get_the_hash_too(
+    effects: PreparedJob,
+) -> None:
+    mapped = map_effects(
+        effects, build_effect(condition="At dawn."), build_effect(condition="At noon.")
+    )
+
+    first, second = (record.node for record in mapped.records)
+    assert first.name != second.name
+    for node in (first, second):
+        assert node.name.endswith(f"({node.id.partition(':')[2]})")
+        assert "(Generation III to Generation IX)" in node.name
+
+
+def test_a_game_with_no_generation_takes_the_generation_of_the_game(
+    effects: PreparedJob,
+) -> None:
+    record = build_effect(inVersionGroup=["heartgold-soulsilver"])
+
+    mapped = map_effects(effects, record)
+
+    assert mapped.notes == ()
+    assert list_ends(mapped.records[0], VALID_IN) == ["iv"]
+    assert list_ends(mapped.records[0], IN_VERSION_GROUP) == ["heartgold-soulsilver"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"validIn": []},
+        {"validIn": ["generation-v"], "inVersionGroup": ["heartgold-soulsilver"]},
+    ],
+    ids=["no-debut", "another-generation"],
+)
+def test_wrong_generations_drop_the_record(effects: PreparedJob, values: dict[str, Any]) -> None:
+    mapped = map_effects(effects, build_effect(**values), item=build_blaze_item(None))
+
+    assert mapped.records == ()
+    assert {note.field for note in mapped.notes} == {"G5"}
+
+
+def resolve_effect(**values: str) -> ResolvedRecord:
+    """Return the record of 1 drafted effect, before the shapes see it."""
+    job = EffectJob()
+    prepared = prepare_effects()
+    record = {
+        "quote": "q",
+        "powerMultiplier": None,
+        "hpChange": None,
+        "validIn": ["generation-iii"],
+        "inVersionGroup": [],
+        "condition": None,
+        "description": "boosts",
+        **values,
+    }
+    answer = {"AbilityEffect": [record], "unmodelled": [], "proposals": []}
+    draft = prepared.draft_model.model_validate_json(json.dumps(answer))
+    item = build_text_item("blaze:effect:1", NodeRef(class_iri=PKMN + "Ability", id="blaze"), "t")
+    mapper = RecordMapper(
+        item, MapTools(prepared.slice_, job, prepared.checker, STAMP, prepared.versions)
+    )
+    resolved, _ = mapper.resolve_record(prepared.slice_.classes[0], draft.AbilityEffect[0])
+    return resolved
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "value"),
+    [
+        ("powerMultiplier", "1.3", 1.3),
+        ("hpChange", "1/16", 0.0625),
+        ("hpChange", "\u22121/8", -0.125),
+        ("hpChange", "30%", 0.3),
+        ("hpChange", "1/3", 0.3333),
+    ],
+)
+def test_a_written_number_becomes_a_decimal(field: str, text: str, value: float) -> None:
+    assert resolve_effect(**{field: text}).properties[PKMN + field] == value
+
+
+@pytest.mark.parametrize("text", ["half", "1/0", "1/2 or 1/4"])
+def test_a_value_that_is_no_number_drops_the_record(text: str) -> None:
+    with pytest.raises(DroppedRecordError) as caught:
+        resolve_effect(hpChange=text)
+
+    (note,) = caught.value.notes
+    assert (note.field, note.value) == ("hpChange", text)

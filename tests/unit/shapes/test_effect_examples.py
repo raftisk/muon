@@ -6,7 +6,11 @@ Each example is 1 whole fact, so that a change to 1 rule shows which facts it br
 import pytest
 
 from tests.unit.shapes.edge_fixtures import role_edge
-from tests.unit.shapes.games_fixtures import GENERATION_NODE, IN_FIRST_GENERATION
+from tests.unit.shapes.games_fixtures import (
+    GENERATION_NODE,
+    IN_FIRST_GENERATION,
+    VALID_IN_FIRST_GENERATION,
+)
 from tests.unit.shapes.move_fixtures import build_move
 
 
@@ -28,7 +32,7 @@ def species(local_name: str, dex: int) -> str:
 def effect(effect_class: str, facts: str, local_name: str = "effect") -> str:
     return (
         f'ex:{local_name} a pkmn:{effect_class} ; pkmn:id "{local_name}" ; {facts} ; '
-        f"{IN_FIRST_GENERATION} ."
+        f"{VALID_IN_FIRST_GENERATION} ."
     )
 
 

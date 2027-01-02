@@ -5,9 +5,10 @@ agent's own queries and returns the nodes of its graph slice. `compare_nodes` se
 nodes an answer cites against the gold nodes. `score_answer` turns that comparison and the
 `AskStats` of the answer into the numbers of `QuestionScore`. A node counts as cited when a
 handle names it or when it sits in the rows of an evidence item the answer prints in full.
+A cited node that is not gold counts as its owner, when it has one: `owners.py` finds it.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
@@ -33,7 +34,8 @@ class ScoredNode(ScoredModel):
 
 
 class NodeComparison(ScoredModel):
-    """The nodes an answer cites and the gold nodes, with the nodes only 1 side holds."""
+    """The nodes an answer counts as citing and the gold nodes, with the nodes only 1 side
+    holds."""
 
     cited: tuple[ScoredNode, ...]
     gold: tuple[ScoredNode, ...]
@@ -113,10 +115,27 @@ def collect_cited(result: AskResult) -> dict[NodeKey, ScoredNode]:
     return cited
 
 
-def compare_nodes(result: AskResult, gold: Sequence[ScoredNode]) -> NodeComparison:
-    """Compare the nodes `result` cites with the gold nodes, by key."""
-    cited = collect_cited(result)
+def list_unmatched(result: AskResult, gold: Sequence[ScoredNode]) -> tuple[NodeKey, ...]:
+    """Return the keys that `result` cites and the gold set lacks."""
+    gold_keys = {node.key for node in gold}
+    return tuple(key for key in collect_cited(result) if key not in gold_keys)
+
+
+def compare_nodes(
+    result: AskResult,
+    gold: Sequence[ScoredNode],
+    owners: Mapping[NodeKey, tuple[ScoredNode, ...]] | None = None,
+) -> NodeComparison:
+    """Compare the nodes `result` cites with the gold nodes, by key.
+
+    A cited node that is not gold counts as its `owners`, and as itself when it has none.
+    Each node counts once.
+    """
     gold_nodes = {node.key: node for node in gold}
+    cited: dict[NodeKey, ScoredNode] = {}
+    for key, node in collect_cited(result).items():
+        counted = (node,) if key in gold_nodes else (owners or {}).get(key, (node,))
+        cited.update({each.key: each for each in counted})
     return NodeComparison(
         cited=sort_nodes(cited.values()),
         gold=sort_nodes(gold_nodes.values()),
@@ -126,7 +145,7 @@ def compare_nodes(result: AskResult, gold: Sequence[ScoredNode]) -> NodeComparis
 
 
 def compute_precision(comparison: NodeComparison) -> float:
-    """Return the share of cited nodes that are gold.
+    """Return the share of counted nodes that are gold.
 
     Citing nothing scores 1 against an empty gold set and 0 against a non-empty one.
     """

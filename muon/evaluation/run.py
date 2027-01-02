@@ -5,13 +5,12 @@ returns an `EvalRun` with 1 `RunRecord` per question. `write_run` writes `run.js
 totals and the scores), `answers/<id>.json` (the full record, enough to re-score without a
 model) and `review.md`, the sheet for the review by hand. The command renders the run through
 `muon/console.py`. A provider failure on 1 question becomes an error
-record and the run goes on. A lost graph connection ends the run and keeps the questions
-that finished.
+record and the run goes on. A graph error ends the run and keeps the questions that finished.
 """
 
 import hashlib
 import subprocess
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -34,15 +33,18 @@ from muon.evaluation.eval_scores import (
     QuestionScore,
     ScoredNode,
     compare_nodes,
+    list_unmatched,
     resolve_gold,
     score_answer,
 )
+from muon.evaluation.owners import OwnerLookup, find_owners
 from muon.evaluation.questions import SelectedQuestion
 from muon.files import write_text_atomically
 from muon.generation.generate import PROMPT_PATH as GENERATE_PROMPT_PATH
-from muon.graph import GraphConnectionError
+from muon.graph import GraphError
 from muon.llm.client import ModelCallError
 from muon.plugins import UniverseRegistry
+from muon.retrieval.evidence import NodeKey
 from muon.retrieval.resolve import PROMPT_PATH as RESOLVE_PROMPT_PATH
 from muon.retrieval.retrieve import PROMPT_PATH as RETRIEVE_PROMPT_PATH
 from muon.retrieval.schema import GraphSchema
@@ -70,6 +72,7 @@ type AskFunction = Callable[
     [AskRequest, UniverseRegistry, Settings, AgentRuntime], AsyncIterator[AskEvent]
 ]
 type AskText = Callable[[str], Awaitable[AskResult]]
+type FindOwners = Callable[[Collection[NodeKey]], Awaitable[OwnerLookup]]
 
 
 class RunStatus(StrEnum):
@@ -210,7 +213,10 @@ def build_census(schema: GraphSchema) -> Census:
 
 
 async def ask_record(
-    selected: SelectedQuestion, gold: Sequence[ScoredNode], ask_text: AskText
+    selected: SelectedQuestion,
+    gold: Sequence[ScoredNode],
+    ask_text: AskText,
+    find_node_owners: FindOwners,
 ) -> RunRecord:
     """Ask 1 question and score its answer. A `ModelCallError` becomes an error record."""
     question = selected.question
@@ -229,7 +235,8 @@ async def ask_record(
             comparison=None,
             score=None,
         )
-    comparison = compare_nodes(result, gold)
+    lookup = await find_node_owners(list_unmatched(result, gold))
+    comparison = compare_nodes(result, gold, lookup.owners)
     return RunRecord(
         question_id=question.id,
         set_name=selected.set_name,
@@ -253,7 +260,7 @@ async def run_eval(
     """Run the questions of `request` against the graph and the model of `runtime`.
 
     Every gold query runs before the first model call, and an `EvalError` ends the run
-    there. A lost graph connection ends the loop and is recorded in `EvalRun.stop`.
+    there. A graph error ends the loop and is recorded in `EvalRun.stop`.
     """
     plugin = select_universe(registry, request.prefix)
     scope = await build_scope(runtime.client, plugin, request.settings)
@@ -270,13 +277,16 @@ async def run_eval(
         events = ask_question(ask_request, registry, request.settings, runtime)
         return await collect_answer(events, request.progress)
 
+    async def find_node_owners(keys: Collection[NodeKey]) -> OwnerLookup:
+        return await find_owners(keys, scope, runtime.client)
+
     records: list[RunRecord] = []
     stop: str | None = None
     for selected in request.questions:
         question_id = selected.question.id
         try:
-            record = await ask_record(selected, gold[question_id], ask_text)
-        except GraphConnectionError as error:
+            record = await ask_record(selected, gold[question_id], ask_text, find_node_owners)
+        except GraphError as error:
             stop = f"{question_id}: {error}"
             break
         records.append(record)

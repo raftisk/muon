@@ -1,0 +1,135 @@
+# Questions about what abilities do, for `muon eval pkmn --set effects`.
+#
+# A gold query names the abilities by `id` and no effect node, so it holds before and after
+# the effects are written.
+
+[[question]]
+id = "E01"
+family = "S2"
+question = """Which abilities have a chance to poison, burn, paralyze or put to sleep an \
+attacker because its move made contact?"""
+reference = """4 abilities: Static (paralysis), Flame Body (burn), Poison Point (poison) and \
+Effect Spore (poison, paralysis or sleep). Each has a 30% chance on contact. Spicy Spray and Gulp \
+Missile act on any damaging hit, so contact is not their cause."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['static', 'flame-body', 'poison-point', 'effect-spore']
+RETURN a
+"""
+
+[[question]]
+id = "E02"
+family = "S2"
+question = """Which abilities raise the holder's Attack by 1 stage each time it knocks out a \
+Pokémon?"""
+reference = """3 abilities: Moxie, Chilling Neigh and As One, the last only for Ice Rider Calyrex, \
+where it includes Chilling Neigh. Beast Boost and Eelevate raise the highest stat, which is not \
+always Attack. Battle Bond raises Attack from Generation IX on, but only once per battle."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['moxie', 'chilling-neigh', 'as-one']
+RETURN a
+"""
+
+[[question]]
+id = "E03"
+family = "S2"
+question = "Which abilities make the holder immune to Ground-type moves?"
+reference = """3 abilities: Levitate, Eelevate and Earth Eater. Earth Eater also restores 1/4 of \
+the maximum HP when a Ground-type move hits. Levitate and Eelevate do not stop Thousand Arrows."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['levitate', 'earth-eater', 'eelevate']
+RETURN a
+"""
+
+[[question]]
+id = "E04"
+family = "S2"
+question = "Which abilities change the weather when the holder enters battle?"
+reference = """8 abilities: Drizzle (rain), Drought and Orichalcum Pulse (harsh sunlight), Sand \
+Stream (sandstorm), Snow Warning (hail, and snow from Generation IX on), Primordial Sea (heavy \
+rain), Desolate Land (extremely harsh sunlight) and Delta Stream (strong winds)."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['drizzle', 'drought', 'sand-stream', 'snow-warning', 'orichalcum-pulse',
+  'primordial-sea', 'desolate-land', 'delta-stream']
+RETURN a
+"""
+
+[[question]]
+id = "E05"
+family = "S2"
+question = "Which abilities double the holder's Speed in a certain weather?"
+reference = """4 abilities: Swift Swim (rain), Chlorophyll (harsh sunlight), Sand Rush (sandstorm) \
+and Slush Rush (hail or snow)."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['swift-swim', 'chlorophyll', 'sand-rush', 'slush-rush']
+RETURN a
+"""
+
+[[question]]
+id = "E06"
+family = "S1"
+question = "When does Levitate not protect its holder from Ground-type moves?"
+reference = """Thousand Arrows hits a holder of Levitate. The immunity is also lost during Gravity, \
+while the holder has an Iron Ball or is under the effects of Ingrain, and after Smack Down or \
+Thousand Arrows hit it. A right extra: a Pokémon with Mold Breaker ignores Levitate, so its \
+Ground-type moves hit."""
+gold_query = """
+MATCH (n)
+WHERE (n:Ability AND n.id = 'levitate')
+  OR (n:FieldEffect AND n.id = 'gravity')
+  OR (n:Item AND n.id = 'iron-ball')
+  OR (n:Move AND n.id IN ['thousand-arrows', 'ingrain', 'smack-down'])
+RETURN n
+"""
+
+[[question]]
+id = "E07"
+family = "S1"
+question = """What was Poison Point's chance to poison in Generation III, and what is it now?"""
+reference = "1/3 in Generation III, and 30% now."
+gold_query = """
+MATCH (a:Ability {id: 'poison-point'})
+RETURN a
+"""
+
+[[question]]
+id = "E08"
+family = "S2"
+question = "Which abilities make Pokémon Eggs hatch faster?"
+reference = """3 abilities: Flame Body, Magma Armor and Steam Engine. With 1 of them in the party, \
+Eggs need half the cycles. The effects do not stack with each other."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['flame-body', 'magma-armor', 'steam-engine']
+RETURN a
+"""
+
+[[question]]
+id = "E09"
+family = "S1"
+question = """What was Shed Skin's chance to cure a status condition in Generation IV, and what \
+is it now?"""
+reference = "30% in Generation IV, and 1/3 now."
+gold_query = """
+MATCH (a:Ability {id: 'shed-skin'})
+RETURN a
+"""
+
+[[question]]
+id = "E10"
+family = "S2"
+question = """Which abilities help to find items when a rock is broken with Rock Smash in \
+Pokémon HeartGold and SoulSilver?"""
+reference = """5 abilities, all in HeartGold and SoulSilver only. Keen Eye, Magnet Pull and \
+Suction Cups raise the odds of finding an item by a flat 5%. Serene Grace and Super Luck pick the \
+item below the found one in the list of the game, unless it is the 5% item. Illuminate raises how \
+often a Rock Smash encounter happens, which finds no item."""
+gold_query = """
+MATCH (a:Ability)
+WHERE a.id IN ['keen-eye', 'magnet-pull', 'suction-cups', 'serene-grace', 'super-luck']
+RETURN a
+"""

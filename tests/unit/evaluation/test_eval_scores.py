@@ -1,13 +1,20 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from muon.agent.routing import UniverseScope
-from muon.evaluation.eval_scores import ScoredNode, compare_nodes, resolve_gold, score_answer
+from muon.evaluation.eval_scores import (
+    ScoredNode,
+    compare_nodes,
+    list_unmatched,
+    resolve_gold,
+    score_answer,
+)
 from muon.evaluation.questions import EvalError, EvalQuestion
 from muon.graph import GraphQueryError
+from muon.retrieval.evidence import NodeKey
 from tests.unit.evaluation.fakes import (
     GENERATE_TOKENS,
     RETRIEVE_TOKENS,
@@ -15,6 +22,7 @@ from tests.unit.evaluation.fakes import (
     WIDGET_LABEL,
     WIDGET_QUERY,
     build_ask_result,
+    build_chunk_key,
     build_eval_client,
     build_evidence,
     build_widget_key,
@@ -82,6 +90,78 @@ def test_names_come_from_the_slices() -> None:
         ("a", "a"),
         ("unseen", None),
     ]
+
+
+def own(*pairs: tuple[NodeKey, str]) -> dict[NodeKey, tuple[ScoredNode, ...]]:
+    return {key: tuple(build_gold(widget_id)) for key, widget_id in pairs}
+
+
+def score_keys(
+    keys: Sequence[NodeKey],
+    gold: Sequence[ScoredNode],
+    owners: Mapping[NodeKey, tuple[ScoredNode, ...]],
+) -> tuple[float, float]:
+    result = build_ask_result(cited_keys=keys)
+    score = score_answer(result, compare_nodes(result, gold, owners))
+    return score.precision, score.recall
+
+
+CHUNK_1, CHUNK_2 = build_chunk_key("c1"), build_chunk_key("c2")
+TOY_EFFECT = NodeKey(label="ToyEffect", id="a:1")
+
+
+@pytest.mark.parametrize("key", [CHUNK_1, TOY_EFFECT])
+def test_a_cited_node_counts_as_its_gold_owner(key: NodeKey) -> None:
+    assert score_keys([key], build_gold("a"), own((key, "a"))) == (1.0, 1.0)
+
+
+def test_an_owner_outside_the_gold_set_lowers_precision() -> None:
+    keys = [CHUNK_1, CHUNK_2]
+
+    assert score_keys(keys, build_gold("a"), own((CHUNK_1, "a"), (CHUNK_2, "b"))) == (0.5, 1.0)
+
+
+def test_an_entity_counts_once_with_all_its_nodes() -> None:
+    keys = [build_widget_key("a"), CHUNK_1, CHUNK_2, TOY_EFFECT, build_widget_key("b")]
+    owners = own((CHUNK_1, "a"), (CHUNK_2, "a"), (TOY_EFFECT, "a"))
+
+    assert score_keys(keys, build_gold("a"), owners) == (0.5, 1.0)
+
+
+def test_2_nodes_of_1_wrong_entity_are_1_extra() -> None:
+    result = build_ask_result(cited_keys=[build_widget_key("a"), CHUNK_1, CHUNK_2])
+
+    comparison = compare_nodes(result, build_gold("a"), own((CHUNK_1, "b"), (CHUNK_2, "b")))
+
+    assert [node.key.id for node in comparison.extra] == ["b"]
+
+
+def test_a_node_with_no_owner_counts_as_itself() -> None:
+    result = build_ask_result(cited_keys=[build_widget_key("a"), CHUNK_1])
+
+    comparison = compare_nodes(result, build_gold("a"), {})
+
+    assert [node.key for node in comparison.extra] == [CHUNK_1]
+
+
+@pytest.mark.parametrize("key", [CHUNK_1, TOY_EFFECT])
+def test_a_gold_node_counts_as_itself_and_not_as_its_owner(key: NodeKey) -> None:
+    gold = [ScoredNode(key=key, name=None)]
+
+    assert score_keys([key], gold, own((key, "a"))) == (1.0, 1.0)
+
+
+def test_another_chunk_of_the_same_entity_is_no_hit_for_a_gold_chunk() -> None:
+    gold = [ScoredNode(key=CHUNK_1, name=None)]
+
+    assert score_keys([CHUNK_2], gold, own((CHUNK_2, "a"))) == (0.0, 0.0)
+
+
+def test_only_cited_nodes_outside_the_gold_set_need_an_owner() -> None:
+    result = build_ask_result(cited_keys=[build_widget_key("a"), CHUNK_1, CHUNK_2])
+    gold = [*build_gold("a"), ScoredNode(key=CHUNK_1, name=None)]
+
+    assert list_unmatched(result, gold) == (CHUNK_2,)
 
 
 def test_citation_is_valid_only_without_warnings() -> None:

@@ -55,6 +55,14 @@ NAMED_TARGETS = (
     ("Item", "Iron Ball"),
     ("Item", "Punching Glove"),
     ("Move", "Thousand Arrows"),
+    ("Move", "Rototiller"),
+    ("Move", "Magnetic Flux"),
+    ("Move", "Gear Up"),
+    ("Move", "Struggle"),
+    ("Move", "Beat Up"),
+    ("Move", "Rest"),
+    ("Item", "Flame Orb"),
+    ("Item", "Toxic Orb"),
     *(("Ability", name) for name in NAMED_ABILITIES),
 )
 
@@ -222,6 +230,9 @@ def test_the_pkmn_files_hold_their_owners() -> None:
         "plus",
         "steadfast",
         "multiscale",
+        "flower-veil",
+        "own-tempo",
+        "overgrow",
     ]
     assert list_owner_ids(folder / "species-evolution.toml") == ["grubbin"]
 

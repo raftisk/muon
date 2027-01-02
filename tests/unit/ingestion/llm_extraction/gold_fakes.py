@@ -52,9 +52,10 @@ EFFECT_LIST_EDGES = (
     "blocksStatDrop",
     "restoresStat",
     "curesCondition",
+    "validIn",
+    "inVersionGroup",
 )
 ROLE_EDGE = "requires"
-EFFECT_SINGLE_EDGES = ("introducedIn", "lastValidIn")
 
 ABILITY_SLICE_SPEC = SliceSpec(
     classes=(
@@ -64,14 +65,13 @@ ABILITY_SLICE_SPEC = SliceSpec(
             edges=(
                 *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_LIST_EDGES),
                 EdgeSlice(property_iri=PKMN + ROLE_EDGE, edge_properties=(PKMN + "role",)),
-                *(EdgeSlice(property_iri=PKMN + name) for name in EFFECT_SINGLE_EDGES),
             ),
         ),
     )
 )
 
 BLAZE_GOLD = """\
-scope_fields = ["introducedIn", "lastValidIn"]
+scope_fields = ["validIn"]
 
 [[owner]]
 id = "blaze"
@@ -83,8 +83,7 @@ powerMultiplier = 1.5
 hpBelowThreshold = 0.3333
 trigger = "on_attack"
 requires = [{ id = "fire", role = "move" }]
-introducedIn = "generation-iii"
-lastValidIn = "generation-iv"
+validIn = ["generation-iii", "generation-iv"]
 
 [[owner.record]]
 class = "AbilityEffect"
@@ -95,7 +94,7 @@ trigger = "on_attack"
 target = "self"
 optional = ["target"]
 requires = [{ id = "fire", role = "move" }]
-introducedIn = "generation-v"
+validIn = ["generation-v"]
 
 [[owner]]
 id = "technician"

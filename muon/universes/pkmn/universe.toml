@@ -6,10 +6,13 @@ namespace = "https://w3id.org/muon/pkmn#"
 shapes_namespace = "https://w3id.org/muon/pkmn-shapes#"
 attribution = "Text from Bulbapedia (https://bulbapedia.bulbagarden.net), licensed under CC BY-NC-SA 2.5."
 key_classes = ["Item", "Location"]
+# An effect name starts with the name of its subject, so it would crowd out the subject.
+skip_name_lookup = ["AbilityEffect", "MoveEffect", "ItemEffect"]
 
 [evals]
 general = "evals/general.toml"
 name-resolution = "evals/name-resolution.toml"
+effects = "evals/effects.toml"
 
 [[projection]]
 property = "hasType"
@@ -30,9 +33,9 @@ pages = "ability"
 sections = ["Effect"]
 skip_sections = ["Pokémon Legends: Arceus", "Pokémon Legends: Z-A"]
 link = "hasEffect"
-inherit = ["introducedIn"]
-version_range = ["introducedIn", "lastValidIn"]
+versions = { field = "validIn", since = "introducedIn" }
 skip_unknown = ["hasException"]
+detail_fields = ["condition", "hasException"]
 
 [extraction.edge_values]
 requires = { role = ["move", "field", "self", "foe", "ally"] }
@@ -46,5 +49,5 @@ AbilityEffect = [
     "hpChange", "hpBasis", "hpBelowThreshold", "durationTurns", "trigger", "target",
     "isProtectable", "isOverworld", "overworldEffect", "condition",
     "requires", "hasException", "action", "hpAboveThreshold",
-    "introducedIn", "lastValidIn",
+    "validIn", "inVersionGroup",
 ]

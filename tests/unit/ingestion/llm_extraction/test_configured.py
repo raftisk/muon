@@ -29,6 +29,7 @@ from muon.ingestion.llm_extraction.job import (
     SubjectFact,
     SubjectText,
     TextSection,
+    VersionTerms,
 )
 from muon.ingestion.llm_extraction.mapper import ExtractionState
 from muon.ingestion.llm_extraction.prompt import build_system_message
@@ -102,6 +103,8 @@ r:weight a owl:DatatypeProperty ; rdfs:domain r:Rune ; rdfs:range xsd:integer ;
     skos:scopeNote "For readers of weight."@en .
 r:pairsWith a owl:ObjectProperty ; rdfs:domain r:Boon ; rdfs:range r:Rune ;
     rdfs:label "pairs with"@en ; skos:definition "A second rune."@en .
+r:heldIn a owl:ObjectProperty ; rdfs:domain r:Boon ; rdfs:range r:Age ;
+    rdfs:label "held in"@en ; skos:definition "An age a boon holds in."@en .
 """
 )
 ABOX = (
@@ -149,10 +152,22 @@ MANIFEST = UniverseManifest(
 FIRST_AGE = NodeRecord(class_iri=NS + "Age", id="first-age", name="First Age")
 ANSWER = {
     "Boon": [
-        {"quote": "It gives 3 luck.", "luck": 3, "knownSince": None},
-        {"quote": "It gives 50 luck.", "luck": 50, "knownSince": None},
+        {"quote": "It gives 3 luck.", "luck": 3, "knownSince": None, "description": "gives 3 luck"},
+        {
+            "quote": "It gives 50 luck.",
+            "luck": 50,
+            "knownSince": None,
+            "description": "gives 50 luck",
+        },
     ],
-    "Curse": [{"quote": "It hurts since the Second Age.", "pain": 2, "knownSince": "second-age"}],
+    "Curse": [
+        {
+            "quote": "It hurts since the Second Age.",
+            "pain": 2,
+            "knownSince": "second-age",
+            "description": "causes 2 pain",
+        }
+    ],
     "unmodelled": [],
     "proposals": [],
 }
@@ -199,7 +214,7 @@ def build_rune_job(
     notes: Mapping[str, str] = NOTES,
     **changes: Any,
 ) -> ConfiguredJob:
-    entry = ENTRY.model_copy(update=changes)
+    entry = ExtractionEntry.model_validate({**ENTRY.model_dump(), **changes})
     inputs = JobInputs(texts or (build_text(),), notes=notes)
     return build_job(entry, MANIFEST, sources, inputs)
 
@@ -312,6 +327,14 @@ def fail_to_build() -> ReferenceIndex:
     raise AssertionError("an entry with no named target needs no lookup")
 
 
+def test_the_detail_fields_of_an_entry_are_read(sources: SliceSources) -> None:
+    entry = ENTRY.model_copy(update={"detail_fields": ("luck",)})
+
+    job = build_job(entry, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
+
+    assert job.detail_fields == (NS + "luck",)
+
+
 def test_a_lookup_is_built_only_for_a_named_target(sources: SliceSources) -> None:
     build_job(ENTRY, MANIFEST, sources, JobInputs((build_text(),), fail_to_build))
 
@@ -328,6 +351,19 @@ def test_an_input_holds_the_wanted_sections_and_inherited_facts(sources: SliceSo
 
     assert [section.path for section in item.sections] == [("Powers",), ("Powers", "Luck")]
     assert [fact.property_iri for fact in item.inherited] == [NS + "knownSince"]
+
+
+def test_the_first_version_of_the_subject_is_read_and_is_no_field(sources: SliceSources) -> None:
+    job = build_rune_job(
+        sources,
+        classes={"Boon": ("luck", "heldIn")},
+        inherit=(),
+        versions={"field": "heldIn", "since": "knownSince"},
+    )
+
+    (item,) = job.load_items()
+    assert [fact.property_iri for fact in item.inherited] == [NS + "knownSince"]
+    assert job.versions == VersionTerms(field=NS + "heldIn", since=NS + "knownSince")
 
 
 def test_a_subject_with_no_wanted_text_gives_no_input(sources: SliceSources) -> None:
@@ -380,8 +416,9 @@ async def test_a_record_id_is_stable(sources: SliceSources, tmp_path: Path) -> N
         ({"classes": {"Boom": ("luck",)}}, "no term 'Boom'"),
         ({"classes": {"Boon": ("lack",)}}, "no term 'lack'"),
         ({"classes": {"Boon": ("pairsWith", "knownSince")}}, "'pairsWith' takes names"),
-        ({"version_range": ("knownSince", "nope")}, "no term 'nope'"),
-        ({"version_range": ("knownSince", "luck")}, "version field 'luck' is not an edge"),
+        ({"versions": {"field": "knownSince", "since": "nope"}}, "no term 'nope'"),
+        ({"versions": {"field": "luck", "since": "knownSince"}}, "'luck' is not an edge"),
+        ({"versions": {"field": "pairsWith", "since": "knownSince"}}, "a field of no class"),
         ({"inherit": ("weight",)}, "'weight' is a field of no class"),
         ({"sections": ("Power",)}, "top section 'Power'"),
         ({"skip_sections": ("Rumors",)}, "skipped section 'Rumors'"),

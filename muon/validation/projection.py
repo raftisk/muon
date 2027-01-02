@@ -3,10 +3,11 @@
 A node becomes the IRI `<namespace>node/<class local name>/<id>`. An edge becomes 1
 triple, plus a reified node when it carries edge properties the projection table does
 not consume. A stub that names an A-Box individual also gets that individual's datatype
-properties, so a shape can read them; the batch itself keeps the stub with `name` only.
+properties and its `mo:partOf` edges, so a shape can read them; the batch itself keeps the
+stub with `name` only. No other A-Box edge is added.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -15,9 +16,10 @@ from rdflib.namespace import RDF, RDFS, XSD
 from rdflib.term import Node
 
 from muon.ingestion.batch import EdgeRecord, GraphBatch, NodeRecord, NodeRef, PropertyValue
-from muon.ontology.model import OntologyModel, extract_local_name
+from muon.ontology.model import CORE_NAMESPACE, OntologyModel, extract_local_name
 from muon.plugins import UniverseManifest
 
+PART_OF = CORE_NAMESPACE + "partOf"
 NODE_PATH = "node/"
 ID_PROPERTY_NAME = "id"
 BOOLEAN_TRUE = "true"
@@ -32,12 +34,13 @@ class ProjectionRules:
 
     `sub_properties` is keyed by (property IRI, edge property name) and maps the edge
     property value as a string to a sub-property IRI. `abox_properties` holds the
-    datatype properties of each A-Box individual.
+    datatype properties of each A-Box individual and `abox_parents` what it is part of.
     """
 
     namespace: str
     sub_properties: Mapping[tuple[str, str], Mapping[str, str]]
     abox_properties: Mapping[NodeRef, Mapping[str, PropertyValue]]
+    abox_parents: Mapping[NodeRef, tuple[NodeRef, ...]]
 
 
 @dataclass(frozen=True)
@@ -58,7 +61,7 @@ class EdgeProjection:
 
 
 def build_projection_rules(manifest: UniverseManifest, abox: GraphBatch) -> ProjectionRules:
-    """Resolve the manifest's projection table and index the A-Box properties by node."""
+    """Resolve the manifest's projection table and index the A-Box facts by node."""
     namespace = manifest.namespace
     return ProjectionRules(
         namespace=namespace,
@@ -69,7 +72,16 @@ def build_projection_rules(manifest: UniverseManifest, abox: GraphBatch) -> Proj
             for entry in manifest.projection
         },
         abox_properties={node.node_ref: node.properties for node in abox.nodes},
+        abox_parents=index_parents(abox.edges),
     )
+
+
+def index_parents(edges: Sequence[EdgeRecord]) -> dict[NodeRef, tuple[NodeRef, ...]]:
+    parents: dict[NodeRef, tuple[NodeRef, ...]] = {}
+    for edge in edges:
+        if edge.property_iri == PART_OF:
+            parents[edge.start] = (*parents.get(edge.start, ()), edge.end)
+    return parents
 
 
 def project_batch(
@@ -84,8 +96,11 @@ def project_batch(
             graph.add(triple)
     for stub in batch.stub_nodes:
         facts = rules.abox_properties.get(stub.node_ref, {})
-        for triple in project_properties(build_node_term(stub.node_ref, rules), facts, model):
+        term = build_node_term(stub.node_ref, rules)
+        for triple in project_properties(term, facts, model):
             graph.add(triple)
+        for parent in rules.abox_parents.get(stub.node_ref, ()):
+            graph.add((term, URIRef(PART_OF), build_node_term(parent, rules)))
     for edge in batch.edges:
         projection = project_edge(edge, model, rules)
         for triple in projection.triples:

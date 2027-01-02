@@ -12,7 +12,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from muon.files import TEXT_ENCODING
 from muon.ontology.model import UNIVERSE_PREFIX_PATTERN, OntologyError, list_ontology_paths
@@ -22,7 +30,9 @@ NOTES_FIELD = "notes"
 EXTRACTION_NOTES_FIELD = "extraction_notes"
 EVALS_FIELD = "evals"
 EVAL_SET_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
-KEY_CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+CLASS_NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+REJECTED_DIR_NAME = "rejected"
+REJECTED_SUFFIX = ".toml"
 IGNORED_FOLDER_NAMES = frozenset({"__pycache__"})
 HIDDEN_FOLDER_PREFIX = "."
 NAMESPACE_TERMINATORS = ("#", "/")
@@ -62,9 +72,9 @@ class ArtifactManifest(BaseModel):
     @classmethod
     def check_properties(cls, properties: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
         for class_name, names in properties.items():
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(class_name):
+            if not CLASS_NAME_PATTERN.fullmatch(class_name):
                 raise ValueError(
-                    f"artifact class {class_name!r} does not match {KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"artifact class {class_name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
             repeated = sorted({name for name in names if names.count(name) > 1})
             if repeated:
@@ -74,17 +84,28 @@ class ArtifactManifest(BaseModel):
         return properties
 
 
+class VersionFields(BaseModel):
+    """The `versions` table of an entry: the edge of a record to each version it holds in,
+    and the edge of the subject to its first version."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    field: str
+    since: str
+
+
 class ExtractionEntry(BaseModel):
     """One `[[extraction]]` table of `universe.toml`: a kind of fact a model extracts.
 
     `source` and `pages` name the parsed pages. `sections` are the top sections whose text is
     sent and `skip_sections` the titles left out at any depth. `link` is the edge from the
     subject of a page to each new record, and `inherit` names the facts of the subject that
-    a record takes when the model leaves them empty. `version_range` names the
-    edges to the first and last version of a record. `classes` maps a class to the fields
-    the model may fill. `edge_values` maps an edge to the properties it carries and the
-    values the model may give each. `skip_unknown` names the edges that leave out a target
-    with no node and keep the record.
+    a record takes when the model leaves them empty. `versions` names how a record states
+    the versions it holds in. `classes` maps a class to the fields the model may fill.
+    `edge_values` maps an edge to the properties it carries and the values the model may give
+    each. `skip_unknown` names the edges that leave out a target with no node, or listed
+    twice with different values, and keep the record. `detail_fields` names the fields that
+    only detail a fact, which the run report compares records by.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -96,18 +117,22 @@ class ExtractionEntry(BaseModel):
     skip_sections: tuple[str, ...] = ()
     link: str
     inherit: tuple[str, ...] = ()
-    version_range: tuple[str, str] | None = None
+    versions: VersionFields | None = None
     classes: dict[str, tuple[str, ...]] = Field(min_length=1)
     edge_values: dict[str, dict[str, tuple[str, ...]]] = {}
     skip_unknown: tuple[str, ...] = ()
+    detail_fields: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def check_edges(self) -> Self:
         listed = {name for names in self.classes.values() for name in names}
         unlisted = sorted({*self.edge_values, *self.skip_unknown} - listed)
+        unlisted_details = sorted(set(self.detail_fields) - listed)
         if unlisted:
             raise ValueError(f"edges that no class lists: {', '.join(unlisted)}")
-        lists = {"skip_unknown": self.skip_unknown}
+        if unlisted_details:
+            raise ValueError(f"detail fields that no class lists: {', '.join(unlisted_details)}")
+        lists = {"skip_unknown": self.skip_unknown, "detail_fields": self.detail_fields}
         for edge, properties in self.edge_values.items():
             if not properties:
                 raise ValueError(f"edge_values of {edge!r} is empty")
@@ -134,10 +159,9 @@ class ExtractionEntry(BaseModel):
     @classmethod
     def check_classes(cls, classes: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
         for class_name, names in classes.items():
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(class_name):
+            if not CLASS_NAME_PATTERN.fullmatch(class_name):
                 raise ValueError(
-                    f"extraction class {class_name!r} does not match "
-                    f"{KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"extraction class {class_name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
             if not names:
                 raise ValueError(f"extraction class {class_name!r} has no field")
@@ -155,6 +179,32 @@ class ExtractionNotes(BaseModel):
     notes: dict[str, str]
 
 
+class RejectedRecord(BaseModel):
+    """1 extracted record that must not be written, by its node id, and why."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class RejectedRecords(BaseModel):
+    """The contents of `rejected/<entry>.toml`: a `[[record]]` table per rejected record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    record: list[RejectedRecord]
+
+    @field_validator("record")
+    @classmethod
+    def check_ids(cls, records: list[RejectedRecord]) -> list[RejectedRecord]:
+        ids = [record.id for record in records]
+        repeated = sorted({record_id for record_id in ids if ids.count(record_id) > 1})
+        if repeated:
+            raise ValueError(f"record ids repeat: {', '.join(repeated)}")
+        return records
+
+
 class UniverseManifest(BaseModel):
     """The contents of `universe.toml`.
 
@@ -165,9 +215,10 @@ class UniverseManifest(BaseModel):
     `namespace` and `shapes_namespace` are the IRI prefixes of the universe T-Box and its
     shapes; both end with `#` or `/`. `projection` maps edge properties to sub-properties
     for the Validator. `key_classes` lists the local names of the classes whose label keys
-    a node by `id` for the whole class family below them. `artifact` lists the node
-    properties that answer artifacts keep, per class. `extraction` lists the kinds of fact
-    a model extracts, each with its own name.
+    a node by `id` for the whole class family below them. `skip_name_lookup` lists the local
+    names of the classes whose nodes the name lookup of a question leaves out. `artifact`
+    lists the node properties that answer artifacts keep, per class. `extraction` lists the
+    kinds of fact a model extracts, each with its own name.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -182,6 +233,7 @@ class UniverseManifest(BaseModel):
     evals: dict[str, str] | None = None
     projection: tuple[ProjectionEntry, ...] = ()
     key_classes: tuple[str, ...] = ()
+    skip_name_lookup: tuple[str, ...] = ()
     artifact: ArtifactManifest = ArtifactManifest()
     extraction: tuple[ExtractionEntry, ...] = ()
 
@@ -192,18 +244,18 @@ class UniverseManifest(BaseModel):
             raise ValueError(f"namespace {namespace!r} must end with '#' or '/'")
         return namespace
 
-    @field_validator("key_classes")
+    @field_validator("key_classes", "skip_name_lookup")
     @classmethod
-    def check_key_classes(cls, key_classes: tuple[str, ...]) -> tuple[str, ...]:
-        for name in key_classes:
-            if not KEY_CLASS_NAME_PATTERN.fullmatch(name):
+    def check_class_names(cls, names: tuple[str, ...], info: ValidationInfo) -> tuple[str, ...]:
+        for name in names:
+            if not CLASS_NAME_PATTERN.fullmatch(name):
                 raise ValueError(
-                    f"key class {name!r} does not match {KEY_CLASS_NAME_PATTERN.pattern}"
+                    f"{info.field_name}: {name!r} does not match {CLASS_NAME_PATTERN.pattern}"
                 )
-        repeated = sorted({name for name in key_classes if key_classes.count(name) > 1})
+        repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
-            raise ValueError(f"key classes repeat: {', '.join(repeated)}")
-        return key_classes
+            raise ValueError(f"{info.field_name} repeat: {', '.join(repeated)}")
+        return names
 
     @field_validator("extraction")
     @classmethod
@@ -308,6 +360,26 @@ def read_extraction_notes(folder: Path, manifest: UniverseManifest) -> Mapping[s
         raise UniverseError(f"Invalid TOML in {path}: {error}") from error
     except ValidationError as error:
         raise UniverseError(f"Invalid extraction notes {path}: {error}") from error
+
+
+def read_rejected_records(folder: Path, entry_name: str) -> Mapping[str, str]:
+    """Return the reason per rejected record id of an extraction entry.
+
+    The mapping is empty when the plugin has no `rejected/<entry>.toml`.
+    """
+    path = folder / REJECTED_DIR_NAME / f"{entry_name}{REJECTED_SUFFIX}"
+    if not path.exists():
+        return {}
+    try:
+        raw_records = tomllib.loads(path.read_text(TEXT_ENCODING))
+        records = RejectedRecords.model_validate(raw_records).record
+    except (OSError, UnicodeDecodeError) as error:
+        raise UniverseError(f"Cannot read {path}: {error}") from error
+    except tomllib.TOMLDecodeError as error:
+        raise UniverseError(f"Invalid TOML in {path}: {error}") from error
+    except ValidationError as error:
+        raise UniverseError(f"Invalid rejected records {path}: {error}") from error
+    return {record.id: record.reason for record in records}
 
 
 def validate_plugin(folder: Path, manifest: UniverseManifest, ontology_dir: Path) -> UniversePlugin:

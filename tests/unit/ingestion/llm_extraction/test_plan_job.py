@@ -1,17 +1,20 @@
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 from muon.config import DEFAULT_ONTOLOGY_DIR
 from muon.ingestion.changes import RunScope, compute_changes
-from muon.ingestion.llm_extraction import run
+from muon.ingestion.llm_extraction import planning
+from muon.ingestion.llm_extraction.job import InputItem
 from muon.ingestion.llm_extraction.mapper import ExtractionState
-from muon.ingestion.llm_extraction.run import PreparedJob, plan_job, run_direct
+from muon.ingestion.llm_extraction.planning import PlanOutcome, PlanRequest, plan_job
+from muon.ingestion.llm_extraction.run import PreparedJob, RunError, run_direct
 from muon.ingestion.llm_extraction.store import read_artifact, write_artifact
-from muon.ingestion.plan import PlanContext
+from muon.ingestion.plan import PlanContext, PlanHeader
 from muon.ingestion.state import Contribution, Unit, build_desired_state
 from muon.ontology.materializer import LabelMaterializer
 from muon.ontology.model import load_ontology_model
@@ -20,14 +23,18 @@ from tests.unit.ingestion.llm_extraction.feebas_job import FeebasJob
 from tests.unit.ingestion.llm_extraction.run_fakes import (
     KEYS,
     FakeProvider,
+    build_answer,
     build_client,
     build_context,
     build_items,
     prepare_feebas,
 )
+from tests.unit.ingestion.llm_extraction.test_draft import WORKED_EXAMPLE
 
 PLAN_CONTEXT = cast(PlanContext, object())
-HEADER = object()
+HEADER = cast(PlanHeader, object())
+TRADED_ID = "feebas:milotic:gen5"
+LEVELED_ID = "feebas:milotic"
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +67,7 @@ def planned(monkeypatch: pytest.MonkeyPatch) -> RecordedPlan:
         recorded.scope = scope
         return HEADER
 
-    monkeypatch.setattr(run, "plan_run", record_plan)
+    monkeypatch.setattr(planning, "plan_run", record_plan)
     return recorded
 
 
@@ -77,10 +84,9 @@ async def test_the_plan_takes_the_answered_batches_with_the_policy(
     await store_answers(tmp_path, prepared, provider)
     calls = len(provider.chat_keys)
 
-    header, missing = await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
 
-    assert header is HEADER
-    assert missing == ()
+    assert outcome == PlanOutcome(HEADER, (), (), (), (), ())
     assert len(provider.chat_keys) == calls
     assert [item.unit for item in planned.contributions] == [
         Unit("extract-feebas-evolution", key) for key in KEYS
@@ -102,7 +108,7 @@ async def test_an_answer_with_no_records_is_in_the_scope_only(
     await store_answers(tmp_path, prepared, FakeProvider())
     await store_state(tmp_path, state)
 
-    await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
+    await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
 
     assert planned.pages == list(KEYS[1:])
     assert planned.scope is not None
@@ -116,8 +122,11 @@ async def test_an_unusable_answer_is_not_in_the_scope(
     await store_answers(tmp_path, prepared, FakeProvider())
     await store_state(tmp_path, state)
 
-    await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
 
+    is_refused = state is ExtractionState.REJECTED
+    assert outcome.refused == (KEYS[:1] if is_refused else ())
+    assert outcome.unanswered == (() if is_refused else KEYS[:1])
     assert planned.pages == list(KEYS[1:])
     assert planned.scope is not None
     assert planned.scope.replaced == set(KEYS[1:])
@@ -129,14 +138,14 @@ async def test_an_answer_with_no_records_deletes_the_old_node(
     provider = FakeProvider()
     async with build_client(provider) as client:
         await run_direct(build_context(client, tmp_path, prepared), build_items()[:1])
-    await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
+    await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
     materializer = LabelMaterializer(load_ontology_model(DEFAULT_ONTOLOGY_DIR, "pkmn"))
     assert planned.scope is not None
     desired = build_desired_state(planned.contributions, materializer)
     graph = apply_in_memory(EMPTY_STATE, compute_changes(EMPTY_STATE, desired, planned.scope))
 
     await store_state(tmp_path, ExtractionState.GAP)
-    await plan_job(prepared, tmp_path, PLAN_CONTEXT, ())
+    await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
     empty = build_desired_state(planned.contributions, materializer)
     changes = compute_changes(graph, empty, planned.scope)
 
@@ -144,23 +153,137 @@ async def test_an_answer_with_no_records_deletes_the_old_node(
     assert changes.node_creates == ()
 
 
-async def test_missing_keys_are_listed_and_the_rest_planned(
+async def test_only_the_requested_inputs_are_planned(
     tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
 ) -> None:
     await store_answers(tmp_path, prepared, FakeProvider())
 
-    header, missing = await plan_job(prepared, tmp_path, PLAN_CONTEXT, (KEYS[1], "nope"))
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest(item_keys=(KEYS[1],)))
 
-    assert header is HEADER
-    assert missing == ("nope",)
+    assert outcome.header is HEADER
     assert planned.pages == [KEYS[1]]
 
 
-async def test_no_answered_batch_gives_no_plan(
+async def test_an_unknown_key_stops_the_plan(
     tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
 ) -> None:
-    header, missing = await plan_job(prepared, tmp_path, PLAN_CONTEXT, ("nope",))
+    with pytest.raises(RunError, match="nope"):
+        await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest(item_keys=("nope",)))
 
-    assert header is None
-    assert missing == ("nope",)
     assert planned.scope is None
+
+
+async def test_no_current_answer_gives_no_plan(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
+
+    assert outcome.header is None
+    assert outcome.unanswered == KEYS
+    assert planned.scope is None
+
+
+def replace_items(prepared: PreparedJob, items: tuple[InputItem, ...]) -> PreparedJob:
+    job = FeebasJob()
+    job.items = items
+    return replace(prepared, job=job)
+
+
+async def test_an_answer_to_a_changed_text_is_left_out(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_answers(tmp_path, prepared, FakeProvider())
+    changed = replace_items(prepared, build_items({KEYS[0]: "another text"}))
+
+    outcome = await plan_job(changed, tmp_path, PLAN_CONTEXT, PlanRequest())
+
+    assert outcome.unanswered == (KEYS[0],)
+    assert outcome.orphaned == ()
+    assert planned.pages == list(KEYS[1:])
+    assert planned.scope is not None
+    assert planned.scope.replaced == set(KEYS[1:])
+
+
+async def test_an_answer_with_no_input_is_named_and_left_out(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_answers(tmp_path, prepared, FakeProvider())
+    fewer = replace_items(prepared, build_items()[1:])
+
+    outcome = await plan_job(fewer, tmp_path, PLAN_CONTEXT, PlanRequest())
+
+    assert outcome.orphaned == (KEYS[0],)
+    assert outcome.unanswered == ()
+    assert planned.pages == list(KEYS[1:])
+
+
+def build_answer_with_2_records() -> dict[str, Any]:
+    traded = WORKED_EXAMPLE["Evolution"][0]
+    leveled = {
+        **traded,
+        "evoTrigger": "level",
+        "minLevel": 20,
+        "requires": [],
+        "introducedIn": "generation-iii",
+    }
+    return build_answer(json.dumps({**WORKED_EXAMPLE, "Evolution": [traded, leveled]}))
+
+
+async def store_first(folder: Path, prepared: PreparedJob, answer: dict[str, Any]) -> None:
+    provider = FakeProvider(answers={KEYS[0]: answer})
+    async with build_client(provider) as client:
+        await run_direct(build_context(client, folder, prepared), build_items()[:1])
+
+
+async def test_a_rejected_record_leaves_the_batch_with_its_edges_and_stubs(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_first(tmp_path, prepared, build_answer_with_2_records())
+    stored = read_artifact(tmp_path, KEYS[0])
+
+    outcome = await plan_job(
+        prepared, tmp_path, PLAN_CONTEXT, PlanRequest(rejected={TRADED_ID: "wrong"})
+    )
+
+    assert outcome.rejected_ids == (TRADED_ID,)
+    assert outcome.unmatched_ids == ()
+    ((batch,),) = [item.batches for item in planned.contributions]
+    assert {node.id for node in batch.nodes} == {LEVELED_ID, "feebas", "milotic", "generation-iii"}
+    assert {edge.start.id for edge in batch.edges} == {LEVELED_ID}
+    assert read_artifact(tmp_path, KEYS[0]) == stored
+
+
+async def test_an_answer_with_every_record_rejected_deletes_the_old_node(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_first(tmp_path, prepared, build_answer())
+    await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest())
+    materializer = LabelMaterializer(load_ontology_model(DEFAULT_ONTOLOGY_DIR, "pkmn"))
+    assert planned.scope is not None
+    desired = build_desired_state(planned.contributions, materializer)
+    graph = apply_in_memory(EMPTY_STATE, compute_changes(EMPTY_STATE, desired, planned.scope))
+
+    await plan_job(prepared, tmp_path, PLAN_CONTEXT, PlanRequest(rejected={TRADED_ID: "wrong"}))
+    empty = build_desired_state(planned.contributions, materializer)
+    changes = compute_changes(graph, empty, planned.scope)
+
+    assert planned.contributions == []
+    assert planned.scope.replaced == {KEYS[0]}
+    assert TRADED_ID in {deleted.key.id for deleted in changes.node_deletes}
+    assert changes.node_creates == ()
+
+
+async def test_an_unmatched_id_is_compared_with_every_current_answer(
+    tmp_path: Path, prepared: PreparedJob, planned: RecordedPlan
+) -> None:
+    await store_first(tmp_path, prepared, build_answer_with_2_records())
+    async with build_client(FakeProvider()) as client:
+        await run_direct(build_context(client, tmp_path, prepared), build_items()[1:])
+    request = PlanRequest(
+        item_keys=(KEYS[1],), rejected={LEVELED_ID: "in another answer", "gone": "old"}
+    )
+
+    outcome = await plan_job(prepared, tmp_path, PLAN_CONTEXT, request)
+
+    assert outcome.unmatched_ids == ("gone",)
+    assert outcome.rejected_ids == ()
