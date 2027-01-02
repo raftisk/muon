@@ -14,13 +14,15 @@ from muon.ingestion.llm_extraction.report import (
     FolderCounts,
     RunReportInput,
     find_unmatched_quotes,
+    format_cost,
+    list_hosts,
     render_evaluation,
     render_run_report,
     render_score_summary,
     summarize_run,
     write_run_report,
 )
-from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, CallMode, Prices
+from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, CallMode
 from muon.validation.report import Violation
 from tests.unit.ingestion.llm_extraction.gold_fakes import (
     BLAZE_GOLD,
@@ -33,11 +35,9 @@ from tests.unit.ingestion.llm_extraction.gold_fakes import (
 )
 
 PKMN = "https://w3id.org/muon/pkmn#"
-PRICES = Prices(input=2.0, cached_input=1.0, output=8.0, batch_discount=0.5)
 USAGE = ArtifactUsage(
     input_tokens=1_000_000, cached_input_tokens=400_000, output_tokens=500_000, reasoning_tokens=7
 )
-DIRECT_COST = 5.6
 STARTED_AT = datetime(2026, 12, 22, 10, 15, tzinfo=UTC)
 EFFECT = NodeRef(class_iri=PKMN + "AbilityEffect", id="thick-fat-g3")
 
@@ -118,15 +118,16 @@ def build_artifacts() -> tuple[Artifact, ...]:
     )
 
 
-def build_input(artifacts: tuple[Artifact, ...], prices: Prices | None) -> RunReportInput:
+def build_input(artifacts: tuple[Artifact, ...]) -> RunReportInput:
     return RunReportInput(
         universe="pkmn",
         job="ability-effect",
         model="test-model",
+        reasoning="high",
         prompt_label="aaaaaaaa",
         started_at=STARTED_AT,
         artifacts=artifacts,
-        summary=summarize_run(artifacts, prices),
+        summary=summarize_run(artifacts),
         folder=FolderCounts(inputs=10, answered=5, failed=1, unanswered=4),
     )
 
@@ -134,7 +135,7 @@ def build_input(artifacts: tuple[Artifact, ...], prices: Prices | None) -> RunRe
 GOLDEN = """\
 # Extraction run 20261222-101500
 
-Universe pkmn, entry ability-effect, model test-model, prompt aaaaaaaa, mode direct.
+Universe pkmn, entry ability-effect, model test-model, reasoning high, prompt aaaaaaaa, mode direct.
 
 | State | Items |
 |---|---|
@@ -145,7 +146,7 @@ Universe pkmn, entry ability-effect, model test-model, prompt aaaaaaaa, mode dir
 | stays_in_text | 1 |
 | extracted | 1 |
 
-Tokens: 1000000 input (400000 cached), 500000 output (7 reasoning). Cost: no price set.
+Tokens: 1000000 input (400000 cached), 500000 output (7 reasoning). Cost: not reported.
 
 ## Proposals
 
@@ -208,33 +209,47 @@ Inputs 10, answered 5, failed 1, no answer 4.
 
 
 def test_the_report_shows_every_state_and_part() -> None:
-    assert render_run_report(build_input(build_artifacts(), None)) == GOLDEN
+    assert render_run_report(build_input(build_artifacts())) == GOLDEN
 
 
 def test_the_summary_sums_states_tokens_and_cost() -> None:
     artifacts = (
-        build_artifact("a", ExtractionState.EXTRACTED, usage=USAGE),
-        build_artifact("b", ExtractionState.EXTRACTED, CallMode.BATCH, usage=USAGE),
+        build_artifact("a", ExtractionState.EXTRACTED, usage=USAGE, cost=0.25),
+        build_artifact("b", ExtractionState.EXTRACTED, CallMode.BATCH, usage=USAGE, cost=0.5),
     )
 
-    summary = summarize_run(artifacts, PRICES)
+    summary = summarize_run(artifacts)
 
     assert summary.states["extracted"] == 2
     assert summary.states["failed"] == 0
     assert summary.tokens.input_tokens == 2 * USAGE.input_tokens
-    assert summary.cost == pytest.approx(DIRECT_COST * 1.5)
-    assert summary.has_prices
+    assert summary.cost == pytest.approx(0.75)
+    assert format_cost(summary) == "0.7500"
 
 
-def test_a_summary_with_no_prices_holds_tokens_only() -> None:
-    summary = summarize_run((build_artifact("a", ExtractionState.GAP),), None)
+def test_an_answer_without_a_cost_is_counted_and_a_failed_call_is_not() -> None:
+    answered = [
+        build_artifact(key, ExtractionState.GAP, response={"id": key}, cost=cost)
+        for key, cost in (("a", 0.1234), ("b", None), ("c", None))
+    ]
+    failed = build_artifact("d", ExtractionState.FAILED, failure="api error")
 
-    assert summary.cost is None
-    assert not summary.has_prices
+    assert format_cost(summarize_run([*answered, failed])) == "0.1234 (2 answers report no cost)"
+    assert format_cost(summarize_run(answered[1:])) == "not reported"
+
+
+def test_the_report_names_the_hosts_that_answered() -> None:
+    artifacts = tuple(
+        build_artifact(key, ExtractionState.GAP, response={"provider": host})
+        for key, host in (("a", "Host B"), ("b", "Host A"), ("c", "Host B"), ("d", None))
+    )
+
+    assert list_hosts(artifacts) == ("Host A", "Host B")
+    assert "\n\nHosts: Host A, Host B.\n\n" in render_run_report(build_input(artifacts))
 
 
 def test_the_file_is_named_by_the_start_of_the_run(tmp_path: Path) -> None:
-    report = build_input(build_artifacts(), PRICES)
+    report = build_input(build_artifacts())
 
     path = write_run_report(tmp_path, report)
 
@@ -285,14 +300,18 @@ def build_score(folder: Path) -> GoldScore:
 
 def build_evaluation(score: GoldScore) -> EvaluationInput:
     return EvaluationInput(
-        job="ability-effect", model="test-model", prompt_label="aaaaaaaa", score=score
+        job="ability-effect",
+        model="test-model",
+        reasoning="high",
+        prompt_label="aaaaaaaa",
+        score=score,
     )
 
 
 GOLDEN_EVALUATION = """\
 # Gold evaluation
 
-Job ability-effect, model test-model, prompt aaaaaaaa.
+Job ability-effect, model test-model, reasoning high, prompt aaaaaaaa.
 
 ```text
 gold: 3 of 5 owners scored, 1 with no answer yet, 1 with no input
@@ -357,7 +376,7 @@ def test_the_bar_line_judges_the_numbers_it_sets(tmp_path: Path) -> None:
 
 def test_a_run_report_with_a_score_has_a_gold_section(tmp_path: Path) -> None:
     score = build_score(tmp_path)
-    report = replace(build_input(build_artifacts(), None), score=score)
+    report = replace(build_input(build_artifacts()), score=score)
 
     summary = "\n".join(render_score_summary(score))
     assert f"## Gold\n\n```text\n{summary}\n```\n\n## Folder" in render_run_report(report)
@@ -381,7 +400,7 @@ def test_proposals_are_listed_by_change_then_name() -> None:
         ),
     )
 
-    text = render_run_report(build_input(artifacts, None))
+    text = render_run_report(build_input(artifacts))
 
     listed = text.split("## Proposals\n\n")[1].split("\n\n")[0].splitlines()
     assert [line.split("`: It")[0] for line in listed] == [
@@ -400,7 +419,7 @@ def test_an_answer_with_nothing_in_it_is_listed() -> None:
         ),
     )
 
-    text = render_run_report(build_input(artifacts, None))
+    text = render_run_report(build_input(artifacts))
 
     assert "## Empty answers\n\n- Ability `cacophony`\n\n##" in text
 
@@ -422,7 +441,7 @@ def test_only_a_quote_missing_from_the_text_is_listed() -> None:
     )
 
     assert find_unmatched_quotes(artifact) == ("raises Defense",)
-    report = render_run_report(build_input((artifact,), None))
+    report = render_run_report(build_input((artifact,)))
     assert '## Quotes not in the text\n\n- Ability `blaze`: "raises Defense"\n\n##' in report
 
 

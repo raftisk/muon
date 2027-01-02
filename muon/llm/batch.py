@@ -1,12 +1,15 @@
 """Provider Batch API helpers over `AsyncOpenAI`.
 
-Map: `build_chat_line` and `build_embedding_line` turn the params of a direct call into
-`BatchLine`s, and `submit_batch` uploads them as 1 JSONL file and creates 1 batch.
-`wait_for_batch` polls a batch id until the batch ends, `fetch_batch_results` reads 1
-`BatchOutput` per line, and `parse_chat_output` and `parse_embedding_output` turn an
-output into the SDK type a direct call returns.
+Map: `build_chat_request` and `build_embedding_request` turn the params of a direct call into
+`BatchRequest`s, and `submit_batch` sends them in the body of 1 call that creates 1 batch.
+`wait_for_batch` polls a batch id until the batch ends, `read_batch_results` returns the
+`BatchOutput`s it holds, and `parse_chat_output` and `parse_embedding_output` turn an output
+into the SDK type a direct call returns.
 
-Hazard: structured lines and outputs use the private SDK functions behind
+The calls go through `client.post` and `client.get`, because `client.batches` of the SDK
+needs an uploaded input file.
+
+Hazard: structured requests and outputs use the private SDK functions behind
 `chat.completions.parse`, so a batch sends the same `response_format` and parses the
 same way as a direct call. The parity tests in `tests/unit/llm/` fail when an SDK
 upgrade changes either one.
@@ -15,30 +18,37 @@ upgrade changes either one.
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
+from http import HTTPStatus
 from typing import Any, Final, Literal, cast, overload
 
 import openai
 from openai import AsyncOpenAI, omit
 from openai.lib._parsing._completions import parse_chat_completion, type_to_response_format_param
-from openai.types import Batch, CreateEmbeddingResponse, EmbeddingCreateParams
+from openai.types import CreateEmbeddingResponse, EmbeddingCreateParams
 from openai.types.chat import ChatCompletion, ParsedChatCompletion
 from openai.types.chat.completion_create_params import CompletionCreateParamsNonStreaming
 from openai.types.shared_params import ResponseFormatJSONSchema
 from pydantic import BaseModel, Field, ValidationError
+
+from muon.llm.transport import find_provider_error
 
 BatchEndpoint = Literal["/v1/chat/completions", "/v1/embeddings"]
 
 CHAT_ENDPOINT: Final = "/v1/chat/completions"
 EMBEDDING_ENDPOINT: Final = "/v1/embeddings"
 COMPLETION_WINDOW: Final = "24h"
-BATCH_FILE_PURPOSE: Final = "batch"
-BATCH_INPUT_FILENAME = "batch-input.jsonl"
+BATCHES_PATH = "/batches"
 
 TERMINAL_STATUSES = frozenset({"completed", "failed", "expired", "cancelled"})
 FAILED_STATUS = "failed"
+COMPLETED_STATUS = "completed"
 DEFAULT_POLL_INTERVAL_SECONDS = 30.0
+# A provider can answer 503 for a batch it has just accepted.
+MAX_UNAVAILABLE_POLLS = 10
 SUCCESS_STATUS_CODES = range(200, 300)
 UNKNOWN_FAILURE = "no message from the provider"
+# After these the provider may still have created the batch.
+UNCLEAR_SUBMIT_ERRORS = (openai.APIConnectionError, openai.InternalServerError, ValidationError)
 
 
 class LLMBatchError(Exception):
@@ -46,23 +56,26 @@ class LLMBatchError(Exception):
 
 
 class BatchSubmitError(LLMBatchError):
-    """The lines cannot form 1 batch, or the provider rejected the upload or the batch."""
+    """The requests cannot form 1 batch, or the provider did not accept the batch."""
 
 
 class BatchStateError(LLMBatchError):
     """The batch is not in a state its results can be read from."""
 
 
+class BatchUnavailableError(LLMBatchError):
+    """The provider cannot show the batch for now."""
+
+
 class BatchOutputError(LLMBatchError):
-    """A batch line failed, so it has no response to parse."""
+    """A request of a batch failed, so it has no answer to parse."""
 
 
-class BatchLine(BaseModel):
-    """1 request of a batch input file."""
+class BatchRequest(BaseModel):
+    """1 request of a batch. All requests of a batch share the endpoint."""
 
     custom_id: str = Field(min_length=1)
-    method: Literal["POST"] = "POST"
-    url: BatchEndpoint
+    endpoint: BatchEndpoint = Field(exclude=True)
     body: dict[str, Any]
 
 
@@ -73,15 +86,15 @@ class BatchOutputResponse(BaseModel):
 
 
 class BatchOutputFailure(BaseModel):
-    code: str | None = None
+    type: str | None = None
     message: str | None = None
 
 
 class BatchOutput(BaseModel):
-    """1 line of a batch output or error file.
+    """The result of 1 request.
 
-    A line that reached the model has a `response`, with an HTTP status that may be an
-    error. A line that never ran, such as one cut by expiry, has an `error` instead.
+    A request that reached the model has a `response`, with an HTTP status that may be an
+    error. A request that never ran, such as one cut by expiry, has an `error` instead.
     """
 
     custom_id: str
@@ -97,75 +110,98 @@ class BatchOutput(BaseModel):
         )
 
 
+class Batch(BaseModel):
+    """A batch as the provider reports it. `results` is set once the batch has ended.
+
+    `provider` names the host that runs it, and `usage` holds the tokens and cost of all
+    requests, as the provider writes them.
+    """
+
+    id: str
+    status: str
+    provider: str | None = None
+    usage: dict[str, Any] | None = None
+    results: tuple[BatchOutput, ...] | None = None
+    error: BatchOutputFailure | None = None
+
+    @property
+    def has_ended(self) -> bool:
+        """Whether the batch has its final status and, when completed, its results."""
+        is_settling = self.status == COMPLETED_STATUS and self.results is None
+        return self.status in TERMINAL_STATUSES and not is_settling
+
+
 def build_response_format(response_model: type[BaseModel]) -> ResponseFormatJSONSchema:
     """Return the strict `response_format` that `chat.completions.parse` sends for a model."""
     return cast(ResponseFormatJSONSchema, type_to_response_format_param(response_model))
 
 
-def build_chat_line(
+def build_chat_request(
     custom_id: str,
     params: CompletionCreateParamsNonStreaming,
     response_model: type[BaseModel] | None = None,
-) -> BatchLine:
+) -> BatchRequest:
     """Return the batch form of `chat.completions.create(**params)`.
 
-    With `response_model`, the line asks for the strict `response_format` that
+    With `response_model`, the request asks for the strict `response_format` that
     `chat.completions.parse(response_format=response_model)` sends.
     """
     body: dict[str, Any] = dict(params)
     if response_model is not None:
         body["response_format"] = build_response_format(response_model)
-    return BatchLine(custom_id=custom_id, url=CHAT_ENDPOINT, body=body)
+    return BatchRequest(custom_id=custom_id, endpoint=CHAT_ENDPOINT, body=body)
 
 
-def build_embedding_line(custom_id: str, params: EmbeddingCreateParams) -> BatchLine:
+def build_embedding_request(custom_id: str, params: EmbeddingCreateParams) -> BatchRequest:
     """Return the batch form of `embeddings.create(**params)`."""
-    return BatchLine(custom_id=custom_id, url=EMBEDDING_ENDPOINT, body=dict(params))
+    return BatchRequest(custom_id=custom_id, endpoint=EMBEDDING_ENDPOINT, body=dict(params))
 
 
-def check_batch_lines(lines: Sequence[BatchLine]) -> BatchEndpoint:
-    """Return the endpoint shared by `lines`, or raise if they cannot form 1 batch."""
-    if not lines:
-        raise BatchSubmitError("Cannot submit a batch with no lines")
-    counts = Counter(line.custom_id for line in lines)
+def check_batch_requests(requests: Sequence[BatchRequest]) -> tuple[BatchEndpoint, str]:
+    """Return the endpoint and model shared by `requests`, or raise if they cannot form 1 batch."""
+    if not requests:
+        raise BatchSubmitError("Cannot submit a batch with no requests")
+    counts = Counter(request.custom_id for request in requests)
     duplicates = sorted(custom_id for custom_id, count in counts.items() if count > 1)
     if duplicates:
         raise BatchSubmitError(f"Cannot submit a batch with duplicate custom ids: {duplicates}")
-    endpoints = sorted({line.url for line in lines})
+    endpoints = sorted({request.endpoint for request in requests})
     if len(endpoints) > 1:
         raise BatchSubmitError(f"Cannot submit a batch that mixes endpoints: {endpoints}")
-    return lines[0].url
+    models = sorted({str(request.body["model"]) for request in requests})
+    if len(models) > 1:
+        raise BatchSubmitError(f"Cannot submit a batch that mixes models: {models}")
+    return requests[0].endpoint, models[0]
 
 
-def encode_batch_lines(lines: Sequence[BatchLine]) -> bytes:
-    return "".join(f"{line.model_dump_json()}\n" for line in lines).encode()
+async def submit_batch(client: AsyncOpenAI, requests: Sequence[BatchRequest]) -> Batch:
+    """Create 1 batch of `requests` and return it.
 
-
-async def submit_batch(client: AsyncOpenAI, lines: Sequence[BatchLine]) -> Batch:
-    """Upload `lines` as 1 JSONL file and create 1 batch over it.
-
-    The caller keeps the returned batch id to collect the results, possibly from
-    another process.
+    The caller keeps the returned batch id to collect the results, possibly from another
+    process. The call is never retried, because a lost answer may belong to a batch that
+    exists and is billed.
     """
-    endpoint = check_batch_lines(lines)
-    payload = encode_batch_lines(lines)
+    endpoint, model = check_batch_requests(requests)
+    # The provider reads the body as a stream and needs the other fields before `requests`.
+    body = {
+        "endpoint": endpoint,
+        "model": model,
+        "completion_window": COMPLETION_WINDOW,
+        "requests": [request.model_dump(mode="json") for request in requests],
+    }
+    target = f"a batch of {len(requests)} requests on {endpoint} at {client.base_url}"
     try:
-        input_file = await client.files.create(
-            file=(BATCH_INPUT_FILENAME, payload), purpose=BATCH_FILE_PURPOSE
+        created = await client.post(
+            BATCHES_PATH, cast_to=object, body=body, options={"max_retries": 0}
         )
-    except openai.APIError as error:
+        return Batch.model_validate(created)
+    except UNCLEAR_SUBMIT_ERRORS as error:
         raise BatchSubmitError(
-            f"Failed to upload batch input of {len(lines)} lines to {client.base_url}: {error}"
+            f"No usable answer after sending {target}: {error}. The batch may exist, so check "
+            "the batch list of the provider before the next run"
         ) from error
-    try:
-        return await client.batches.create(
-            input_file_id=input_file.id, endpoint=endpoint, completion_window=COMPLETION_WINDOW
-        )
     except openai.APIError as error:
-        raise BatchSubmitError(
-            f"Failed to create a batch on {endpoint} at {client.base_url} "
-            f"from file {input_file.id}: {error}"
-        ) from error
+        raise BatchSubmitError(f"Failed to create {target}: {error}") from error
 
 
 async def wait_for_batch(
@@ -175,87 +211,72 @@ async def wait_for_batch(
 
     A batch ends as `completed`, `failed`, `expired` or `cancelled`. There is no own
     deadline, because the provider ends every batch within its completion window; wrap
-    the call in `asyncio.timeout` for a shorter one.
+    the call in `asyncio.timeout` for a shorter one. `MAX_UNAVAILABLE_POLLS` polls in a row
+    may find the batch unavailable, and the next one raises.
     """
+    unavailable_polls = 0
     while True:
         try:
-            batch = await client.batches.retrieve(batch_id)
-        except openai.APIError as error:
-            raise LLMBatchError(
-                f"Failed to read batch {batch_id} from {client.base_url}: {error}"
-            ) from error
-        if batch.status in TERMINAL_STATUSES:
-            return batch
+            batch = await read_batch(client, batch_id)
+        except BatchUnavailableError:
+            unavailable_polls += 1
+            if unavailable_polls > MAX_UNAVAILABLE_POLLS:
+                raise
+        else:
+            unavailable_polls = 0
+            if batch.has_ended:
+                return batch
         await asyncio.sleep(poll_interval)
 
 
-async def fetch_batch_results(client: AsyncOpenAI, batch: Batch) -> list[BatchOutput]:
-    """Return 1 output per line of an ended batch, from its output file then its error file.
+async def read_batch(client: AsyncOpenAI, batch_id: str) -> Batch:
+    """Return the batch as it is now. Raise `BatchUnavailableError` on a 503."""
+    try:
+        found = await client.get(f"{BATCHES_PATH}/{batch_id}", cast_to=object)
+        return Batch.model_validate(found)
+    except (openai.APIError, ValidationError) as error:
+        is_unavailable = (
+            isinstance(error, openai.APIStatusError)
+            and error.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        )
+        error_class = BatchUnavailableError if is_unavailable else LLMBatchError
+        raise error_class(
+            f"Failed to read batch {batch_id} from {client.base_url}: {error}"
+        ) from error
 
-    Outputs keep the provider's order, which need not match the input; `custom_id` is
-    the join key. An expired or cancelled batch gives its finished lines as successes
-    and the others as error outputs.
+
+def read_batch_results(batch: Batch) -> tuple[BatchOutput, ...]:
+    """Return the outputs of an ended batch.
+
+    They keep the provider's order, which need not match the input; `custom_id` is the join
+    key. An expired or cancelled batch gives what the provider kept, so a request can have no
+    output.
     """
-    check_batch_readable(batch)
-    file_ids = [file_id for file_id in (batch.output_file_id, batch.error_file_id) if file_id]
-    texts = [await read_batch_file(client, batch.id, file_id) for file_id in file_ids]
-    return [
-        output
-        for file_id, text in zip(file_ids, texts, strict=True)
-        for output in decode_batch_file(batch.id, file_id, text)
-    ]
-
-
-def check_batch_readable(batch: Batch) -> None:
-    if batch.status not in TERMINAL_STATUSES:
+    if not batch.has_ended:
         raise BatchStateError(f"Batch {batch.id} is still {batch.status}; no results yet")
     if batch.status == FAILED_STATUS:
-        errors = batch.errors.data if batch.errors and batch.errors.data else []
-        messages = [f"{error.code}: {error.message}" for error in errors]
-        raise BatchStateError(f"Batch {batch.id} failed: {messages}")
-
-
-async def read_batch_file(client: AsyncOpenAI, batch_id: str, file_id: str) -> str:
-    try:
-        content = await client.files.content(file_id)
-    except openai.APIError as error:
-        raise LLMBatchError(
-            f"Failed to download file {file_id} of batch {batch_id} from {client.base_url}: {error}"
-        ) from error
-    return content.text
-
-
-def decode_batch_file(batch_id: str, file_id: str, text: str) -> list[BatchOutput]:
-    outputs = []
-    for line_number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            outputs.append(BatchOutput.model_validate_json(line))
-        except ValidationError as error:
-            raise LLMBatchError(
-                f"Malformed line {line_number} in file {file_id} of batch {batch_id}: {error}"
-            ) from error
-    return outputs
+        raise BatchStateError(f"Batch {batch.id} failed: {describe_failure(batch.error)}")
+    return batch.results or ()
 
 
 def require_success(output: BatchOutput) -> dict[str, Any]:
     """Return the response body of a successful output, or raise `BatchOutputError`."""
-    if output.is_success and output.response is not None:
-        return output.response.body
-    status = output.response.status_code if output.response is not None else None
+    response = output.response
+    status = response.status_code if response is not None else None
+    body_error = find_provider_error(response.body) if response is not None else None
+    if output.is_success and response is not None and body_error is None:
+        return response.body
+    failure = output.error
+    if failure is None and body_error is not None:
+        failure = BatchOutputFailure(message=str(body_error.get("message") or UNKNOWN_FAILURE))
     raise BatchOutputError(
-        f"Batch line {output.custom_id} failed with status {status}: {describe_failure(output)}"
+        f"Batch request {output.custom_id} failed with status {status}: {describe_failure(failure)}"
     )
 
 
-def describe_failure(output: BatchOutput) -> str:
-    if output.error is not None:
-        return f"{output.error.code}: {output.error.message or UNKNOWN_FAILURE}"
-    body_error = output.response.body.get("error") if output.response is not None else None
-    if isinstance(body_error, dict) and isinstance(body_error.get("message"), str):
-        return str(body_error["message"])
-    return UNKNOWN_FAILURE
+def describe_failure(failure: BatchOutputFailure | None) -> str:
+    message = (failure.message if failure else None) or UNKNOWN_FAILURE
+    return f"{failure.type}: {message}" if failure and failure.type else message
 
 
 @overload

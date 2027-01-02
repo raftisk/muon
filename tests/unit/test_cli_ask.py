@@ -8,7 +8,7 @@ from muon import cli
 from muon.agent import routing
 from muon.agent.ask import AskRequest
 from muon.agent.events import AskResult, AskStats
-from muon.config import AgentSettings, Neo4jSettings, Settings
+from muon.config import AgentSettings, AgentStep, LLMSettings, Neo4jSettings, Settings
 from muon.generation.contract import CitedAnswer, CitedHandles, Source
 from muon.graph import GraphConnectionError
 from muon.llm.client import ModelCallError
@@ -25,6 +25,7 @@ from muon.retrieval.resolve import NameIndexError
 from muon.retrieval.resolved_names import NameCandidate, ResolvedName
 from muon.retrieval.retrieve import StepStats
 
+MODEL_VARIABLES = ("MUON_LLM_BASE_URL", "MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL")
 UNIVERSE = "pkmn"
 QUESTION = "What type is Diglett?"
 SPECIES = NodeKey(label="PokemonSpecies", id="diglett")
@@ -39,9 +40,10 @@ SECRET = SecretStr("secret")
 
 @pytest.fixture(autouse=True)
 def agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("BASE_URL", "API_KEY", "DEFAULT_MODEL"):
-        monkeypatch.setenv(f"MUON_AGENT_{name}", "x")
-    monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
+    for name in MODEL_VARIABLES:
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
 
 
 @pytest.fixture(autouse=True)
@@ -125,9 +127,11 @@ class RecordingAskRun:
     def __init__(self, outcome: AskResult | Exception) -> None:
         self.outcome = outcome
         self.requests: list[AskRequest] = []
+        self.contexts: list[cli.AgentContext] = []
 
     async def __call__(self, context: cli.AgentContext, request: AskRequest) -> AskResult:
         self.requests.append(request)
+        self.contexts.append(context)
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
@@ -240,10 +244,11 @@ def test_a_result_with_no_warning_prints_no_warnings_section(
     assert "Warnings:" not in capsys.readouterr().out
 
 
-def test_missing_agent_settings_exit_1_before_any_connection(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("variable", ["MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL"])
+def test_a_missing_variable_exits_1_before_any_connection(
+    variable: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("MUON_AGENT_API_KEY")
+    monkeypatch.delenv(variable)
 
     def fail_if_built(*arguments: object) -> None:
         raise AssertionError("the graph client was built")
@@ -254,8 +259,45 @@ def test_missing_agent_settings_exit_1_before_any_connection(
 
     captured = capsys.readouterr()
     assert exit_code == cli.EXIT_FAILURE
-    assert "MUON_AGENT_API_KEY" in captured.err
+    assert variable in captured.err
     assert captured.out == ""
+
+
+STEP_VARIABLES = {
+    "MUON_AGENT_RESOLVE_MODEL": "small",
+    "MUON_AGENT_GENERATE_MODEL": "writer",
+    "MUON_AGENT_RETRIEVE_REASONING": "high",
+}
+
+
+@pytest.mark.parametrize(
+    ("flags", "models", "levels"),
+    [
+        ([], ["small", "x", "writer"], ["none", "high", "none"]),
+        (["--model", "m"], ["m", "m", "m"], ["none", "high", "none"]),
+        (["--reasoning", "low"], ["small", "x", "writer"], ["low", "low", "low"]),
+        (["--model", "m", "--reasoning", "low"], ["m", "m", "m"], ["low", "low", "low"]),
+    ],
+)
+def test_each_flag_holds_for_all_steps(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], models: list[str], levels: list[str]
+) -> None:
+    for name, value in STEP_VARIABLES.items():
+        monkeypatch.setenv(name, value)
+
+    run = run_ask_command(monkeypatch, build_result(), *flags)
+
+    chosen = run.contexts[0].agent_settings
+    assert [chosen.model_for(step) for step in AgentStep] == models
+    assert [chosen.reasoning_for(step) for step in AgentStep] == levels
+
+
+def test_the_model_flag_replaces_the_model_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MUON_AGENT_DEFAULT_MODEL")
+
+    run = run_ask_command(monkeypatch, build_result(), "--model", "m")
+
+    assert run.contexts[0].agent_settings.default_model == "m"
 
 
 def test_unknown_universe_exits_1_before_any_connection(
@@ -295,23 +337,22 @@ def test_the_runtime_builds_each_chat_model_with_its_step_model_and_level(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     created: list[tuple[str, str | None]] = []
+    connection = LLMSettings(_env_file=None, base_url="https://a.test/v1", api_key=SECRET)
 
-    def record_chat_model(settings: AgentSettings, model: str, reasoning: str) -> object:
+    def record_chat_model(connection: LLMSettings, model: str, reasoning: str) -> object:
         created.append((model, reasoning))
         return object()
 
     monkeypatch.setattr(routing, "create_chat_model", record_chat_model)
     agent_settings = AgentSettings(
         _env_file=None,
-        base_url="https://a.test/v1",
-        api_key=SECRET,
         default_model="base",
         generate_model="writer",
         resolve_reasoning="high",
         retrieve_reasoning="low",
         generate_reasoning="medium",
     )
-    routing.create_agent_runtime(object(), agent_settings)  # type: ignore[arg-type]
+    routing.create_agent_runtime(object(), connection, agent_settings)  # type: ignore[arg-type]
 
     assert created == [("base", "high"), ("base", "low"), ("writer", "medium")]
 

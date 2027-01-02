@@ -15,7 +15,7 @@ from muon.api.auth import create_auth_router
 from muon.api.errors import install_error_handling
 from muon.api.store import ThreadRepository
 from muon.api.threads import create_threads_router
-from muon.config import AgentSettings, ApiSettings, Settings
+from muon.config import AgentSettings, ApiSettings, LLMSettings, Settings
 from muon.graph import Neo4jGraphClient
 from muon.plugins import UniverseRegistry
 
@@ -54,14 +54,17 @@ def create_app(
 
 
 def open_ask_stream(
-    settings: Settings, agent_settings: AgentSettings, registry: UniverseRegistry
+    settings: Settings,
+    connection: LLMSettings,
+    agent_settings: AgentSettings,
+    registry: UniverseRegistry,
 ) -> OpenAnswerStream:
     """Return the factory of the production stream: 1 Neo4j client and runtime per server."""
 
     @asynccontextmanager
     async def open_stream() -> AsyncIterator[AnswerStream]:
         async with Neo4jGraphClient(settings.neo4j) as client:
-            runtime = create_agent_runtime(client, agent_settings)
+            runtime = create_agent_runtime(client, connection, agent_settings)
 
             def answer(request: AskRequest) -> AsyncGenerator[AskEvent]:
                 return ask(request, registry, settings, runtime)

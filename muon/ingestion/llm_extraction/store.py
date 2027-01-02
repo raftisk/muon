@@ -1,10 +1,11 @@
 """The files of 1 job folder: an artifact per input and a pending batch.
 
-A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`. Every file here is JSON
-with sorted keys and holds no time of its own, so equal inputs and responses give equal files.
+A job folder is `<root>/<universe>/<job>/<prompt label>/<model>/`, where a set
+reasoning level ends the model as `@<level>`. Every file here is JSON with sorted keys and
+holds no time of its own, so equal inputs and responses give equal files.
 
-Map: `Artifact` and `should_skip` (the item files), `Prices` (the cost of a call),
-`PendingBatch` (`pending-batch.json`). `report.py` writes the run reports.
+Map: `Artifact` and `should_skip` (the item files), `PendingBatch`
+(`pending-batch.json`). `report.py` writes the run reports.
 """
 
 from collections.abc import Mapping, Sequence
@@ -15,7 +16,7 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_serializer
 
-from muon.config import PROJECT_ROOT, LLMSettings
+from muon.config import PROJECT_ROOT, ExtractionSettings, ReasoningLevel
 from muon.files import dump_json, write_text_atomically
 from muon.ingestion.batch import GraphBatch, NodeRef, build_node_id, serialize_batch
 from muon.ingestion.llm_extraction.job import (
@@ -32,7 +33,6 @@ ITEMS_DIR_NAME = "items"
 ITEM_SUFFIX = ".json"
 SAFE_KEY_CHARACTERS = "-_."
 PENDING_FILE_NAME = "pending-batch.json"
-TOKENS_PER_PRICE = 1_000_000
 
 
 class StoreError(Exception):
@@ -58,7 +58,12 @@ class CallMode(StrEnum):
 
 
 class Artifact(StoreModel):
-    """Everything 1 call took and gave. `failure` holds the reason of a `failed` state."""
+    """Everything 1 call took and gave. `failure` holds the reason of a `failed` state.
+
+    `reasoning` is the level that was sent, or `None` when none was. `cost` is what the provider
+    charged, or `None` when it reports none. For an answer of a batch it can be a share of the
+    batch cost.
+    """
 
     key: str
     owner: NodeRef
@@ -66,6 +71,7 @@ class Artifact(StoreModel):
     job: str
     prompt_hash: str
     model: str
+    reasoning: ReasoningLevel | None = None
     mode: CallMode
     messages: tuple[Mapping[str, Any], ...]
     response: Mapping[str, Any] | None = None
@@ -77,30 +83,26 @@ class Artifact(StoreModel):
     failure: str | None = None
     violations: tuple[Violation, ...] = ()
     usage: ArtifactUsage = ArtifactUsage()
+    cost: float | None = None
 
     @field_serializer("batch")
     def serialize_stored_batch(self, batch: GraphBatch | None) -> dict[str, object] | None:
         return None if batch is None else serialize_batch(batch)
 
 
-class Prices(StoreModel):
-    """Prices per 1 million tokens and the fraction the Batch API takes off them."""
-
-    input: float
-    cached_input: float
-    output: float
-    batch_discount: float
-
-
 class PendingBatch(StoreModel):
-    """A submitted batch: its id and the inputs its lines were built from."""
+    """A submitted batch: its id and the inputs its requests were built from."""
 
     batch_id: str
     inputs: tuple[InputItem, ...]
 
 
-def resolve_job_folder(root: Path, job: Job, prompt_label: str, model: str) -> Path:
-    return root / job.universe / job.name / prompt_label / build_node_id(model)
+def resolve_job_folder(
+    root: Path, job: Job, prompt_label: str, settings: ExtractionSettings
+) -> Path:
+    """Return the folder of 1 model and level. With no level it is the model alone."""
+    model_folder = f"{build_node_id(settings.model)}{settings.level_suffix}"
+    return root / job.universe / job.name / prompt_label / model_folder
 
 
 def find_other_pending(folder: Path) -> tuple[Path, ...]:
@@ -137,32 +139,6 @@ def should_skip(artifact: Artifact | None, input_hash: str) -> bool:
         and artifact.input_hash == input_hash
         and artifact.state is not ExtractionState.FAILED
     )
-
-
-def read_prices(settings: LLMSettings) -> Prices | None:
-    """Return the prices of the settings, or `None` when any of the 3 is unset."""
-    if (
-        settings.input_price is None
-        or settings.cached_input_price is None
-        or settings.output_price is None
-    ):
-        return None
-    return Prices(
-        input=settings.input_price,
-        cached_input=settings.cached_input_price,
-        output=settings.output_price,
-        batch_discount=settings.batch_discount,
-    )
-
-
-def compute_cost(usage: ArtifactUsage, prices: Prices, mode: CallMode) -> float:
-    uncached = usage.input_tokens - usage.cached_input_tokens
-    cost = (
-        uncached * prices.input
-        + usage.cached_input_tokens * prices.cached_input
-        + usage.output_tokens * prices.output
-    ) / TOKENS_PER_PRICE
-    return cost * (1 - prices.batch_discount) if mode is CallMode.BATCH else cost
 
 
 def add_usage(usages: Sequence[ArtifactUsage]) -> ArtifactUsage:

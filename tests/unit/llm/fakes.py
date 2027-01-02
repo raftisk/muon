@@ -3,12 +3,13 @@
 openai 3.x sends requests through `httpx2`, so the mocks use `httpx2.MockTransport`.
 """
 
-import json
 from collections.abc import Callable
 from typing import Any
 
 import httpx2
 from openai import AsyncOpenAI
+
+from muon.llm.transport import ProviderErrorTransport
 
 MOCK_BASE_URL = "https://provider.test/v1"
 MOCK_API_KEY = "test-key"
@@ -18,7 +19,8 @@ Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 def build_mock_http_client(handler: Handler) -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    """Return a client with the error check of the real one, over canned responses."""
+    return httpx2.AsyncClient(transport=ProviderErrorTransport(httpx2.MockTransport(handler)))
 
 
 def build_mock_client(handler: Handler) -> AsyncOpenAI:
@@ -48,43 +50,34 @@ def chat_completion_body(content: str) -> dict[str, Any]:
 
 
 def batch_body(batch_id: str, status: str, **fields: Any) -> dict[str, Any]:
-    """Return a `Batch` response; `fields` adds or overrides keys such as `errors`."""
+    """Return a batch response; `fields` adds or overrides keys such as `results`."""
     return {
         "id": batch_id,
         "object": "batch",
         "endpoint": "/v1/chat/completions",
-        "input_file_id": "file-input",
+        "model": MOCK_MODEL,
         "completion_window": "24h",
-        "created_at": 0,
         "status": status,
+        "created_at": 0,
+        "provider": "Host A",
+        "request_counts": {"total": 1, "completed": 0, "failed": 0},
+        "usage": None,
+        "results": None,
+        "error": None,
         **fields,
     }
 
 
-def file_body(file_id: str) -> dict[str, Any]:
-    return {
-        "id": file_id,
-        "object": "file",
-        "bytes": 0,
-        "created_at": 0,
-        "filename": "batch-input.jsonl",
-        "purpose": "batch",
-        "status": "processed",
-    }
-
-
-def output_line(custom_id: str, status_code: int, body: dict[str, Any]) -> str:
-    """Return 1 line of a batch output file, for a request that reached the model."""
+def output_row(custom_id: str, status_code: int, body: dict[str, Any]) -> dict[str, Any]:
+    """Return the result of a request that reached the model."""
     response = {"status_code": status_code, "request_id": f"req-{custom_id}", "body": body}
-    return json.dumps({"id": f"line-{custom_id}", "custom_id": custom_id, "response": response})
+    return {"id": f"row-{custom_id}", "custom_id": custom_id, "response": response, "error": None}
 
 
-def error_line(custom_id: str, code: str, message: str) -> str:
-    """Return 1 line of a batch error file, for a request that never ran."""
-    error = {"code": code, "message": message}
-    return json.dumps(
-        {"id": f"line-{custom_id}", "custom_id": custom_id, "response": None, "error": error}
-    )
+def error_row(custom_id: str, error_type: str, message: str) -> dict[str, Any]:
+    """Return the result of a request that never ran."""
+    error = {"type": error_type, "message": message}
+    return {"id": f"row-{custom_id}", "custom_id": custom_id, "response": None, "error": error}
 
 
 def embedding_body(vectors: list[list[float]]) -> dict[str, Any]:

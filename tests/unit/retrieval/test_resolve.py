@@ -7,7 +7,6 @@ import openai
 import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable, RunnableLambda
-from pydantic import SecretStr
 
 from muon.agent.routing import AgentRuntime, UniverseScope
 from muon.config import AgentSettings
@@ -57,9 +56,7 @@ def build_client(rows: list[dict[str, Any]]) -> QueryGraphClient:
 
 
 def build_runtime(model: BaseChatModel, client: QueryGraphClient | None = None) -> AgentRuntime:
-    settings = AgentSettings(
-        _env_file=None, base_url="https://a.test/v1", api_key=SecretStr("k"), default_model="m"
-    )
+    settings = AgentSettings(_env_file=None, default_model="m")
     return AgentRuntime(
         client=client or build_client([]),  # type: ignore[arg-type]
         resolve_model=model,

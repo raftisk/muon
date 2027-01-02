@@ -4,7 +4,6 @@ from pathlib import Path
 import httpx2
 import openai
 import pytest
-from pydantic import SecretStr
 
 from muon.agent.events import TextDelta
 from muon.agent.routing import AgentRuntime, UniverseScope
@@ -65,9 +64,7 @@ def build_bundle(*items: Evidence) -> EvidenceBundle:
 
 
 def build_runtime(model: ScriptedChatModel) -> AgentRuntime:
-    settings = AgentSettings(
-        _env_file=None, base_url="https://a.test/v1", api_key=SecretStr("k"), default_model="m"
-    )
+    settings = AgentSettings(_env_file=None, default_model="m")
     return AgentRuntime(
         client=StubReadClient([]),
         resolve_model=model,

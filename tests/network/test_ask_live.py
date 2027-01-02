@@ -1,6 +1,6 @@
-"""One live question through `ask()` against the graph in `.env` and the agent provider.
+"""One live question through `ask()` against the graph in `.env` and the model connection.
 
-The test skips when `MUON_AGENT_*` is missing. It costs about 3 model calls.
+The test skips when `MUON_LLM_*` or `MUON_AGENT_*` is missing. It costs about 3 model calls.
 """
 
 import time
@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from muon.agent.ask import AskRequest, ask
 from muon.agent.events import AnswerFinished, TextDelta, collect_answer
 from muon.agent.routing import AgentRuntime
-from muon.config import AgentSettings, AgentStep, get_settings
+from muon.config import AgentSettings, AgentStep, LLMSettings, get_settings
 from muon.graph import Neo4jGraphClient
 from muon.llm import create_chat_model
 from muon.plugins import discover_universes
@@ -27,6 +27,15 @@ MIN_DELTAS = 2
 
 
 @pytest.fixture
+def connection() -> LLMSettings:
+    try:
+        return LLMSettings()
+    except ValidationError as error:
+        names = ", ".join(str(detail["loc"][0]) for detail in error.errors())
+        pytest.skip(f"MUON_LLM_* settings missing: {names}")
+
+
+@pytest.fixture
 def agent_settings() -> AgentSettings:
     try:
         return AgentSettings()
@@ -35,19 +44,23 @@ def agent_settings() -> AgentSettings:
         pytest.skip(f"MUON_AGENT_* settings missing: {names}")
 
 
-def build_runtime(client: Neo4jGraphClient, agent_settings: AgentSettings) -> AgentRuntime:
+def build_runtime(
+    client: Neo4jGraphClient, connection: LLMSettings, agent_settings: AgentSettings
+) -> AgentRuntime:
     return AgentRuntime(
         client,
-        *[create_chat_model(agent_settings, agent_settings.model_for(step)) for step in AgentStep],
+        *[create_chat_model(connection, agent_settings.model_for(step)) for step in AgentStep],
         agent_settings,
     )
 
 
-async def test_live_ask_cites_the_species(agent_settings: AgentSettings) -> None:
+async def test_live_ask_cites_the_species(
+    connection: LLMSettings, agent_settings: AgentSettings
+) -> None:
     settings = get_settings()
     registry = discover_universes(settings.universes.universes_dir, settings.ontology.ontology_dir)
     async with Neo4jGraphClient(settings.neo4j) as client:
-        runtime = build_runtime(client, agent_settings)
+        runtime = build_runtime(client, connection, agent_settings)
 
         events = ask(AskRequest(question=QUESTION), registry, settings, runtime)
         result = await collect_answer(events)
@@ -57,13 +70,15 @@ async def test_live_ask_cites_the_species(agent_settings: AgentSettings) -> None
     assert result.answer.warnings == ()
 
 
-async def test_the_answer_streams_before_it_ends(agent_settings: AgentSettings) -> None:
+async def test_the_answer_streams_before_it_ends(
+    connection: LLMSettings, agent_settings: AgentSettings
+) -> None:
     settings = get_settings()
     registry = discover_universes(settings.universes.universes_dir, settings.ontology.ontology_dir)
     delta_times: list[float] = []
     result = None
     async with Neo4jGraphClient(settings.neo4j) as client:
-        runtime = build_runtime(client, agent_settings)
+        runtime = build_runtime(client, connection, agent_settings)
         started_at = time.perf_counter()
 
         async for event in ask(

@@ -1,23 +1,25 @@
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Literal
 
 import httpx2
 import pytest
-from openai.types import Batch, CreateEmbeddingResponse
+from openai.types import CreateEmbeddingResponse
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from pydantic import BaseModel
 
 from muon.llm import (
+    Batch,
     BatchOutput,
     BatchOutputError,
     BatchStateError,
     LLMBatchError,
-    fetch_batch_results,
     parse_chat_output,
     parse_embedding_output,
+    read_batch_results,
     wait_for_batch,
 )
+from muon.llm.batch import MAX_UNAVAILABLE_POLLS, BatchUnavailableError
 from tests.unit.llm.fakes import (
     MOCK_BASE_URL,
     MOCK_MODEL,
@@ -25,16 +27,12 @@ from tests.unit.llm.fakes import (
     build_mock_client,
     chat_completion_body,
     embedding_body,
-    error_line,
-    output_line,
+    error_row,
+    output_row,
 )
 
 BATCH_ID = "batch-1"
-OUTPUT_FILE_ID = "file-output"
-ERROR_FILE_ID = "file-error"
 BATCH_PATH = f"/v1/batches/{BATCH_ID}"
-OUTPUT_PATH = f"/v1/files/{OUTPUT_FILE_ID}/content"
-ERROR_PATH = f"/v1/files/{ERROR_FILE_ID}/content"
 MESSAGES: list[ChatCompletionMessageParam] = [
     {"role": "user", "content": "How does Diglett evolve?"}
 ]
@@ -60,29 +58,19 @@ def build_batch(status: str, **fields: Any) -> Batch:
     return Batch.model_validate(batch_body(BATCH_ID, status, **fields))
 
 
-def serve_files(
-    files: Mapping[str, str], requests: list[httpx2.Request]
-) -> Callable[[httpx2.Request], httpx2.Response]:
-    def handle_request(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(200, text=files[request.url.path])
-
-    return handle_request
-
-
 def serve_statuses(
     statuses: Iterator[str], requests: list[httpx2.Request]
 ) -> Callable[[httpx2.Request], httpx2.Response]:
     def handle_request(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
-        return httpx2.Response(200, json=batch_body(BATCH_ID, next(statuses)))
+        return httpx2.Response(200, json=batch_body(BATCH_ID, next(statuses), results=[]))
 
     return handle_request
 
 
 def draft_output(custom_id: str) -> BatchOutput:
     body = chat_completion_body(DIGLETT_DRAFT.model_dump_json())
-    return BatchOutput.model_validate_json(output_line(custom_id, 200, body))
+    return BatchOutput.model_validate(output_row(custom_id, 200, body))
 
 
 async def test_wait_polls_until_completed() -> None:
@@ -107,6 +95,39 @@ async def test_wait_returns_a_failed_batch() -> None:
     assert batch.status == "failed"
 
 
+def serve_codes(codes: Iterable[int]) -> Callable[[httpx2.Request], httpx2.Response]:
+    """Answer each read with the next status code; a 200 is a running batch until the last one."""
+    remaining = list(codes)
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        code = remaining.pop(0)
+        if code != 200:
+            return httpx2.Response(code, json={"error": {"message": "not readable yet"}})
+        status = "in_progress" if remaining else "completed"
+        return httpx2.Response(200, json=batch_body(BATCH_ID, status, results=[]))
+
+    return handle_request
+
+
+async def test_wait_polls_again_while_the_batch_is_unavailable() -> None:
+    unavailable = [503] * MAX_UNAVAILABLE_POLLS
+    # A readable answer starts the count again.
+    codes = [*unavailable, 200, *unavailable, 200]
+
+    async with build_mock_client(serve_codes(codes)) as client:
+        batch = await wait_for_batch(client, BATCH_ID, poll_interval=0)
+
+    assert batch.status == "completed"
+
+
+async def test_wait_gives_up_on_a_batch_that_stays_unavailable() -> None:
+    codes = [503] * (MAX_UNAVAILABLE_POLLS + 1)
+
+    async with build_mock_client(serve_codes(codes)) as client:
+        with pytest.raises(BatchUnavailableError, match=f"read batch {BATCH_ID}.*not readable yet"):
+            await wait_for_batch(client, BATCH_ID, poll_interval=0)
+
+
 async def test_wait_wraps_a_read_failure() -> None:
     def handle_request(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500, json={"error": {"message": "down"}})
@@ -116,37 +137,30 @@ async def test_wait_wraps_a_read_failure() -> None:
             await wait_for_batch(client, BATCH_ID, poll_interval=0)
 
 
-async def test_completed_batch_gives_one_output_per_line() -> None:
-    requests: list[httpx2.Request] = []
-    body = chat_completion_body(DIGLETT_DRAFT.model_dump_json())
-    files = {
-        OUTPUT_PATH: f"{output_line('diglett', 200, body)}\n{output_line('meowth', 200, body)}\n",
-        ERROR_PATH: f"{output_line('rotom', 400, BAD_REQUEST)}\n",
-    }
-    batch = build_batch("completed", output_file_id=OUTPUT_FILE_ID, error_file_id=ERROR_FILE_ID)
+async def test_wait_polls_a_completed_batch_until_it_has_results() -> None:
+    rows = [output_row("diglett", 200, chat_completion_body("done"))]
+    bodies = iter(
+        [batch_body(BATCH_ID, "completed"), batch_body(BATCH_ID, "completed", results=rows)]
+    )
 
-    async with build_mock_client(serve_files(files, requests)) as client:
-        outputs = await fetch_batch_results(client, batch)
+    async with build_mock_client(lambda request: httpx2.Response(200, json=next(bodies))) as client:
+        batch = await wait_for_batch(client, BATCH_ID, poll_interval=0)
 
-    assert [output.custom_id for output in outputs] == ["diglett", "meowth", "rotom"]
-    assert [output.is_success for output in outputs] == [True, True, False]
-    assert [request.url.path for request in requests] == [OUTPUT_PATH, ERROR_PATH]
+    assert [output.custom_id for output in read_batch_results(batch)] == ["diglett"]
 
 
-async def test_outputs_map_by_custom_id_in_any_order() -> None:
-    requests: list[httpx2.Request] = []
-    custom_ids = ["meowth", "diglett", "tauros"]
-    lines = [
-        output_line(custom_id, 200, chat_completion_body(custom_id)) for custom_id in custom_ids
+def test_completed_batch_gives_one_output_per_request_in_any_order() -> None:
+    rows = [
+        output_row("meowth", 200, chat_completion_body("meowth")),
+        output_row("rotom", 400, BAD_REQUEST),
+        output_row("diglett", 200, chat_completion_body("diglett")),
     ]
-    batch = build_batch("completed", output_file_id=OUTPUT_FILE_ID)
 
-    async with build_mock_client(serve_files({OUTPUT_PATH: "\n".join(lines)}, requests)) as client:
-        outputs = await fetch_batch_results(client, batch)
+    outputs = read_batch_results(build_batch("completed", results=rows))
 
-    by_custom_id = {output.custom_id: parse_chat_output(output) for output in outputs}
-    for custom_id in sorted(custom_ids):
-        assert by_custom_id[custom_id].choices[0].message.content == custom_id
+    assert [output.is_success for output in outputs] == [True, False, True]
+    for output in (outputs[0], outputs[2]):
+        assert parse_chat_output(output).choices[0].message.content == output.custom_id
 
 
 async def test_parsed_output_equals_parse_result() -> None:
@@ -176,38 +190,35 @@ def test_output_without_model_parses_to_chat_completion() -> None:
     assert completion.choices[0].message.content == DIGLETT_DRAFT.model_dump_json()
 
 
-def test_failed_line_raises_on_parse() -> None:
-    output = BatchOutput.model_validate_json(output_line("rotom", 400, BAD_REQUEST))
+def test_failed_request_raises_on_parse() -> None:
+    output = BatchOutput.model_validate(output_row("rotom", 400, BAD_REQUEST))
 
     with pytest.raises(BatchOutputError, match="rotom failed with status 400: max_tokens is too"):
         parse_chat_output(output, EvolutionDraft)
 
 
-async def test_failed_batch_raises_with_its_errors() -> None:
-    requests: list[httpx2.Request] = []
-    errors = {
-        "object": "list",
-        "data": [{"code": "invalid_json_line", "message": "line 2 is not JSON", "line": 2}],
-    }
-    batch = build_batch("failed", errors=errors)
+def test_an_error_inside_a_200_answer_raises_on_parse() -> None:
+    body = chat_completion_body("")
+    body["choices"][0].update(finish_reason="error", error={"message": "host is down"})
 
-    async with build_mock_client(serve_files({}, requests)) as client:
-        with pytest.raises(BatchStateError, match="invalid_json_line: line 2 is not JSON"):
-            await fetch_batch_results(client, batch)
-
-    assert requests == []
+    with pytest.raises(BatchOutputError, match="host is down"):
+        parse_chat_output(BatchOutput.model_validate(output_row("rotom", 200, body)))
 
 
-async def test_expired_batch_gives_finished_and_expired_lines() -> None:
-    requests: list[httpx2.Request] = []
-    files = {
-        OUTPUT_PATH: output_line("diglett", 200, chat_completion_body("done")),
-        ERROR_PATH: error_line("meowth", "batch_expired", "This request could not be executed"),
-    }
-    batch = build_batch("expired", output_file_id=OUTPUT_FILE_ID, error_file_id=ERROR_FILE_ID)
+def test_failed_batch_raises_with_its_error() -> None:
+    batch = build_batch("failed", error={"message": "no such model"})
 
-    async with build_mock_client(serve_files(files, requests)) as client:
-        finished, expired = await fetch_batch_results(client, batch)
+    with pytest.raises(BatchStateError, match=f"{BATCH_ID} failed: no such model"):
+        read_batch_results(batch)
+
+
+def test_expired_batch_gives_finished_and_expired_requests() -> None:
+    rows = [
+        output_row("diglett", 200, chat_completion_body("done")),
+        error_row("meowth", "batch_expired", "This request could not be executed"),
+    ]
+
+    finished, expired = read_batch_results(build_batch("expired", results=rows))
 
     assert finished.is_success
     assert not expired.is_success
@@ -215,33 +226,27 @@ async def test_expired_batch_gives_finished_and_expired_lines() -> None:
         parse_chat_output(expired)
 
 
+def test_an_ended_batch_with_no_results_gives_none() -> None:
+    assert read_batch_results(build_batch("cancelled")) == ()
+
+
 @pytest.mark.parametrize("status", ["validating", "in_progress", "finalizing", "cancelling"])
-async def test_unfinished_batch_raises_without_download(status: str) -> None:
-    requests: list[httpx2.Request] = []
-    batch = build_batch(status, output_file_id=OUTPUT_FILE_ID)
-
-    async with build_mock_client(serve_files({}, requests)) as client:
-        with pytest.raises(BatchStateError, match=f"{BATCH_ID} is still {status}"):
-            await fetch_batch_results(client, batch)
-
-    assert requests == []
+def test_unfinished_batch_raises(status: str) -> None:
+    with pytest.raises(BatchStateError, match=f"{BATCH_ID} is still {status}"):
+        read_batch_results(build_batch(status))
 
 
-async def test_malformed_line_raises_naming_its_position() -> None:
-    requests: list[httpx2.Request] = []
-    text = f"{output_line('diglett', 200, chat_completion_body('done'))}\nnot json\n"
-    batch = build_batch("completed", output_file_id=OUTPUT_FILE_ID)
+async def test_an_unreadable_batch_is_named() -> None:
+    body = batch_body(BATCH_ID, "completed", results=[{"no": "id"}])
 
-    async with build_mock_client(serve_files({OUTPUT_PATH: text}, requests)) as client:
-        with pytest.raises(
-            LLMBatchError, match=f"line 2 in file {OUTPUT_FILE_ID} of batch {BATCH_ID}"
-        ):
-            await fetch_batch_results(client, batch)
+    async with build_mock_client(lambda request: httpx2.Response(200, json=body)) as client:
+        with pytest.raises(LLMBatchError, match=f"read batch {BATCH_ID}"):
+            await wait_for_batch(client, BATCH_ID, poll_interval=0)
 
 
 def test_embedding_output_parses_to_response() -> None:
     vectors = [[0.1, 0.2], [0.3, 0.4]]
-    output = BatchOutput.model_validate_json(output_line("chunk-1", 200, embedding_body(vectors)))
+    output = BatchOutput.model_validate(output_row("chunk-1", 200, embedding_body(vectors)))
 
     response = parse_embedding_output(output)
 

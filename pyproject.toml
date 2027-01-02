@@ -9,6 +9,7 @@ dependencies = [
     "ag-ui-protocol>=1.0.0",
     "fastapi>=0.165.0",
     "httpx>=0.28.1",
+    "httpx2>=2.13,<3",
     "langchain>=1.5,<2",
     "langchain-openai>=1.8,<2",
     "mwparserfromhell>=0.7.2",

@@ -8,6 +8,8 @@ from pydantic import SecretStr
 from muon import cli
 from muon.config import (
     AgentSettings,
+    AgentStep,
+    LLMSettings,
     Neo4jSettings,
     OntologySettings,
     Settings,
@@ -25,6 +27,7 @@ from tests.unit.evaluation.fakes import (
     build_run_record,
 )
 
+MODEL_VARIABLES = ("MUON_LLM_BASE_URL", "MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL")
 QUESTION_IDS = ("Q01", "Q02", "Q03")
 SECOND_SET_NAME = "name-resolution"
 SECOND_FILE_NAME = "second.toml"
@@ -38,9 +41,11 @@ class RecordingEvalSession:
         self.failing_ids = failing_ids
         self.stop = stop
         self.requests: list[EvalRequest] = []
+        self.contexts: list[cli.AgentContext] = []
 
     async def __call__(self, context: cli.AgentContext, request: EvalRequest) -> EvalRun:
         self.requests.append(request)
+        self.contexts.append(context)
         records = []
         for selected in request.questions:
             error = "rate limited" if selected.question.id in self.failing_ids else None
@@ -53,9 +58,10 @@ class RecordingEvalSession:
 
 @pytest.fixture(autouse=True)
 def agent_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("BASE_URL", "API_KEY", "DEFAULT_MODEL"):
-        monkeypatch.setenv(f"MUON_AGENT_{name}", "x")
-    monkeypatch.setattr(cli, "AgentSettings", partial(AgentSettings, _env_file=None))
+    for name in MODEL_VARIABLES:
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(cli, "LLMSettings", partial(LLMSettings, _env_file=None))
+    monkeypatch.setitem(AgentSettings.model_config, "env_file", None)
 
 
 def install_settings(
@@ -141,6 +147,20 @@ def test_a_full_run_prints_rows_and_the_summary_and_writes_the_folder(
     assert set(session.requests[0].set_hashes) == {EVAL_SET_NAME, SECOND_SET_NAME}
 
 
+def test_the_model_flags_hold_for_all_steps(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MUON_AGENT_RETRIEVE_MODEL", "other")
+    session = RecordingEvalSession()
+
+    run_eval_command(monkeypatch, tmp_path, session, "--model", "m", "--reasoning", "low")
+
+    chosen = session.contexts[0].agent_settings
+    assert {(chosen.model_for(step), chosen.reasoning_for(step)) for step in AgentStep} == {
+        ("m", "low")
+    }
+
+
 def test_set_flag_runs_only_that_set(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     session = RecordingEvalSession()
 
@@ -218,11 +238,15 @@ def test_an_unknown_universe_exits_1(
     assert session.requests == []
 
 
-def test_missing_agent_settings_exit_1_before_any_connection(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("variable", ["MUON_LLM_API_KEY", "MUON_AGENT_DEFAULT_MODEL"])
+def test_a_missing_variable_exits_1_before_any_connection(
+    variable: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     install_settings(monkeypatch, tmp_path)
-    monkeypatch.delenv("MUON_AGENT_API_KEY")
+    monkeypatch.delenv(variable)
     session = RecordingEvalSession()
     monkeypatch.setattr(cli, "run_eval_session", session)
 
@@ -230,7 +254,7 @@ def test_missing_agent_settings_exit_1_before_any_connection(
 
     captured = capsys.readouterr()
     assert exit_code == cli.EXIT_FAILURE
-    assert "MUON_AGENT_API_KEY" in captured.err
+    assert variable in captured.err
     assert captured.out == ""
     assert session.requests == []
 

@@ -11,7 +11,7 @@ from typing import Protocol
 
 from langchain_core.language_models import BaseChatModel
 
-from muon.config import AgentSettings, AgentStep, Settings
+from muon.config import AgentSettings, AgentStep, LLMSettings, Settings
 from muon.graph import GraphClient
 from muon.llm.client import create_chat_model
 from muon.ontology.materializer import LabelMaterializer, check_artifact_properties
@@ -69,10 +69,12 @@ class AgentRuntime:
     agent_settings: AgentSettings
 
 
-def create_agent_runtime(client: GraphClient, agent_settings: AgentSettings) -> AgentRuntime:
+def create_agent_runtime(
+    client: GraphClient, connection: LLMSettings, agent_settings: AgentSettings
+) -> AgentRuntime:
     models = {
         step: create_chat_model(
-            agent_settings, agent_settings.model_for(step), agent_settings.reasoning_for(step)
+            connection, agent_settings.model_for(step), agent_settings.reasoning_for(step)
         )
         for step in AgentStep
     }

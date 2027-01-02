@@ -2,10 +2,13 @@
 `muon fetch bulbapedia <page-type> [--update] [--title TITLE ...] [--from-export FILE]`,
 `muon fetch pokeapi [--update]`, `muon parse bulbapedia species|move|ability|item`,
 `muon ingest bulbapedia species|move|ability|item|location`, `muon apply PLAN_DIR`,
-`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan]`,
+`muon extract UNIVERSE ENTRY [--item ID ...] [--batch] [--yes] [--plan] [--model MODEL]
+[--reasoning LEVEL]`,
 `muon schema <prefix> [--refresh] [--json]`,
-`muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher]` and
-`muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR]`."""
+`muon ask QUESTION [--universe PREFIX] [--json] [--show-cypher] [--model MODEL]
+[--reasoning LEVEL]` and
+`muon eval PREFIX [--set NAME ...] [--question ID ...] [--output-dir DIR] [--model MODEL]
+[--reasoning LEVEL]`."""
 
 import argparse
 import asyncio
@@ -19,7 +22,7 @@ from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 import uvicorn
@@ -34,10 +37,15 @@ from muon.config import (
     PROJECT_ROOT,
     AgentSettings,
     ApiSettings,
+    ExtractionSettings,
     LLMSettings,
+    ModelChoice,
     OntologySettings,
+    ReasoningLevel,
     Settings,
     get_settings,
+    load_agent_settings,
+    load_extraction_settings,
 )
 from muon.console import (
     STDERR,
@@ -163,7 +171,7 @@ from muon.ingestion.llm_extraction.gold import (
     load_gold_set,
 )
 from muon.ingestion.llm_extraction.job import JobError, ReferenceIndex, TextReader
-from muon.ingestion.llm_extraction.report import RunSummary, render_score_summary
+from muon.ingestion.llm_extraction.report import RunSummary, format_cost, render_score_summary
 from muon.ingestion.llm_extraction.run import (
     PreparedJob,
     RunContext,
@@ -278,14 +286,18 @@ ASK_JSON_INDENT = 2
 CONFIRM_ANSWERS = frozenset({"y", "yes"})
 SUBMIT_QUESTION = "Submit the batch? [y/N] "
 EXTRACT_PLAN_CONFLICT_MESSAGE = "--plan cannot be combined with --batch or --yes"
-NO_PRICE_MESSAGE = "no price set"
 NO_ITEMS_MESSAGE = "0 items called"
 NO_GOLD_MESSAGE = "gold: no gold set for this job"
 NO_ENTRIES_LABEL = "none"
 TABLE_COLUMN_SEPARATOR = " | "
 TABLE_PATH_SEPARATOR = " > "
 TABLE_LIST_SEPARATOR = ", "
-AGENT_VARIABLE_PREFIX = "MUON_AGENT_"
+SETTINGS_PREFIXES = {
+    settings.__name__: settings.model_config.get("env_prefix", "")
+    for settings in (LLMSettings, ExtractionSettings, AgentSettings)
+}
+EXTRACTION_MODEL_VARIABLE = "MUON_EXTRACTION_MODEL"
+EXTRACTION_MODEL_HINT = " (or pass --model)"
 PASSWORD_PROMPT = "Neo4j password: "
 PASSWORD_ENCODING = "utf-8"
 PASSWORD_MISMATCH_MESSAGE = "the password does not match NEO4J_PASSWORD"
@@ -372,7 +384,7 @@ class ExtractTarget:
     """A job ready to run or plan, and the folder of its artifacts."""
 
     prepared: PreparedJob
-    llm_settings: LLMSettings
+    extraction_settings: ExtractionSettings
     folder: Path
 
 
@@ -513,6 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="should_show_cypher",
         help="list the queries that ran, after the answer",
     )
+    add_model_arguments(ask_parser)
     start_parser = commands.add_parser(START_COMMAND, help="serve the Toki chat API over ask()")
     start_parser.add_argument(
         "--host", help="address to listen on (default: MUON_API_HOST or 127.0.0.1)"
@@ -547,6 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="folder that receives the run folder (default: data/evals)",
     )
+    add_model_arguments(eval_parser)
     return parser
 
 
@@ -580,6 +594,20 @@ def add_extract_parser(commands: "argparse._SubParsersAction[argparse.ArgumentPa
         dest="should_plan",
         help="call no model and plan the stored batches",
     )
+    add_model_arguments(extract)
+
+
+def add_model_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--model", help="model of every call (default: the model variables)")
+    parser.add_argument(
+        "--reasoning",
+        choices=get_args(ReasoningLevel),
+        help="reasoning level of every call (default: the reasoning variables)",
+    )
+
+
+def read_model_choice(arguments: argparse.Namespace) -> ModelChoice:
+    return ModelChoice(model=arguments.model, reasoning=arguments.reasoning)
 
 
 def describe_target(arguments: argparse.Namespace) -> str:
@@ -1464,11 +1492,12 @@ def format_ask_status(result: AskResult) -> str:
     )
 
 
-def describe_missing_agent_settings(error: ValidationError) -> str:
-    names = sorted(
-        {f"{AGENT_VARIABLE_PREFIX}{str(detail['loc'][0]).upper()}" for detail in error.errors()}
-    )
-    return f"missing or invalid settings: {', '.join(names)}"
+def describe_settings_error(error: ValidationError) -> str:
+    """Name the variables of a model settings class that are missing or invalid."""
+    prefix = SETTINGS_PREFIXES[error.title]
+    names = sorted({f"{prefix}{str(detail['loc'][0]).upper()}" for detail in error.errors()})
+    hint = EXTRACTION_MODEL_HINT if EXTRACTION_MODEL_VARIABLE in names else ""
+    return f"missing or invalid settings: {', '.join(names)}{hint}"
 
 
 @dataclass(frozen=True)
@@ -1476,6 +1505,7 @@ class AgentContext:
     """What an agent command needs to run: the settings, the plugins and the step display."""
 
     settings: Settings
+    connection: LLMSettings
     agent_settings: AgentSettings
     registry: UniverseRegistry
     progress: StepTracker
@@ -1483,7 +1513,7 @@ class AgentContext:
 
 async def run_ask(context: AgentContext, request: AskRequest) -> AskResult:
     async with Neo4jGraphClient(context.settings.neo4j) as client:
-        runtime = create_agent_runtime(client, context.agent_settings)
+        runtime = create_agent_runtime(client, context.connection, context.agent_settings)
         events = ask(request, context.registry, context.settings, runtime)
         return await collect_answer(events, context.progress)
 
@@ -1491,9 +1521,10 @@ async def run_ask(context: AgentContext, request: AskRequest) -> AskResult:
 def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(ASK_COMMAND, describe_target(arguments))
     try:
-        agent_settings = AgentSettings()
+        connection = LLMSettings()
+        agent_settings = load_agent_settings(read_model_choice(arguments))
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         registry = discover_universes(
@@ -1502,7 +1533,7 @@ def execute_ask(settings: Settings, arguments: argparse.Namespace) -> int:
         plugin = select_universe(registry, arguments.universe)
         request = AskRequest(question=arguments.question, universe=plugin.prefix)
         with StepDisplay(STDERR) as display:
-            context = AgentContext(settings, agent_settings, registry, display)
+            context = AgentContext(settings, connection, agent_settings, registry, display)
             result = asyncio.run(run_ask(context, request))
     except (
         UniverseError,
@@ -1548,12 +1579,12 @@ async def run_extract(
 ) -> RunOutcome:
     """Call the model for the selected inputs, directly or through 1 batch."""
     items = select_items(target.prepared, target.folder, arguments.item_keys)
-    async with create_client(target.llm_settings) as client:
+    async with create_client(LLMSettings()) as client:
         with ExtractDisplay(STDERR) as display:
             context = RunContext(
                 client=client,
                 prepared=target.prepared,
-                settings=target.llm_settings,
+                settings=target.extraction_settings,
                 folder=target.folder,
                 progress=display,
                 started_at=datetime.now(UTC),
@@ -1594,8 +1625,7 @@ def format_extract_report(summary: RunSummary) -> list[str]:
     lines.extend(
         f"{name.replace('_', ' ')}: {count}" for name, count in summary.tokens.model_dump().items()
     )
-    cost = NO_PRICE_MESSAGE if summary.cost is None else f"{summary.cost:.4f}"
-    lines.append(f"cost: {cost}")
+    lines.append(f"cost: {format_cost(summary)}")
     return lines
 
 
@@ -1650,12 +1680,12 @@ def build_extract_target(settings: Settings, arguments: argparse.Namespace) -> E
     index_builder = None if builder is None else partial(builder, data_dir, ontology_dir)
     notes = read_extraction_notes(plugin.folder, manifest)
     job = build_job(entry, manifest, sources, JobInputs(texts, index_builder, notes))
-    llm_settings = LLMSettings()
+    extraction_settings = load_extraction_settings(read_model_choice(arguments))
     prepared = prepare_job(job, sources, manifest)
     return ExtractTarget(
         prepared=prepared,
-        llm_settings=llm_settings,
-        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, llm_settings.model),
+        extraction_settings=extraction_settings,
+        folder=resolve_job_folder(ARTIFACT_ROOT, job, prepared.prompt_label, extraction_settings),
     )
 
 
@@ -1663,6 +1693,8 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EXTRACT_COMMAND, describe_target(arguments))
     try:
         target = build_extract_target(settings, arguments)
+        chosen = target.extraction_settings
+        STDOUT.print(f"model: {chosen.model}, reasoning: {chosen.reasoning_label}", soft_wrap=True)
         for path in find_other_pending(target.folder):
             STDERR.print(f"warning: pending batch in {path}", soft_wrap=True)
         if arguments.should_plan:
@@ -1681,7 +1713,12 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
             )
             details = [report_line]
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} invalid settings or job data: {error}")
+        reason = (
+            describe_settings_error(error)
+            if error.title in SETTINGS_PREFIXES
+            else f"invalid settings or job data: {error}"
+        )
+        STDERR.print(f"{failure_prefix} {reason}")
         return EXIT_FAILURE
     except EXTRACT_ERRORS as error:
         STDERR.print(f"{failure_prefix} {error}")
@@ -1693,7 +1730,7 @@ def execute_extract(settings: Settings, arguments: argparse.Namespace) -> int:
 
 async def run_eval_session(context: AgentContext, request: EvalRequest) -> EvalRun:
     async with Neo4jGraphClient(context.settings.neo4j) as client:
-        runtime = create_agent_runtime(client, context.agent_settings)
+        runtime = create_agent_runtime(client, context.connection, context.agent_settings)
         tracked = replace(request, progress=context.progress)
         return await run_eval(tracked, context.registry, runtime)
 
@@ -1701,9 +1738,10 @@ async def run_eval_session(context: AgentContext, request: EvalRequest) -> EvalR
 def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(EVAL_COMMAND, arguments.prefix)
     try:
-        agent_settings = AgentSettings()
+        connection = LLMSettings()
+        agent_settings = load_agent_settings(read_model_choice(arguments))
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         registry = discover_universes(
@@ -1723,7 +1761,7 @@ def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
             f"{EVAL_COMMAND} {plugin.prefix} ({set_names}): {len(request.questions)} questions"
         )
         with EvalDisplay(STDOUT, request.questions) as display:
-            context = AgentContext(settings, agent_settings, registry, display)
+            context = AgentContext(settings, connection, agent_settings, registry, display)
             tracked = replace(request, on_result=display.handle_result)
             run = asyncio.run(run_eval_session(context, tracked))
     except (
@@ -1749,9 +1787,10 @@ def execute_eval(settings: Settings, arguments: argparse.Namespace) -> int:
 def execute_start(settings: Settings, arguments: argparse.Namespace) -> int:
     failure_prefix = build_failure_prefix(START_COMMAND, START_TARGET)
     try:
-        agent_settings = AgentSettings()
+        connection = LLMSettings()
+        agent_settings = load_agent_settings(ModelChoice())
     except ValidationError as error:
-        STDERR.print(f"{failure_prefix} {describe_missing_agent_settings(error)}")
+        STDERR.print(f"{failure_prefix} {describe_settings_error(error)}")
         return EXIT_FAILURE
     try:
         api_settings = ApiSettings()
@@ -1767,7 +1806,7 @@ def execute_start(settings: Settings, arguments: argparse.Namespace) -> int:
         STDERR.print(f"{failure_prefix} {error}")
         return EXIT_FAILURE
     app = create_app(
-        api_settings, open_ask_stream(settings, agent_settings, registry), ThreadStore()
+        api_settings, open_ask_stream(settings, connection, agent_settings, registry), ThreadStore()
     )
     uvicorn.run(
         app,

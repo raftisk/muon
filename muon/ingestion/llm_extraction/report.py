@@ -28,13 +28,7 @@ from muon.ingestion.llm_extraction.gold import (
 )
 from muon.ingestion.llm_extraction.job import MappedRecord
 from muon.ingestion.llm_extraction.mapper import EXTRACTED_BY, ExtractionState
-from muon.ingestion.llm_extraction.store import (
-    Artifact,
-    ArtifactUsage,
-    Prices,
-    add_usage,
-    compute_cost,
-)
+from muon.ingestion.llm_extraction.store import Artifact, ArtifactUsage, add_usage
 from muon.ingestion.plan import RUN_ID_TIME_FORMAT
 from muon.ontology.model import extract_local_name
 from muon.validation.report import Violation
@@ -50,7 +44,8 @@ STATE_ORDER = (
 )
 RUNS_DIR_NAME = "runs"
 REPORT_SUFFIX = ".md"
-NO_PRICE_MESSAGE = "no price set"
+NO_COST_MESSAGE = "not reported"
+HOST_KEY = "provider"
 EVALUATION_FILE_NAME = "evaluation.md"
 NO_VALUE = "n/a"
 NO_BAR_MESSAGE = "no bar set"
@@ -60,12 +55,16 @@ NO_UNMODELLED_LINE = "- the gold set expects an unmodelled fact, the answer list
 
 @dataclass(frozen=True)
 class RunSummary:
-    """The items of 1 run. `cost` is `None` when no price is set."""
+    """The items of 1 run.
+
+    `cost` sums the reported costs, and is `None` when no answer has one. `without_cost` counts
+    the answers with none. A call that gave no answer is not counted.
+    """
 
     states: Mapping[str, int]
     tokens: ArtifactUsage
     cost: float | None
-    has_prices: bool
+    without_cost: int
 
 
 @dataclass(frozen=True)
@@ -85,6 +84,7 @@ class RunReportInput:
     universe: str
     job: str
     model: str
+    reasoning: str
     prompt_label: str
     started_at: datetime
     artifacts: Sequence[Artifact]
@@ -97,22 +97,38 @@ class RunReportInput:
 class EvaluationInput:
     job: str
     model: str
+    reasoning: str
     prompt_label: str
     score: GoldScore
 
 
-def summarize_run(artifacts: Sequence[Artifact], prices: Prices | None) -> RunSummary:
+def summarize_run(artifacts: Sequence[Artifact]) -> RunSummary:
     """Sum the states, tokens and cost of the artifacts."""
     counts = Counter(artifact.state for artifact in artifacts)
-    cost = None
-    if prices is not None:
-        cost = sum(compute_cost(artifact.usage, prices, artifact.mode) for artifact in artifacts)
+    costs = [artifact.cost for artifact in artifacts if artifact.cost is not None]
     return RunSummary(
         states={state.value: counts[state] for state in STATE_ORDER},
         tokens=add_usage([artifact.usage for artifact in artifacts]),
-        cost=cost,
-        has_prices=prices is not None,
+        cost=sum(costs) if costs else None,
+        without_cost=sum(
+            artifact.response is not None and artifact.cost is None for artifact in artifacts
+        ),
     )
+
+
+def format_cost(summary: RunSummary) -> str:
+    if summary.cost is None:
+        return NO_COST_MESSAGE
+    cost = f"{summary.cost:.4f}"
+    if not summary.without_cost:
+        return cost
+    return f"{cost} ({summary.without_cost} answers report no cost)"
+
+
+def list_hosts(artifacts: Sequence[Artifact]) -> tuple[str, ...]:
+    """Return the hosts that answered, for a provider that names them."""
+    hosts = {(artifact.response or {}).get(HOST_KEY) for artifact in artifacts}
+    return tuple(sorted(host for host in hosts if isinstance(host, str) and host))
 
 
 def render_run_report(report: RunReportInput) -> str:
@@ -141,16 +157,18 @@ def render_header(report: RunReportInput) -> str:
     summary = report.summary
     tokens = summary.tokens
     modes = ", ".join(sorted({artifact.mode.value for artifact in report.artifacts}))
-    cost = NO_PRICE_MESSAGE if summary.cost is None else f"{summary.cost:.4f}"
+    hosts = list_hosts(report.artifacts)
     states = "\n".join(f"| {state} | {count} |" for state, count in summary.states.items())
     return "\n\n".join(
         [
             f"# Extraction run {report.started_at.strftime(RUN_ID_TIME_FORMAT)}",
             f"Universe {report.universe}, entry {report.job}, model {report.model}, "
-            f"prompt {report.prompt_label}, mode {modes}.",
+            f"reasoning {report.reasoning}, prompt {report.prompt_label}, mode {modes}.",
+            *([f"Hosts: {', '.join(hosts)}."] if hosts else []),
             f"| State | Items |\n|---|---|\n{states}",
             f"Tokens: {tokens.input_tokens} input ({tokens.cached_input_tokens} cached), "
-            f"{tokens.output_tokens} output ({tokens.reasoning_tokens} reasoning). Cost: {cost}.",
+            f"{tokens.output_tokens} output ({tokens.reasoning_tokens} reasoning). "
+            f"Cost: {format_cost(summary)}.",
         ]
     )
 
@@ -359,7 +377,8 @@ def render_evaluation(report: EvaluationInput) -> str:
     score = report.score
     sections = [
         "# Gold evaluation",
-        f"Job {report.job}, model {report.model}, prompt {report.prompt_label}.",
+        f"Job {report.job}, model {report.model}, reasoning {report.reasoning}, "
+        f"prompt {report.prompt_label}.",
         render_summary_block(score),
         *(render_owner(owner) for owner in score.owners if owner.has_errors),
     ]

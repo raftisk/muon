@@ -121,6 +121,11 @@ def test_extracted_by_with_colon_in_model_conforms(validate_fixture):
     assert validate_fixture(data).conforms
 
 
+def test_extracted_by_with_reasoning_level_conforms(validate_fixture):
+    data = evolution('"job:v1:vendor/model@high"')
+    assert validate_fixture(data).conforms
+
+
 def test_two_extracted_by_values_fail(validate_fixture):
     data = evolution('"job:v1:gpt-5-mini" , "job:v2:gpt-5-mini"')
     assert validate_fixture(data).rule_ids == {"X5"}
