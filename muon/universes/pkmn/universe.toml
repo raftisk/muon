@@ -69,7 +69,7 @@ detail_fields = ["condition", "hasException"]
 
 [extraction.edge_values]
 requires = { role = ["move", "field", "self", "foe", "ally"] }
-hasException = { role = ["move", "field", "self", "foe", "ally"] }
+hasException = { role = ["field", "self"] }
 
 [extraction.classes]
 MoveEffect = [

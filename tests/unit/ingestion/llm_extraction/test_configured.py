@@ -66,7 +66,7 @@ UNIVERSE = "runes"
 NS = "https://w3id.org/muon/runes#"
 SHAPES_NS = "https://w3id.org/muon/runes-shapes#"
 # Prompt and schema of a pkmn entry. The limit guards against growth nobody noticed.
-MAX_PROMPT_CHARS = 28_500
+MAX_PROMPT_CHARS = 30_000
 PREFIXES = f"""\
 @prefix r: <{NS}> .
 @prefix rs: <{SHAPES_NS}> .

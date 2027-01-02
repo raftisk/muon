@@ -149,8 +149,7 @@ validIn = ["generation-ii", "generation-iii", "generation-iv", "generation-v", "
 
 [[owner]]
 id = "synthesis"
-note = "No field states that Generation II doubles the HP restored in the daytime. From III on only the weather counts."
-has_unmodelled = true
+note = "Generation II doubles the HP restored in the daytime, which gives 3 more amounts. From III on only the weather counts."
 
 [[owner.record]]
 class = "MoveEffect"
@@ -188,6 +187,44 @@ requires = [
     { id = "sandstorm", class = "Weather", role = "field" },
 ]
 condition = "In the morning and at night."
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.5
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+hasException = [
+    { id = "harsh-sunlight", role = "field" },
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+]
+condition = "In the daytime, with no weather and not in a link battle."
+optional = ["hasException"]
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 1
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [{ id = "harsh-sunlight", role = "field" }]
+condition = "In the daytime and not in a link battle."
+validIn = ["generation-ii"]
+
+[[owner.record]]
+class = "MoveEffect"
+hpChange = 0.25
+hpBasis = "max_hp"
+restoresStat = ["hp"]
+target = "self"
+requires = [
+    { id = "rain", role = "field" },
+    { id = "sandstorm", class = "Weather", role = "field" },
+]
+condition = "In the daytime and not in a link battle."
 validIn = ["generation-ii"]
 
 [[owner.record]]
@@ -284,6 +321,10 @@ condition = "Not an item that the target cannot lose."
 optional = ["condition"]
 validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
+# Before V the target keeps an item it cannot use, so starting at V is right too.
+[[owner.record.alternative]]
+validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+
 [[owner.record]]
 class = "MoveEffect"
 powerMultiplier = 1.5
@@ -292,7 +333,7 @@ validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"
 
 [[owner]]
 id = "weather-ball"
-note = "In fog the power doubles and the type stays Normal. The typeless move in a shadowy aura fits no field."
+note = "In fog, which exists from Generation IV on, the power doubles and the type stays Normal. The typeless move in a shadowy aura fits no field."
 has_unmodelled = true
 
 [[owner.record]]
@@ -339,7 +380,7 @@ validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "
 class = "MoveEffect"
 powerMultiplier = 2
 requires = [{ id = "fog", role = "field" }]
-validIn = ["generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+validIn = ["generation-iv", "generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "metronome"
@@ -355,7 +396,7 @@ validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "
 
 [[owner]]
 id = "earthquake"
-note = "The factor moves from the power to the damage in Generation V, which is another version of the outcome."
+note = "The factor moves from the power to the damage in Generation V, which is another version of the outcome. Grassy Terrain does not exist before Generation VI, whatever the heading says."
 
 [[owner.record]]
 class = "MoveEffect"
@@ -383,7 +424,7 @@ powerMultiplier = 0.5
 requires = [{ id = "grassy-terrain", class = "Terrain", role = "field" }]
 condition = "Only against Pokémon on the ground."
 optional = ["condition"]
-validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii", "generation-ix"]
+validIn = ["generation-vi", "generation-vii", "generation-viii", "generation-ix"]
 
 [[owner]]
 id = "high-jump-kick"
@@ -400,17 +441,20 @@ validIn = ["generation-v", "generation-vi", "generation-vii", "generation-viii",
 
 [[owner]]
 id = "cut"
-note = "Nothing in battle. Brilliant Diamond and Shining Pearl keep the use outside of battle, inside Generation VIII."
+note = "Nothing in battle. The use outside of battle ends with Generation VI and comes back in 2 games of Generation VIII."
 
 [[owner.record]]
 class = "MoveEffect"
 isOverworld = true
 overworldEffect = "Cuts down small trees that block the way."
-validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi", "generation-viii"]
-
-# In those games an app cuts the trees and no Pokémon knows the move, so leaving them out is right too.
-[[owner.record.alternative]]
 validIn = ["generation-i", "generation-ii", "generation-iii", "generation-iv", "generation-v", "generation-vi"]
+
+[[owner.record]]
+class = "MoveEffect"
+isOverworld = true
+overworldEffect = "Cuts down small trees that block the way, through an app and not through a Pokémon."
+validIn = ["generation-viii"]
+inVersionGroup = ["brilliant-diamond-and-shining-pearl"]
 
 [[owner]]
 id = "tri-attack"
