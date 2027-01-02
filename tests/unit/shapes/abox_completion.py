@@ -12,7 +12,7 @@ CLASS_COUNTS: dict[str, int] = {
     "pkmn:EggGroup": 15,
     "pkmn:Nature": 25,
     "pkmn:StatusCondition": 8,
-    "pkmn:VolatileCondition": 29,
+    "pkmn:VolatileCondition": 30,
     "pkmn:Weather": 9,
     "pkmn:Terrain": 4,
     "pkmn:EntryHazard": 5,
@@ -83,6 +83,7 @@ VOCABULARY_LABELS: dict[str, tuple[str, ...]] = {
         "Tar Shot",
         "Landed",
         "Ungrounded",
+        "Recharging",
     ),
     "pkmn:EntryHazard": ("Spikes", "Stealth Rock", "Toxic Spikes", "Sticky Web", "Steelsurge"),
     "pkmn:FieldEffect": (
@@ -297,6 +298,7 @@ CONDITION_DURATIONS: dict[str, tuple[int, int]] = {
     "perishing": (3, 3),
     "embargo": (5, 5),
     "throatChopped": (2, 2),
+    "recharging": (1, 1),
     **{
         name: (5, 5)
         for name in (

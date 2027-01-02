@@ -184,6 +184,7 @@ pkmn:throatChopped    a pkmn:VolatileCondition ; rdfs:label "Throat Chopped"@en 
 pkmn:tarShot          a pkmn:VolatileCondition ; rdfs:label "Tar Shot"@en .
 pkmn:landed           a pkmn:VolatileCondition ; rdfs:label "Landed"@en .
 pkmn:ungrounded       a pkmn:VolatileCondition ; rdfs:label "Ungrounded"@en .
+pkmn:recharging       a pkmn:VolatileCondition ; rdfs:label "Recharging"@en ; pkmn:minTurns 1 ; pkmn:maxTurns 1 .
 
 ## Weather ##
 pkmn:rain                   a pkmn:Weather ; rdfs:label "Rain"@en ; pkmn:amplifiesType pkmn:Water ; pkmn:dampensType pkmn:Fire ; pkmn:introducedIn pkmn:gen2 ; pkmn:minTurns 5 ; pkmn:maxTurns 5 .

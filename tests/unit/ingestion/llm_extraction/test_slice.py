@@ -272,7 +272,7 @@ def test_the_5_roles_of_an_effect_give_3_groups(sources: SliceSources) -> None:
     assert {values: len(targets.choices) for values, targets in groups.items()} == {
         ("move",): 41,
         ("field",): 28,
-        ("ally", "foe", "self"): 55,
+        ("ally", "foe", "self"): 56,
     }
 
 

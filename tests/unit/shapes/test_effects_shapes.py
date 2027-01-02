@@ -40,15 +40,21 @@ def test_probability_above_100_fails(validate_fixture, effect_class):
 
 
 def test_negative_probability_fails(validate_fixture):
-    assert validate_fixture(effect("pkmn:probability -1")).rule_ids == {"E1"}
+    assert validate_fixture(effect("pkmn:probability -1 ; pkmn:powerMultiplier 1.5")).rule_ids == {
+        "E1"
+    }
 
 
 def test_stat_stages_above_six_fails(validate_fixture):
-    assert validate_fixture(effect("pkmn:statStages 7")).rule_ids == {"E1"}
+    assert validate_fixture(effect("pkmn:statStages 7 ; pkmn:powerMultiplier 1.5")).rule_ids == {
+        "E1"
+    }
 
 
 def test_stat_stages_below_minus_six_fails(validate_fixture):
-    assert validate_fixture(effect("pkmn:statStages -7")).rule_ids == {"E1"}
+    assert validate_fixture(effect("pkmn:statStages -7 ; pkmn:powerMultiplier 1.5")).rule_ids == {
+        "E1"
+    }
 
 
 def test_hp_below_threshold_above_one_fails(validate_fixture):
@@ -76,7 +82,7 @@ def test_a_wrong_duration_fails(validate_fixture, value):
     assert validate_fixture(data).rule_ids == {"E1"}
 
 
-@pytest.mark.parametrize("effect_class", ["AbilityEffect", "ItemEffect"])
+@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
 def test_low_hp_with_no_threshold_fails(validate_fixture, effect_class):
     data = effect('pkmn:trigger "low_hp" ; pkmn:powerMultiplier 1.5', effect_class)
     assert validate_fixture(data).rule_ids == {"E10"}
@@ -88,7 +94,8 @@ def test_unknown_trigger_fails(validate_fixture):
 
 
 def test_unknown_target_fails(validate_fixture):
-    assert validate_fixture(effect('pkmn:target "everyone"')).rule_ids == {"E1"}
+    data = effect('pkmn:target "everyone" ; pkmn:powerMultiplier 1.5')
+    assert validate_fixture(data).rule_ids == {"E1"}
 
 
 def test_effect_text_on_ability_conforms(validate_fixture):
@@ -110,11 +117,13 @@ def test_effect_text_on_type_fails(validate_fixture):
 
 
 def test_effect_text_on_effect_node_fails(validate_fixture):
-    assert validate_fixture(effect('pkmn:effectText "Hot."')).rule_ids == {"X3"}
+    data = effect('pkmn:effectText "Hot." ; pkmn:powerMultiplier 1.5')
+    assert validate_fixture(data).rule_ids == {"X3"}
 
 
 def test_overworld_move_effect_without_action_edge_conforms(validate_fixture):
-    assert validate_fixture(effect("pkmn:isOverworld true")).conforms
+    data = effect('pkmn:isOverworld true ; pkmn:overworldEffect "Finds items."')
+    assert validate_fixture(data).conforms
 
 
 @pytest.mark.parametrize("effect_class", ["MoveEffect", "AbilityEffect"])
@@ -228,7 +237,7 @@ def test_method_that_starts_and_ends_in_1_generation_conforms(validate_fixture):
 @pytest.mark.parametrize(
     ("effect_class", "properties"),
     [
-        ("MoveEffect", "pkmn:isOverworld true , false"),
+        ("MoveEffect", "pkmn:isOverworld true , false ; pkmn:powerMultiplier 1.5"),
         ("AbilityEffect", "pkmn:isOverworld true , false ; pkmn:powerMultiplier 1.5"),
         ("AbilityEffect", 'pkmn:isProtectable "no"'),
         ("AbilityEffect", "pkmn:isProtectable true , false"),
@@ -475,7 +484,8 @@ def test_new_trigger_conforms(validate_fixture, trigger):
 
 
 def test_target_all_conforms(validate_fixture):
-    assert validate_fixture(effect('pkmn:target "all"')).conforms
+    data = effect('pkmn:target "all" ; pkmn:powerMultiplier 1.5')
+    assert validate_fixture(data).conforms
 
 
 @pytest.mark.parametrize(
@@ -484,6 +494,18 @@ def test_target_all_conforms(validate_fixture):
 )
 def test_action_alone_conforms(validate_fixture, properties):
     assert validate_fixture(effect(properties)).conforms
+
+
+@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
+@pytest.mark.parametrize("target", ["self", "foe"])
+def test_faint_with_its_target_conforms(validate_fixture, effect_class, target):
+    data = effect(f'pkmn:action "faint" ; pkmn:target "{target}"', effect_class)
+    assert validate_fixture(data).conforms
+
+
+@pytest.mark.parametrize("effect_class", EFFECT_CLASSES)
+def test_faint_with_no_target_fails(validate_fixture, effect_class):
+    assert validate_fixture(effect('pkmn:action "faint"', effect_class)).rule_ids == {"E11"}
 
 
 def test_unknown_action_fails(validate_fixture):
@@ -502,7 +524,7 @@ def test_action_with_another_action_fails(validate_fixture, properties):
     assert validate_fixture(effects(effect(properties))).rule_ids == {"E2"}
 
 
-def test_power_basis_on_a_move_effect_conforms(validate_fixture):
+def test_a_move_effect_with_only_a_power_basis_conforms(validate_fixture):
     assert validate_fixture(effect('pkmn:powerBasis "weight"')).conforms
 
 
@@ -544,25 +566,31 @@ def test_hp_gain_without_restoring_hp_fails(validate_fixture, properties):
     assert validate_fixture(effects(effect(properties, "ItemEffect"))).rule_ids == {"E5"}
 
 
+ACTION_OWNERS = ["MoveEffect", "AbilityEffect"]
+
+
+@pytest.mark.parametrize("effect_class", ACTION_OWNERS)
 @pytest.mark.parametrize(
     "properties",
     [
+        "",
         'pkmn:condition "Only at night."',
         'pkmn:trigger "on_hit"',
         "pkmn:isOverworld false",
         "pkmn:isOverworld true",
         "pkmn:probability 30",
     ],
-    ids=["condition", "trigger", "not-overworld", "overworld-with-no-text", "filters"],
+    ids=["valid-in", "condition", "trigger", "not-overworld", "overworld-with-no-text", "filters"],
 )
-def test_an_ability_effect_with_no_action_fails(validate_fixture, properties):
-    data = effects(effect(properties, "AbilityEffect"))
+def test_an_effect_with_no_action_fails(validate_fixture, effect_class, properties):
+    data = effects(effect(properties, effect_class))
     assert validate_fixture(data).rule_ids == {"E9"}
 
 
 FIELD = 'ex:rain a pkmn:Weather ; pkmn:id "rain" .'
 
 
+@pytest.mark.parametrize("effect_class", ACTION_OWNERS)
 @pytest.mark.parametrize(
     "properties",
     [
@@ -585,5 +613,5 @@ FIELD = 'ex:rain a pkmn:Weather ; pkmn:id "rain" .'
         'pkmn:isOverworld true ; pkmn:overworldEffect "Finds items."',
     ],
 )
-def test_an_ability_effect_with_1_action_conforms(validate_fixture, properties):
-    assert validate_fixture(FIELD + effects(effect(properties, "AbilityEffect"))).conforms
+def test_an_effect_with_1_action_conforms(validate_fixture, effect_class, properties):
+    assert validate_fixture(FIELD + effects(effect(properties, effect_class))).conforms
